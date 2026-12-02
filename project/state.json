@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02T21:45:06.265Z",
+  "phase": "v1.0 首轮交付完成：中国象棋 + 10 级 AI + 解锁进度 + 双通道验收",
+  "goals": [
+    {
+      "id": "G1",
+      "title": "中国象棋规则引擎（perft 对拍）",
+      "status": "done",
+      "priority": 1
+    },
+    {
+      "id": "G2",
+      "title": "10 级强力 AI（Worker 非阻塞）",
+      "status": "done",
+      "priority": 2
+    },
+    {
+      "id": "G3",
+      "title": "生产级 UI：菜单/选关/对局/结算/解锁",
+      "status": "done",
+      "priority": 3
+    },
+    {
+      "id": "G4",
+      "title": "无头截图 + 测试 + 真浏览器 E2E + 构建",
+      "status": "done",
+      "priority": 4
+    }
+  ],
+  "metrics": {
+    "tests": 54,
+    "perft3": 79666,
+    "l10DepthInitial": 7,
+    "l10TimeMs": 2901,
+    "headlessFrameMsDpr2": 2.78,
+    "snapshotScenarios": 9
+  },
+  "nextActions": [
+    "1. 对局中断恢复（save/restore 局面/计时/悔棋栈）",
+    "2. L8-L9 开局库或前 4 手选点收紧",
+    "3. Service Worker 离线缓存 + 安装引导",
+    "4. 真机长局内存/耗电与 2900ms 思考体感复核"
+  ],
+  "constraints": [
+    "零运行时依赖",
+    "360×640 竖屏",
+    "中文 UI",
+    "默认解锁 1-3 级，赢棋解锁"
+  ],
+  "knownRisks": [
+    "L10 每步最长 ~2.9s，长局体感待真机复核",
+    "开局库为启发式生成（仅 L5-L7 使用），个别分支质量一般",
+    "Playwright 仅开发期依赖，CI/新机器需重新安装浏览器"
+  ]
+}

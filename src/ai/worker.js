@@ -1,0 +1,68 @@
+// src/ai/worker.js — module worker：浏览器非阻塞搜索（契约 §3 消息协议）。
+// 消息：{id,type:'search',fen,levelId,keys?} / {id,type:'cancel'}
+// 回复：{id,type:'result',fen,move,stats} / {id,type:'error',message}
+// Node 下 import 不抛错（顶层不访问 window/self 之外的东西，且 self 有守卫）。
+// 禁用 top-level await：否则 worker 的 onmessage 会被延迟注册，启动期消息丢失。
+import { findBestMove } from './index.js';
+import * as rules from '../rules/index.js';
+
+const cancelled = new Set();
+
+function errorMessage(err) {
+  if (!err) return 'unknown error';
+  if (typeof err === 'string') return err;
+  return String(err.message || err);
+}
+
+/**
+ * 处理一条 worker 消息，返回要回发的消息（不依赖 self，便于 Node 测试）。
+ * @param {any} data
+ * @returns {{type:string, [key:string]:any}|null}
+ */
+export function handleWorkerMessage(data) {
+  if (!data || typeof data !== 'object') return null;
+  const id = data.id;
+  if (data.type === 'cancel') {
+    cancelled.add(id);
+    return null;
+  }
+  if (data.type !== 'search') return null;
+  if (cancelled.has(id)) { cancelled.delete(id); return null; }
+  try {
+    if (!rules || typeof rules.parseFen !== 'function') {
+      throw new Error('rules module unavailable in worker');
+    }
+    const pos = rules.parseFen(data.fen);
+    const result = findBestMove(pos, data.levelId, {
+      keys: Array.isArray(data.keys) ? data.keys : [],
+    });
+    return {
+      id,
+      type: 'result',
+      fen: data.fen,
+      move: result.move ? { from: result.move.from, to: result.move.to } : null,
+      stats: {
+        score: result.score,
+        depth: result.depth,
+        nodes: result.nodes,
+        timeMs: result.timeMs,
+        mate: result.mate,
+      },
+    };
+  } catch (err) {
+    return { id, type: 'error', message: errorMessage(err) };
+  }
+}
+
+// 浏览器 module worker 环境才注册；Node import 时 this 段不执行。
+const scope = (typeof self !== 'undefined') ? self : null;
+if (scope && typeof scope.postMessage === 'function') {
+  scope.onmessage = (event) => {
+    const reply = handleWorkerMessage(event && event.data);
+    if (reply) {
+      try { scope.postMessage(reply); } catch (err) {}
+    }
+  };
+}
+
+export default { handleWorkerMessage };

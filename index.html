@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100c" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="弈境·中国象棋" />
+    <meta name="application-name" content="弈境·中国象棋" />
+    <meta name="format-detection" content="telephone=no, email=no, address=no" />
+    <meta name="screen-orientation" content="portrait" />
+    <meta name="description" content="弈境·中国象棋：十阶棋力挑战。新手到棋圣，赢棋解锁下一级；每一步都是与强力 AI 的博弈。" />
+    <title>弈境·中国象棋 · 十阶棋力挑战</title>
+    <link rel="manifest" href="./public/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
+    <link rel="apple-touch-icon" href="./public/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      // 仓库 dev server 提供 /__health 时启用实时刷新；build 会把它置为 null，静态部署零额外请求。
+      window.__LIVE_RELOAD_PROBE__ = '/__health';
+    </script>
+    <script type="importmap">
+      {
+        "imports": {
+          "game-forge": "/forge/engine/index.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="stage" aria-label="弈境·中国象棋">
+      <div id="stage-glow" aria-hidden="true"></div>
+      <div id="screen">
+        <canvas id="game" width="360" height="640" aria-label="中国象棋棋盘"></canvas>
+        <div id="vignette" aria-hidden="true"></div>
+        <div id="boot" role="status" aria-live="polite">
+          <span class="boot-seal" aria-hidden="true">弈</span>
+          <p class="boot-title">弈境·中国象棋</p>
+          <p class="boot-text">正在摆好棋盘…</p>
+          <span class="boot-bar" aria-hidden="true"><i></i></span>
+        </div>
+      </div>
+    </main>
+    <noscript><p class="noscript">请开启 JavaScript，棋盘需要它。</p></noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
