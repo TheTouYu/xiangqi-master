@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.2.0 已发布；v1.3 启动：AI 再强化（真实对局参考）+ 棋士成长可视化（选关页一眼可见）
+# HANDOFF · xiangqi-master · v1.3.0 已构建、全门禁通过（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道），待用户确认后发布 8080
 
 ## 0. 新会话开场白
 
@@ -7,9 +7,9 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.2.0（game）· v1.2.0 已发布；v1.3 启动：AI 再强化（真实对局参考）+ 棋士成长可视化（选关页一眼可见）
-- 目标：active 3 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head aceedf7 · 工作区 有未提交改动
+xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道），待用户确认后发布 8080
+- 目标：active 1 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
+- 交接：branch master · head 037959d · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -17,29 +17,29 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布；v1.3 启动：AI 再强化�
 2. 【已完成】G2 10 级 AI（Worker 非阻塞）（P2）
 3. 【已完成】G3 生产级 UI + 解锁 + 局域网部署（P3）
 4. 【已完成】G4 双通道验收 + 原子发布工具链（P4）
-5. 【进行中】G5 P1 数据闭环：本地记录/难度票/导出已完成；LAN /api/feedback + tuning-report 待做（P5）
+5. 【已完成】G5 P1 数据闭环：本地记录/难度票/导出 + LAN POST /api/feedback + tuning-report 均已交付（v1.3）（P5）
 6. 【已完成】G6 P1.5 AI 人格化与受限成长（评分带/手风/复盘学习）（P6）
 7. 【已完成】G7 P2 公平收藏（progress v2/称号/皮肤/成就/棋缘页/棋士录）（P7）
 8. 【已完成】G8 v1.2 收获感知 + 悔棋之约 + AI 首轮强化（v1.2.0 已发布）（P8）
 
 ### 下一步
 
-1. v1.3：AI 再强化（引擎+L6-L10，参考认真局；新旧自对弈≥20局+calibrate/aibench+L10时限）与棋士成长可视化（先冻结纯函数 view-model 契约，再 ui-dev 选关页展示评级/成长偏移/复盘次数/杀型/手风/成长阶段）；固定导出路径或补 LAN 上传
-2. 先读玩家真实数据：/sdcard/Download/xiangqi-v1.2-数据.json（备份 /sdcard/Download/DSH-Go/棋圣象棋/玩家数据-2026-12-03.json）；认真局=每手≥3s（14 局：L6 1W1L、L7 1W、L8 1W3L、L9 0W6L），快速局忽略；复盘见 docs/PLAYER-DATA-2026-12-03.md
-3. AI 再强化：以认真局为参考，继续引擎/搜索/评估增强与 L6-L10 重调（L1-L3 保持新手友好）；目标新配置 vs v1.2 同时间自对弈 ≥20 局胜率明显 >50%，并过 npm run calibrate + npm run aibench + L10<3.5s；记录 docs/TUNING.md
-4. 成长可视化：新增纯函数 view-model 模块（建议 src/game/ai-growth-view.js，只读 levels/band + progress.aiMemory + persona profile），选关页每行/详情突出展示：当前评级/成长偏移、已复盘 N 次、学会的杀型/换谱、今日手风、成长阶段/进度条；只展示、不影响棋局与信息量
-5. 模块化实施：先改 docs/CONTRACT.md 冻结 view-model 字段与选关交互，再按写域并行 ai-dev（src/ai/**+test/ai）与 ui-dev（src/render/** + scenes levels/menu/collection），Lead 负责 progress/app/play/集成/测试/发布
-6. 数据通道：固定导出文件名/路径（如 /sdcard/Download/xiangqi-数据.json）或实现 LAN POST /api/feedback + tuning-report，避免再遇到浏览器缓存 URI 不可读
+1. 经用户确认后发布 v1.3.0：npm run deploy，再用 browser-verify --url 8080 复核
+2. 让玩家用 v1.3.0 认真玩 L6-L9（每手≥3s），用棋缘「上传对局数据」或固定导出名 xiangqi-数据.json，npm run tuning-report 汇总
+3. 拿到 ≥20 局新认真局后再做 L6-L10 校准（一次一档；L8 对拍扩到每阶≥20 局再下结论），记录 docs/TUNING.md
+4. 观察成长可视化是否缓解 L8/L9 挫败：tooHard 占比、换低一阶建议使用率、复盘反馈感知
+5. 核对 LAN 数据通道数据质量（data/feedback.jsonl 去重/匿名），必要时给上传加最近上传时间提示
+6. 下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、成长可视化二期
 
 ## 3. 最近迭代
 
-### 2026-12-03 · retro R-20261203-05
-- 摘要：v1.3 启动：读取玩家导出真实对局数据（23 局；认真局=每手≥3s 共 14 局：L6 1W1L、L7 1W、L8 1W3L、L9 0W6L；快速局忽略），复盘落盘 docs/PLAYER-DATA-2026-12-03.md；玩家确定下一轮只做两件事：① AI 再强化 ② 选关页棋士成长可视化（一眼看到 AI 当前成长状态）。v1.2.0 生产正常，本轮无代码改动；玩家数据已备份到交付目录。
-- 提交：2 个（8129d12..HEAD）
-- 完成：chore(handoff): v1.2.0 健康数据与交接同步；feat(v1.2): 让收获被看见 + 悔棋之约 + AI 引擎与十阶强化（v1.2.0）
-- 摩擦：[tooling/med] 玩家粘贴的 file:///Android/data/mark.via 缓存 URI 不可读；实际导出文件在 /sdcard/Download/xiangqi-v1.2-数据.json 可读，需固定导出路径或 LAN 上传；[content/med] 认真局样本仅 14 局（>=3s/手，集中 L6-L9），低于 30 局，AI 调参只作方向参考；快速局不可用；[team/med] v1.3 两件事跨 AI/UI 写域，需先冻结 growth view-model 契约再并行，避免跨域返工
+### 2026-12-03 · retro R-20261203-06
+- 摘要：v1.3 交付：AI 再强化（configVersion=4，playoff 30 局 65.0% PASS）+ 棋士成长可视化（契约 §13：纯函数 view-model/选关页行内成长态/详情面板/顶部成长总览/换低一阶建议）+ LAN 匿名数据通道（POST /api/feedback + tuning-report + 固定导出名 xiangqi-数据.json）；终验 npm test 94/94、snapshot 18 场景、calibrate 58.9s PASS、aibench PASS、L10 2900ms/depth 7；v1.3.0 已 deploy --dry-run 构建，待用户确认发布
+- 提交：5 个（aceedf7..HEAD）
+- 完成：docs(v1.3): 状态/健康/任务/约束同步 v1.3.0（AI 65% playoff + 成长可视化 + 数据通道）；feat(v1.3): 棋士成长可视化 + 局域网匿名对局数据通道；feat(ai): v1.3 再强化 — 评估热路径 + 短时限根全窗 + L6-L10 重调（configVersion=4）；docs: GameForge 通用化迭代提示词（供 game-forge/技能套件仓库执行）；docs(v1.3): 玩家真实对局数据复盘 + 下一轮方向（AI 再强化 + 棋士成长可视化）
+- 摩擦：[tooling/med] 玩家 file:// 缓存 URI 不可读 → 已补固定导出名 + LAN POST /api/feedback + tuning-report（本轮闭环）；[perf/med] 手机 proot 连续自对弈热限速（nps 365k→60-130k），calibrate 60s 时限误伤 → 放宽 120s、L10 depth 下限 5、aibench 兜底；终验必须串行；[tooling/med] 并行会话共享手机 CPU/工作目录（bench 5.75-7.3ms vs 空闲 2.96ms；git 作者混入另一会话 lead 提交）→ 验收数字需标注环境负载；[content/med] 玩家认真局仅 14 局，L8 新旧对拍 4 组合并仅约 50%（小样本噪声）→ 下轮扩到每阶≥20 局；[team/med] app.js/test/app.test.js 同时承载成长视图与数据通道，提交无法严格按功能拆分 → 契约阶段应尽量分文件
 - 决策：ADR-0001、ADR-0002
-- 下一步：v1.3：AI 再强化（引擎+L6-L10，参考认真局；新旧自对弈≥20局+calibrate/aibench+L10时限）与棋士成长可视化（先冻结纯函数 view-model 契约，再 ui-dev 选关页展示评级/成长偏移/复盘次数/杀型/手风/成长阶段）；固定导出路径或补 LAN 上传
+- 下一步：经用户确认后发布 v1.3.0：npm run deploy，再用 browser-verify --url 8080 复核；让玩家用 v1.3.0 认真玩 L6-L9（每手≥3s），用棋缘「上传对局数据」或固定导出名 xiangqi-数据.json，npm run tuning-report 汇总；拿到 ≥20 局新认真局后再做 L6-L10 校准（一次一档；L8 对拍扩到每阶≥20 局再下结论），记录 docs/TUNING.md；观察成长可视化是否缓解 L8/L9 挫败：tooHard 占比、换低一阶建议使用率、复盘反馈感知；核对 LAN 数据通道数据质量（data/feedback.jsonl 去重/匿名），必要时给上传加最近上传时间提示；下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、成长可视化二期
 
 ### 2026-12-03 · v1.0 首轮交付（中国象棋 + 10 级 AI + 解锁进度）
 - 规则引擎 src/rules/index.js：FEN、伪合法/合法着法、make/unmake、将军/照面/将死/困毙、重复局面/长将/60 回合、中文记谱、isSquareAttacked。
@@ -53,9 +53,9 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布；v1.3 启动：AI 再强化�
 ## 4. 风险与技术债
 
 - P1 D-001：真实玩家对局数据仍未汇总到服务器，AI 无法按真实胜率带做数据驱动校准（本地已可导出 JSON）（ai/data，lead，计划 v1.3）
-- 风险：玩家数据获取方式脆弱：粘贴的 file:///Android/data/mark.via 缓存不可读；本次实际导出在 /sdcard/Download 可读；下轮需固定导出路径或 LAN 上传
-- 风险：认真局样本仅 14 局（>=3s/手，集中 L6-L9，未达 30），AI 调参只作方向参考、勿过度拟合；快速局不可用
-- 风险：成长可视化若设计过度可能泄露 AI 内部信息或变成数值攀比；只展示玩家已能感知的成长（复盘/杀型/手风/评级带），不透露搜索细节
+- 风险：v1.3 让 L6-L10 更强（blunder/noise 降、L8-L10 加深），而玩家认真数据仅 14 局且正卡在 L8/L9：有可能加剧本轮挫败。已有「换低一阶建议」+「棋士已复盘X」可视化缓解，仍需真实反馈验证
+- 风险：playoff 30 局整体 65% PASS，但分阶样本小（每阶 6 局）：L7/L8 单次可能 <50%（L8 追加 12 局后约 50%），勿据小样本单独调低 L7/L8
+- 风险：playoff 的 L10 全胜部分来自「短时限根着法全窗」修复（<=400ms 的工具/快棋路径）；真实对局 L9/L10（2500-2900ms）搜索路径不变，对外口径是「同时间更强 + 快棋更稳」，不宣称全局翻倍
 
 ## 5. 关键决策
 
@@ -64,9 +64,9 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布；v1.3 启动：AI 再强化�
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · npm run aibench PASS 32 局面 2456ms · move 变化 0；aiCalibrate ok · npm run calibrate PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）；bench ok · 无头软件 canvas dpr2；browser ok · dev(5175)+生产(8080) v1.2 E2E · worker=true · 收获弹层/一键装备/未读/导出下载 · 零 console 错误；build ok · dist v1.2.0 · .releases 原子发布（保留 v1.1.0 可回滚）；snapshot ok · 17 场景 + contact.png（含本局收获/一键装备）；test ok · 82/82（rules 30 · ai 24 · app 28）；verify ok · 文件/导出面/测试/截图 全绿
-- 快照：17 个 · shots/contact.png
-- 健康数据 gitHead：aceedf7（与当前 HEAD 一致）
+- 检查：aiBench ok · npm run aibench PASS 32 局面 2738ms · move 变化 0/32；aiCalibrate ok · npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）；aiPlayoff ok · npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175) v1.3 E2E：成长热区→面板→关闭、锁阶面板、换低一阶建议、数据通道降级、Worker=true、导出 xiangqi-数据.json、零 console 错误；build ok · v1.3.0 deploy --dry-run 构建+校验通过（.releases/v-2026-12-03T09-31-50-731），dist 仍指向 v1.2.0；lanFeedback ok · verify 内自检：POST 落盘 + 非法 400 + tuning-report ok；data/feedback.jsonl 尚无真实上传；snapshot ok · 18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）；test ok · 94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）；verify ok · 文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）
+- 快照：18 个 · shots/contact.png
+- 健康数据 gitHead：f78d01f（当前 HEAD 037959d，已过期：重新验证并更新 health.json）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布；v1.3 启动：AI 再强化�
 
 ## 9. 交接元数据
 
-- git：branch master · head aceedf7 · dirty true
-- versions：xiangqi-master 1.2.0 · node 24
-- toolkit：game-forge 0.2.0
-- generatedAt：2026-12-03T16:30:38+08:00
-- stats：lines 103 · tokenEstimate 2855
+- git：branch master · head 037959d · dirty true
+- versions：xiangqi-master 1.3.0 · node 24
+- toolkit：game-forge 0.3.0
+- generatedAt：2026-12-03T17:33:17+08:00
+- stats：lines 103 · tokenEstimate 3209
 

@@ -2,7 +2,7 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> 第二轮（v1.1）方向见 `docs/ROADMAP-v1.1.md` 与 `project/decisions/ADR-0002-v1.1-direction.md`。
+> v1.3 已交付（v1.3.0，待发布）；后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0002-v1.1-direction.md`。
 
 ## 0. 会话开局（必做）
 
@@ -101,7 +101,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §3（第 7 条）继续 v1.3 迭代：AI 再强化 + 棋士成长可视化」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：发布 v1.3.0（待用户确认）→ 收集新认真局 → 下一轮校准」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 
