@@ -70,11 +70,55 @@ export function createPlayScene(game) {
   let exited = false;
   let aiAuto = true;
   let resumeAiOnClose = false;
+  // v1.1：棋士人格 / 复盘记忆 / 结算仪式 / 难度票
+  let profile = null;
+  let memory = null;
+  let introT = 0;
+  let undoCount = 0;
+  let resultExt = null;
+  let feedback = null;
+  let ceremonyT = 0;
+  let ceremonySfx = {};
 
   function levelStars(n) {
     let s = '';
     for (let i = 1; i <= 10; i += 1) s += i <= n ? '●' : '○';
     return s;
+  }
+
+  /** 读取本阶棋士档案（app.aiProfile 由 app.js 结合 persona/growth 生成；缺失时优雅降级）。 */
+  function loadProfile() {
+    let p = null;
+    try {
+      if (typeof app.aiProfile === 'function') p = app.aiProfile(levelId);
+    } catch (err) {
+      p = null;
+    }
+    if (!p) {
+      p = {
+        levelId,
+        levelName: level ? level.name : '棋士',
+        master: (level && level.master) || (level ? level.name : '棋士'),
+        style: (level && level.style) || 'solid',
+        styleLabel: (level && level.styleLabel) || '',
+        motto: (level && level.motto) || '',
+        disclosure: (level && level.disclosure) || '',
+        rating: (level && level.rating) || 1200,
+        band: (level && level.band) || [1200, 1300],
+        mood: { key: 'normal', label: '', qi: 50, quote: '' },
+        growth: { reviews: 0, hasLine: false, motif: null, label: '', learned: false },
+        params: {
+          timeMs: level ? level.timeMs : 900,
+          depth: level ? level.depth : 4,
+          blunder: level ? level.blunder : 0.1,
+          noise: level ? level.noise : 20,
+        },
+        avoidBook: false,
+        badMoves: [],
+        motifKey: null,
+      };
+    }
+    return p;
   }
 
   function say(msg, ttl = 1.8) { toast = msg; toastTtl = ttl; }
@@ -106,6 +150,14 @@ export function createPlayScene(game) {
     toastTtl = 0;
     overlayT = 0;
     aiStats = null;
+    profile = loadProfile();
+    memory = app.progress.aiMemory ? app.progress.aiMemory(levelId) : null;
+    introT = 3.4;
+    undoCount = 0;
+    resultExt = null;
+    feedback = null;
+    ceremonyT = 0;
+    ceremonySfx = {};
     frame.reset();
   }
 
@@ -113,29 +165,64 @@ export function createPlayScene(game) {
     if (mode === 'over') return;
     mode = 'over';
     overlayT = 0;
+    ceremonyT = 0;
+    ceremonySfx = {};
     app.ai.cancel();
     aiToken += 1;
+    const plies = moveLog.length;
+    const seconds = clock.red + clock.black;
+    const hintUsed = Math.max(0, 3 - hintUses);
     result = {
       kind,
       reason,
-      ply: moveLog.length,
-      seconds: clock.red + clock.black,
+      ply: plies,
+      seconds,
       unlockedLevel: null,
       isRecord: false,
     };
-    if (kind === 'win') {
-      const rec = app.progress.recordWin(levelId);
-      result.unlockedLevel = rec.unlockedLevel;
-      app.progress.recordBestMoves(levelId, moveLog.length);
-      app.audio.play('win');
-      if (rec.unlockNew) setTimeout(() => { if (!exited) app.audio.play('unlock'); }, 420);
-    } else if (kind === 'lose') {
-      app.progress.recordLoss(levelId);
-      app.audio.play('lose');
-    } else {
-      app.progress.recordDraw(levelId);
-      app.audio.play('lose');
+
+    // 棋士复盘：玩家赢下会「学一手」的棋阶时，把本局赢法写进棋士记忆（纯本地、同步、有上限）。
+    let review = null;
+    if (kind === 'win' && level && level.learn && app.settings.aiLearn && typeof app.reviewLoss === 'function') {
+      try {
+        const rev = app.reviewLoss({ levelId, level, moves: moveLog, finalPos: pos, playerWon: true, memory });
+        if (rev && rev.memory) {
+          memory = rev.memory;
+          app.progress.setAiMemory(levelId, memory);
+          review = rev.summary || null;
+        }
+      } catch (err) {
+        console.warn('[play] AI review failed', err);
+      }
     }
+
+    const rec = app.progress.recordMatch({
+      levelId,
+      kind,
+      reason,
+      plies,
+      seconds,
+      undo: undoCount,
+      hint: hintUsed,
+      day: typeof app.today === 'function' ? app.today() : undefined,
+    });
+    result.unlockedLevel = rec.unlockedLevel || null;
+    resultExt = {
+      achievements: rec.achievements || [],
+      cosmetics: rec.cosmetics || [],
+      titleUp: rec.titleUp || null,
+      title: rec.title || app.progress.title,
+      ratingDelta: rec.ratingDelta || 0,
+      player: rec.player || app.progress.player,
+      dailyFirstWin: !!rec.dailyFirstWin,
+      review,
+      insight: review && review.insight ? review.insight : null,
+      stats: app.progress.stats,
+    };
+
+    // 仪式音效（按时间点触发，避免堆在一起）
+    if (kind === 'win') app.audio.play('win');
+    else app.audio.play('lose');
   }
 
   function pushSnapshot() {
@@ -217,7 +304,17 @@ export function createPlayScene(game) {
     dotsT = 0;
     const token = ++aiToken;
     const startedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-    app.ai.think(pos, levelId, { keys: historyKeys.slice(), level })
+    const persona = profile ? {
+      timeMs: profile.params.timeMs,
+      depth: profile.params.depth,
+      blunder: profile.params.blunder,
+      noise: profile.params.noise,
+      seed: (levelId * 7919 + historyKeys.length * 104729 + ((profile.mood && profile.mood.qi) || 50)) >>> 0,
+      avoidBook: !!profile.avoidBook,
+      badMoves: profile.badMoves || [],
+      motifKey: profile.motifKey || null,
+    } : null;
+    app.ai.think(pos, levelId, { keys: historyKeys.slice(), level, persona })
       .then((res) => {
         if (token !== aiToken || mode === 'over' || exited) return;
         const elapsedMs = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - startedAt;
@@ -274,6 +371,7 @@ export function createPlayScene(game) {
     moveLog.length = snap.logLen;
     outcome = { status: 'playing', winner: null };
     hint = null;
+    undoCount += 1;
     app.audio.play('click');
     say('已悔棋', 1.2);
     if (pos.turn === 'black' && aiAuto) requestAiMove();
@@ -322,14 +420,66 @@ export function createPlayScene(game) {
     }
   }
 
+  const FEEDBACK_LABELS = { tooHard: '太难了', justRight: '刚好', tooEasy: '太简单' };
+
+  function feedbackChips() {
+    const kinds = ['tooHard', 'justRight', 'tooEasy'];
+    const list = [];
+    for (let i = 0; i < kinds.length; i += 1) {
+      list.push({
+        id: kinds[i],
+        label: FEEDBACK_LABELS[kinds[i]],
+        rect: { x: 38 + i * 94, y: 444, w: 88, h: 24 },
+      });
+    }
+    return list;
+  }
+
+  function chooseFeedback(kind) {
+    if (feedback === kind || !FEEDBACK_LABELS[kind]) return;
+    feedback = kind;
+    try { app.progress.recordFeedback(kind); } catch (err) {}
+    app.audio.play('chime');
+  }
+
+  function tickCeremonySfx() {
+    const ext = resultExt || {};
+    const ach = ext.achievements || [];
+    const cos = ext.cosmetics || [];
+    if (!ceremonySfx.stamp && ceremonyT >= 0.3) { ceremonySfx.stamp = true; app.audio.play('stamp'); }
+    if (!ceremonySfx.gong && result && result.kind === 'win' && levelId === 10 && ceremonyT >= 0.18) {
+      ceremonySfx.gong = true;
+      app.audio.play('gong');
+    }
+    if (!ceremonySfx.chime && ceremonyT >= 0.62 && (ach.length || ext.titleUp || ext.dailyFirstWin)) {
+      ceremonySfx.chime = true;
+      app.audio.play('chime');
+    }
+    if (!ceremonySfx.paper && ceremonyT >= 0.86 && cos.length) {
+      ceremonySfx.paper = true;
+      app.audio.play('paper');
+    }
+    if (!ceremonySfx.learn && ceremonyT >= 1.0 && ext.review) {
+      ceremonySfx.learn = true;
+      app.audio.play('learn');
+    }
+  }
+
   function afterOverlayTap(x, y) {
     if (!result) return;
+    for (const chip of feedbackChips()) {
+      if (hit(chip.rect, x, y)) {
+        chooseFeedback(chip.id);
+        return;
+      }
+    }
     const btns = resultButtons();
     for (const b of btns) {
       if (!hit(b.rect, x, y)) continue;
       app.audio.play('click');
       if (b.id === 'rematch') { app.startMatch(levelId); return; }
       if (b.id === 'levels') { app.exitToLevels(); return; }
+      if (b.id === 'collection') { app.openCollection('honor'); return; }
       if (b.id === 'next') { app.startMatch(levelId + 1); return; }
     }
   }
@@ -338,12 +488,13 @@ export function createPlayScene(game) {
     const list = [];
     const reachable = result && result.unlockedLevel && result.unlockedLevel <= LEVELS.length;
     if (reachable) {
-      list.push({ id: 'next', label: '挑战第 ' + result.unlockedLevel + ' 阶 ›', rect: { x: 60, y: 468, w: 240, h: 44 }, primary: true });
-      list.push({ id: 'rematch', label: '再来一局', rect: { x: 60, y: 520, w: 116, h: 38 } });
-      list.push({ id: 'levels', label: '返回选关', rect: { x: 184, y: 520, w: 116, h: 38 } });
+      list.push({ id: 'next', label: '挑战第 ' + result.unlockedLevel + ' 阶 ›', rect: { x: 60, y: 504, w: 240, h: 40 }, primary: true });
+      list.push({ id: 'rematch', label: '再来一局', rect: { x: 60, y: 552, w: 116, h: 34 } });
+      list.push({ id: 'levels', label: '返回选关', rect: { x: 184, y: 552, w: 116, h: 34 } });
     } else {
-      list.push({ id: 'rematch', label: '再来一局', rect: { x: 60, y: 484, w: 116, h: 42 }, primary: true });
-      list.push({ id: 'levels', label: '返回选关', rect: { x: 184, y: 484, w: 116, h: 42 } });
+      list.push({ id: 'rematch', label: '再战一局', rect: { x: 60, y: 504, w: 240, h: 40 }, primary: true });
+      list.push({ id: 'levels', label: '返回选关', rect: { x: 60, y: 552, w: 116, h: 34 } });
+      list.push({ id: 'collection', label: '棋缘 · 荣誉', rect: { x: 184, y: 552, w: 116, h: 34 } });
     }
     return list;
   }
@@ -425,8 +576,9 @@ export function createPlayScene(game) {
     update(dt) {
       dotsT += dt;
       if (toastTtl > 0) toastTtl = Math.max(0, toastTtl - dt);
+      if (introT > 0) introT = Math.max(0, introT - dt);
       if (hint) { hint.ttl -= dt; if (hint.ttl <= 0) hint = null; }
-      if (mode === 'over') overlayT += dt;
+      if (mode === 'over') { overlayT += dt; ceremonyT += dt; tickCeremonySfx(); }
       if (mode === 'thinking') clock.black += dt;
       else if (mode === 'idle' && pos.turn === 'red' && !result) clock.red += dt;
       if (anim) {
@@ -546,10 +698,17 @@ export function createPlayScene(game) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f0e2c4';
     ctx.font = '700 15px "CJK", "Noto Serif CJK SC", serif';
-    ctx.fillText('第 ' + levelId + ' 阶 · ' + (level ? level.name : '棋士'), 180, 25);
+    const master = profile ? profile.master : (level ? level.name : '棋士');
+    ctx.fillText('第 ' + levelId + ' 阶 · ' + master, 180, 25);
     ctx.fillStyle = '#9a8768';
     ctx.font = '9px "CJK", serif';
-    ctx.fillText('AI 棋力 ' + levelStars(levelId), 180, 41);
+    const subParts = [];
+    if (level) subParts.push(level.name);
+    if (profile && profile.styleLabel) subParts.push(profile.styleLabel);
+    if (profile && app.settings.mood && profile.mood && profile.mood.label) subParts.push('手风' + profile.mood.label);
+    if (profile && profile.growth && profile.growth.reviews > 0) subParts.push('已复盘 ' + profile.growth.reviews + ' 次');
+    if (!profile) subParts.push('AI 棋力 ' + levelStars(levelId));
+    ctx.fillText(subParts.join(' · '), 180, 41);
 
     // 玩家卡片
     drawPlayerCard(ctx, 'red', 12, 50, 164, {
@@ -560,8 +719,8 @@ export function createPlayScene(game) {
       check: isInCheck(pos, 'red'),
     });
     drawPlayerCard(ctx, 'black', 184, 50, 164, {
-      name: '电脑',
-      title: level ? level.name : '棋士',
+      name: profile ? profile.master : '电脑',
+      title: (level ? level.name : '棋士') + (profile && profile.styleLabel ? ' · ' + profile.styleLabel : ''),
       clock: fmtClock(clock.black),
       active: pos.turn === 'black' && mode !== 'over',
       check: isInCheck(pos, 'black'),
@@ -739,8 +898,14 @@ export function createPlayScene(game) {
     ctx.fillStyle = 'rgba(150,132,102,0.6)';
     ctx.font = '9px "CJK", serif';
     let text = '点击棋子选中，再点落点落子';
-    if (mode === 'thinking') text = '电脑正在思考…';
-    else if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) text = '你正被将军，请解将';
+    if (introT > 0.15 && profile && profile.motto) {
+      text = '「' + profile.motto + '」— ' + (profile.master || '');
+      ctx.fillStyle = 'rgba(217,164,65,0.8)';
+    } else if (mode === 'thinking') {
+      text = '电脑正在思考…';
+    } else if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) {
+      text = '你正被将军，请解将';
+    }
     ctx.fillText(text, 180, 612);
     ctx.restore();
   }
@@ -815,99 +980,346 @@ export function createPlayScene(game) {
     ctx.restore();
   }
 
-  function drawResult(ctx) {
-    const p = Math.min(1, overlayT * 3.2);
-    ctx.save();
-    ctx.globalAlpha = p;
-    drawModalBase(ctx, 40, 176, 280, 392);
-    const isWin = result.kind === 'win';
-    const isDraw = result.kind === 'draw';
-    const title = isWin ? '胜' : isDraw ? '和' : '负';
-    const color = isWin ? '#d9a441' : isDraw ? '#a89574' : '#9c3a26';
+  // ---------------- v1.1 结算仪式（落印 + 称号 + 成就 + 复盘 + 难度票） ----------------
 
-    // 印章
+  const RESULT_PANEL = { x: 30, y: 96, w: 300, h: 504 };
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smooth = (v) => { const x = clamp01(v); return x * x * (3 - 2 * x); };
+  const easeOutCubic = (v) => 1 - Math.pow(1 - clamp01(v), 3);
+
+  function drawResultPanel(ctx) {
+    const p = RESULT_PANEL;
     ctx.save();
-    ctx.translate(180, 246);
-    ctx.fillStyle = isWin ? 'rgba(179,39,27,0.92)' : isDraw ? 'rgba(90,76,52,0.92)' : 'rgba(60,42,30,0.92)';
-    ctx.strokeStyle = 'rgba(244,230,200,0.4)';
-    ctx.lineWidth = 2;
-    const s = 74;
-    roundRect(ctx, -s / 2, -s / 2, s, s, 12);
+    ctx.fillStyle = 'rgba(8,5,3,0.78)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    g.addColorStop(0, '#2b2115');
+    g.addColorStop(0.5, '#1d150d');
+    g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(217,164,65,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRect(ctx, p.x, p.y, p.w, p.h, 16);
     ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
     ctx.stroke();
-    ctx.fillStyle = '#f7ead0';
-    ctx.font = '700 44px "CJK", "Noto Serif CJK SC", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, 0, 3);
-    ctx.restore();
-
+    ctx.strokeStyle = 'rgba(217,164,65,0.16)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, p.x + 5, p.y + 5, p.w - 10, p.h - 10, 13);
+    ctx.stroke();
+    const master = profile ? profile.master : (level ? level.name : '棋士');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = color;
-    ctx.font = '700 22px "CJK", "Noto Serif CJK SC", serif';
-    const champion = isWin && levelId === 10;
-    const heading = champion ? '棋圣加冕' : isWin ? '旗开得胜' : isDraw ? '势均力敌' : '惜败一局';
-    ctx.fillText(heading, 180, 320);
+    ctx.fillStyle = 'rgba(217,164,65,0.82)';
+    ctx.font = '600 10.5px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('第 ' + levelId + ' 阶 · ' + master, 180, p.y + 24);
+    ctx.strokeStyle = 'rgba(217,164,65,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(p.x + 60, p.y + 33);
+    ctx.lineTo(170, p.y + 33);
+    ctx.moveTo(190, p.y + 33);
+    ctx.lineTo(p.x + p.w - 60, p.y + 33);
+    ctx.stroke();
+    ctx.restore();
+  }
 
-    ctx.fillStyle = '#a89574';
-    ctx.font = '11px "CJK", serif';
-    const reasonText = {
-      checkmate: champion ? '十阶尽破，天下无敌' : isWin ? '将死对手，拿下本局' : '被对手将死',
-      stalemate: isWin ? '对手困毙，无子可动' : '无子可动，困毙判负',
-      resign: '你认输了本局',
-      repetition: '三次重复局面，判和',
-      longcheck: '长将判负',
-      move50: '自然限着已满，判和',
-      debug: '（调试结算）',
-    }[result.reason] || '对局结束';
-    ctx.fillText(reasonText, 180, 344);
-    ctx.fillStyle = '#8b7a5e';
-    ctx.fillText('共 ' + result.ply + ' 手 · 用时 ' + fmtClock(result.seconds), 180, 364);
-
-    if (isWin && levelId === 10) {
-      ctx.fillStyle = 'rgba(217,164,65,0.16)';
-      roundRect(ctx, 60, 378, 240, 38, 9);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(217,164,65,0.65)';
-      ctx.lineWidth = 1;
-      roundRect(ctx, 60, 378, 240, 38, 9);
-      ctx.stroke();
-      ctx.fillStyle = '#f3d28c';
-      ctx.font = '700 13px "CJK", "Noto Serif CJK SC", serif';
-      ctx.fillText('十阶通关 · 棋圣之名', 180, 402);
-    } else if (result.unlockedLevel) {
-      ctx.fillStyle = 'rgba(217,164,65,0.14)';
-      roundRect(ctx, 66, 380, 228, 34, 8);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(217,164,65,0.55)';
-      ctx.lineWidth = 1;
-      roundRect(ctx, 66, 380, 228, 34, 8);
-      ctx.stroke();
-      ctx.fillStyle = '#f0cb7e';
-      ctx.font = '700 12px "CJK", "Noto Serif CJK SC", serif';
-      const lv = getLevel(result.unlockedLevel);
-      ctx.fillText('解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : ''), 180, 401);
-    } else if (isWin) {
-      ctx.fillStyle = '#8b7a5e';
-      ctx.font = '10px "CJK", serif';
-      ctx.fillText('本阶胜场 +1', 180, 400);
+  function drawResultSeal(ctx) {
+    const isWin = result.kind === 'win';
+    const isDraw = result.kind === 'draw';
+    const cx = 180;
+    const cy = 190;
+    const tt = clamp01((ceremonyT - 0.02) / 0.3);
+    const scale = 2.5 - 1.5 * easeOutCubic(tt);
+    const rot = -0.16 + 0.12 * tt;
+    const alpha = clamp01(tt * 4);
+    let shake = 0;
+    if (ceremonyT > 0.3) {
+      const dt = ceremonyT - 0.3;
+      shake = Math.sin(dt * 80) * 2.6 * Math.exp(-dt * 10);
     }
+    if (ceremonyT >= 0.3) {
+      const k = clamp01((ceremonyT - 0.3) / 0.7);
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34 + i * 9 + k * (16 + i * 8), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(179,39,27,' + (0.24 * (1 - k) * (1 - i * 0.25)).toFixed(3) + ')';
+        ctx.lineWidth = 2 - i * 0.4;
+        ctx.stroke();
+      }
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx + shake, cy);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = 'rgba(240,201,126,0.75)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, -46, -46, 92, 92, 12);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(240,201,126,0.3)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, -41, -41, 82, 82, 9);
+    ctx.stroke();
+    const g = ctx.createLinearGradient(-44, -44, 44, 44);
+    if (isWin) { g.addColorStop(0, '#c23a20'); g.addColorStop(0.55, '#a52c18'); g.addColorStop(1, '#7d1c10'); }
+    else if (isDraw) { g.addColorStop(0, '#6b5a3c'); g.addColorStop(1, '#463a26'); }
+    else { g.addColorStop(0, '#5a4030'); g.addColorStop(0.6, '#402b1e'); g.addColorStop(1, '#2a1a12'); }
+    ctx.fillStyle = g;
+    roundRect(ctx, -44, -44, 88, 88, 10);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,220,190,0.06)';
+    for (let i = 0; i < 7; i += 1) {
+      const a = i * 2.1;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 28, Math.sin(a * 1.3) * 28, 3 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f8ecd2';
+    ctx.font = '700 46px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isWin ? '胜' : isDraw ? '和' : '负', 0, 3);
+    ctx.restore();
+  }
 
+  function drawCrownStreaks(ctx) {
+    const k = clamp01((ceremonyT - 0.2) / 2.2);
+    if (k >= 1) return;
+    ctx.save();
+    for (let i = 0; i < 26; i += 1) {
+      const seed = (i * 2654435761) >>> 0;
+      const x = 40 + (seed % 280);
+      const y = 120 + ((seed >>> 9) % 380) + k * 220;
+      const a = Math.sin(Math.PI * k) * (0.25 + (i % 5) * 0.08);
+      ctx.strokeStyle = 'rgba(240,201,126,' + a.toFixed(3) + ')';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 4 - (i % 6), y + 14 + (i % 9));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFeedbackRow(ctx) {
+    const alpha = smooth((ceremonyT - 0.82) / 0.2);
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(185,166,132,0.8)';
+    ctx.font = '9px "CJK", serif';
+    ctx.fillText(feedback ? '感谢反馈 · 已记入本地对局记录' : '这局难度如何？', 180, 438);
+    for (const chip of feedbackChips()) {
+      const on = feedback === chip.id;
+      ctx.fillStyle = on ? 'rgba(168,72,36,0.85)' : 'rgba(244,230,200,0.06)';
+      roundRect(ctx, chip.rect.x, chip.rect.y, chip.rect.w, chip.rect.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = on ? 'rgba(240,201,126,0.8)' : 'rgba(217,164,65,0.22)';
+      ctx.lineWidth = on ? 1.3 : 1;
+      roundRect(ctx, chip.rect.x, chip.rect.y, chip.rect.w, chip.rect.h, 8);
+      ctx.stroke();
+      ctx.fillStyle = on ? '#fdf1d6' : '#c8b898';
+      ctx.font = (on ? '700 ' : '500 ') + '11px "CJK", "Noto Serif CJK SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(chip.label, chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2 + 0.5);
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+  }
+
+  function drawResultButtons(ctx) {
+    const alpha = smooth((ceremonyT - 0.9) / 0.22);
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
     for (const b of resultButtons()) {
-      ctx.fillStyle = b.primary ? 'rgba(168,72,36,0.92)' : 'rgba(244,230,200,0.07)';
+      ctx.fillStyle = b.primary ? 'rgba(168,72,36,0.94)' : 'rgba(244,230,200,0.07)';
       roundRect(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 10);
       ctx.fill();
-      ctx.strokeStyle = b.primary ? 'rgba(240,186,110,0.7)' : 'rgba(217,164,65,0.24)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = b.primary ? 'rgba(240,186,110,0.75)' : 'rgba(217,164,65,0.24)';
+      ctx.lineWidth = b.primary ? 1.4 : 1;
       roundRect(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 10);
       ctx.stroke();
       ctx.fillStyle = b.primary ? '#fdf1d6' : '#d9c9a6';
-      ctx.font = (b.primary ? '700 14px ' : '600 13px ') + '"CJK", "Noto Serif CJK SC", serif';
+      ctx.font = (b.primary ? '700 14px ' : '600 12px ') + '"CJK", "Noto Serif CJK SC", serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2 + 0.5);
     }
+    ctx.restore();
+  }
+
+  function drawResult(ctx) {
+    if (!result) return;
+    const fade = clamp01(ceremonyT / 0.16);
+    const isWin = result.kind === 'win';
+    const isDraw = result.kind === 'draw';
+    const champion = isWin && levelId === 10;
+    const ext = resultExt || {};
+    const ach = ext.achievements || [];
+    const cos = ext.cosmetics || [];
+    ctx.save();
+    ctx.globalAlpha = fade;
+    drawResultPanel(ctx);
+    if (champion) drawCrownStreaks(ctx);
+    drawResultSeal(ctx);
+
+    const headA = smooth((ceremonyT - 0.42) / 0.2);
+    if (headA > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = headA;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = isWin ? '#e8bc70' : isDraw ? '#b9a684' : '#d8a07e';
+      ctx.font = '700 22px "CJK", "Noto Serif CJK SC", serif';
+      const heading = champion ? '棋圣加冕' : isWin ? '旗开得胜' : isDraw ? '势均力敌' : '惜败一局';
+      ctx.fillText(heading, 180, 268);
+      const reasonText = {
+        checkmate: champion ? '十阶尽破，天下无敌' : isWin ? '将死对手，拿下本局' : '被对手将死',
+        stalemate: isWin ? '对手困毙，无子可动' : '无子可动，困毙判负',
+        resign: '你认输了本局',
+        repetition: '三次重复局面，判和',
+        longcheck: '长将判负',
+        move50: '自然限着已满，判和',
+        debug: '（调试结算）',
+      }[result.reason] || '对局结束';
+      ctx.fillStyle = 'rgba(185,166,132,0.9)';
+      ctx.font = '10.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText(reasonText, 180, 288);
+      ctx.fillStyle = 'rgba(139,122,94,0.95)';
+      ctx.font = '9px "CJK", serif';
+      ctx.fillText('共 ' + result.ply + ' 手 · 用时 ' + fmtClock(result.seconds), 180, 305);
+      ctx.restore();
+    }
+
+    const infoA = smooth((ceremonyT - 0.5) / 0.22);
+    if (infoA > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = infoA;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const titleName = ext.title ? ext.title.name : (app.progress.title ? app.progress.title.name : '初入弈境');
+      const titleUp = ext.titleUp;
+      ctx.fillStyle = titleUp ? '#f3d28c' : 'rgba(200,180,140,0.9)';
+      ctx.font = (titleUp ? '700 ' : '500 ') + '10.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText((titleUp ? '称号晋升 · ' : '称号 · ') + titleName, 180, 326);
+      const player = ext.player || (app.progress.player || null);
+      if (player && player.games > 0) {
+        const delta = ext.ratingDelta || 0;
+        const sign = delta > 0 ? '+' : '';
+        ctx.fillStyle = delta > 0 ? 'rgba(232,188,112,0.95)' : delta < 0 ? 'rgba(160,140,110,0.85)' : 'rgba(139,122,94,0.9)';
+        ctx.font = '9px "CJK", serif';
+        ctx.fillText('棋力 ' + player.rating + ' ± ' + player.rd + ' · 本局 ' + sign + delta + ' · ' + player.label, 180, 343);
+      }
+      ctx.restore();
+    }
+
+    const rewardA = smooth((ceremonyT - 0.58) / 0.25);
+    if (rewardA > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = rewardA;
+      let rowY = 362;
+      if (ach.length) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(139,122,94,0.95)';
+        ctx.font = '8.5px "CJK", serif';
+        ctx.fillText('成就', 42, rowY - 2);
+        for (let i = 0; i < Math.min(2, ach.length); i += 1) {
+          const y = rowY + 8 + i * 19;
+          ctx.fillStyle = 'rgba(179,39,27,0.85)';
+          roundRect(ctx, 62, y - 9, 15, 15, 3.5);
+          ctx.fill();
+          ctx.fillStyle = '#f8ecd2';
+          ctx.font = '700 9px "CJK", serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ach[i].icon || '成', 69.5, y - 1);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = '#e8d6ae';
+          ctx.font = '600 10.5px "CJK", "Noto Serif CJK SC", serif';
+          ctx.fillText(ach[i].name, 84, y + 2);
+          ctx.fillStyle = 'rgba(139,122,94,0.8)';
+          ctx.font = '8.5px "CJK", serif';
+          ctx.fillText((ach[i].desc || '').slice(0, 14), 200, y + 2);
+        }
+        if (ach.length > 2) {
+          ctx.fillStyle = 'rgba(139,122,94,0.9)';
+          ctx.font = '8.5px "CJK", serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('另 +' + (ach.length - 2) + ' 项', 318, rowY - 2);
+        }
+        rowY += 8 + Math.min(2, ach.length) * 19 + 4;
+      }
+      if (cos.length) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e8bc70';
+        ctx.font = '600 10px "CJK", "Noto Serif CJK SC", serif';
+        const names = cos.slice(0, 2).map((c) => c.name).join(' / ');
+        ctx.fillText('新外观 · ' + names + (cos.length > 2 ? ' 等' + cos.length + '件' : ''), 180, 408);
+      }
+      if (ext.review) {
+        const r = ext.review;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#d9b26a';
+        ctx.font = '600 9.5px "CJK", "Noto Serif CJK SC", serif';
+        const motif = r.motif && r.motif.label ? r.motif.label : null;
+        const line = motif
+          ? '他复盘了本局 · 记住了你的「' + motif + '」'
+          : '他复盘了本局 · 下一局会换一条谱';
+        ctx.fillText(line, 180, 424);
+      } else if (profile && profile.growth && profile.growth.reviews > 0) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(139,122,94,0.85)';
+        ctx.font = '9px "CJK", serif';
+        ctx.fillText('这位棋士已复盘 ' + profile.growth.reviews + ' 次你的赢法', 180, 424);
+      } else if (!ach.length && !cos.length) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(139,122,94,0.8)';
+        ctx.font = '9px "CJK", serif';
+        ctx.fillText('本局已记入棋力档案与对局历史', 180, 424);
+      }
+      ctx.restore();
+    }
+
+    drawFeedbackRow(ctx);
+
+    const bannerA = smooth((ceremonyT - 0.66) / 0.22);
+    if (bannerA > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = bannerA;
+      ctx.fillStyle = 'rgba(217,164,65,0.12)';
+      roundRect(ctx, 48, 472, 264, 24, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217,164,65,0.5)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, 48, 472, 264, 24, 8);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f0cb7e';
+      ctx.font = '600 11px "CJK", "Noto Serif CJK SC", serif';
+      let banner;
+      if (champion) banner = '十阶通关 · 棋圣之名';
+      else if (result.unlockedLevel) {
+        const lv = getLevel(result.unlockedLevel);
+        banner = '解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
+      } else if (ext.dailyFirstWin) banner = '今日首胜 · 连续第 ' + ((ext.stats && ext.stats.daily && ext.stats.daily.streak) || 1) + ' 日';
+      else if (isWin) banner = '第 ' + levelId + ' 阶 · 胜场 +1';
+      else if (isDraw) banner = '和棋 · 胜负只在一念之间';
+      else banner = '胜败乃兵家常事 · 再战一局';
+      ctx.fillText(banner, 180, 484.5);
+      ctx.restore();
+    }
+
+    drawResultButtons(ctx);
     ctx.restore();
   }
 
@@ -968,15 +1380,41 @@ export function createPlayScene(game) {
     },
     setAutoAi(on) { aiAuto = !!on; },
     setAnimating(on) { animEnabled = !!on; },
-    finish(kind) {
-      resetGame(levelId);
+    /** finish(kind, keepPosition?)：keepPosition=true 时用当前局面结算（用于快照/复盘测试）。 */
+    finish(kind, keepPosition) {
+      if (!keepPosition) resetGame(levelId);
       mode = 'idle';
+      undoCount = 0;
       finishGame(kind, 'debug');
       overlayT = 1;
+      ceremonyT = 1.6;
       return result;
     },
+    resultInfo() {
+      const ext = resultExt || {};
+      return {
+        kind: result ? result.kind : null,
+        reason: result ? result.reason : null,
+        levelId,
+        unlockedLevel: result ? result.unlockedLevel : null,
+        achievements: (ext.achievements || []).map((a) => a.id),
+        cosmetics: (ext.cosmetics || []).map((c) => c.id),
+        titleUp: ext.titleUp ? ext.titleUp.to.name : null,
+        title: ext.title ? ext.title.name : null,
+        ratingDelta: ext.ratingDelta || 0,
+        review: ext.review || null,
+        feedback,
+        buttons: resultButtons().map((b) => ({ id: b.id, rect: Object.assign({}, b.rect) })),
+        feedbackChips: feedbackChips().map((c) => ({ id: c.id, rect: Object.assign({}, c.rect) })),
+        profile: profile ? { master: profile.master, mood: profile.mood, growth: profile.growth } : null,
+        ceremonyT,
+      };
+    },
+    setFeedback(kind) { chooseFeedback(kind); return feedback; },
+    setProfile(patch) { if (patch && profile) profile = Object.assign({}, profile, patch); },
+    fullOverlay() { ceremonyT = 2.5; overlayT = 2.5; },
     openConfirm(type) { openConfirm(type); },
-    closeOverlay() { mode = 'idle'; result = null; confirm = null; },
+    closeOverlay() { mode = 'idle'; result = null; resultExt = null; confirm = null; },
     setCaptured(redList, blackList) {
       capturedByRed = (redList || []).slice();
       capturedByBlack = (blackList || []).slice();

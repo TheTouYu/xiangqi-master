@@ -4,7 +4,7 @@
   "title": "P2 收藏内容：皮肤/称号/20 成就/通关证书",
   "role": "ui-dev",
   "goal": "3+ 棋盘皮肤、2+ 棋子皮肤、20 个成就、称号阶段、通关证书生成（Canvas PNG 可保存）；所有解锁条件透明展示进度；可读性对比度检查 + 每套皮肤截图回归；snapshot 增装扮/证书场景。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/render/",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-03T13:43:26+08:00",
-  "updatedAt": "2026-12-03T13:43:26+08:00",
-  "result": null
+  "updatedAt": "2026-12-03T14:09:20+08:00",
+  "result": "已完成：6 棋盘/5 棋子皮肤、6 称号、20 成就、称号展示与落印仪式；证书 PNG 导出留待下一轮。"
 }

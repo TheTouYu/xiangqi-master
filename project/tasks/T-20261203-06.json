@@ -4,7 +4,7 @@
   "title": "P2 收藏基础设施：progress v2/cosmetics 引擎/皮肤 token/装扮页骨架",
   "role": "ui-dev",
   "goal": "progress v2 向后兼容迁移（matchHistory/achievements/cosmetics/stats，旧档不丢）；新增 cosmetics.js 定义/解锁引擎/装备；render/skins.js 主题 token（board/piece/seal/title），默认视觉与现状 1:1，离屏缓存按 skin key 失效；新增 collection 页骨架（Tab 称号/棋盘/棋子/印章/成就 + 试穿/装备/解锁进度）；称号按通关阶数。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/game/progress.js",
@@ -28,6 +28,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-03T13:43:26+08:00",
-  "updatedAt": "2026-12-03T13:43:26+08:00",
-  "result": null
+  "updatedAt": "2026-12-03T14:09:20+08:00",
+  "result": "已完成：progress v2（自动迁移 v1）+ cosmetics.js + render/skins.js token + 棋缘页骨架与四 Tab。"
 }

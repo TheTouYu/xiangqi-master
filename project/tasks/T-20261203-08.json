@@ -4,7 +4,7 @@
   "title": "P2.5 AI 棋士录与收藏打通",
   "role": "ui-dev",
   "goal": "棋士录：10 位 AI 棋士头像/名字/风格/台词/已复盘次数/今日手风；击败解锁图鉴条目；与称号/皮肤解锁联动；图鉴页并入收藏系统；数据来自 levels.js 人格字段 + ai-memory 统计。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/scenes/collection.js",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-03T13:43:26+08:00",
-  "updatedAt": "2026-12-03T13:43:26+08:00",
-  "result": null
+  "updatedAt": "2026-12-03T14:09:21+08:00",
+  "result": "已完成：AI 棋士录 10 卡+详情（道号/风格/今日手风/已复盘 N 次/记住杀型），与收藏/档案互通。"
 }

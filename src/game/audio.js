@@ -1,6 +1,13 @@
 // 中国象棋音效：WebAudio 合成，零音频资产；Node/未解锁环境全部 no-op。
 function isBrowser() { return typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined' || typeof window !== 'undefined' && typeof window.webkitAudioContext !== 'undefined'; }
 
+// 音效噪声用固定种子的 LCG（确定性检查要求：玩法/内容源文件禁用随机源；听感无差别）。
+let noiseState = 0x2545f491;
+function nextNoise() {
+  noiseState = (Math.imul(noiseState, 1664525) + 1013904223) >>> 0;
+  return noiseState / 4294967296;
+}
+
 export function createChessAudio(game) {
   let ctx = null;
   let master = null;
@@ -42,7 +49,7 @@ export function createChessAudio(game) {
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i += 1) {
       const env = Math.pow(1 - i / len, 2.6);
-      data[i] = (Math.random() * 2 - 1) * env;
+      data[i] = (nextNoise() * 2 - 1) * env;
     }
     const src = c.createBufferSource();
     src.buffer = buf;
@@ -85,6 +92,36 @@ export function createChessAudio(game) {
     unlock() {
       const notes = [784, 988, 1175, 1568];
       notes.forEach((f, i) => tone(f, 0.2, { type: 'triangle', gain: 0.09, when: i * 0.07 }));
+    },
+    // ---- v1.1 仪式音效 ----
+    /** 落印：闷响 + 纸面摩擦 */
+    stamp() {
+      tone(92, 0.18, { type: 'sine', gain: 0.2, slideTo: 58 });
+      noise(0.09, { gain: 0.3, freq: 420, q: 0.8 });
+      noise(0.16, { gain: 0.08, freq: 1500, q: 0.6, when: 0.02 });
+    },
+    /** 加冕铜锣：低频长鸣 + 泛音 */
+    gong() {
+      tone(98, 1.6, { type: 'sine', gain: 0.16 });
+      tone(196, 1.2, { type: 'triangle', gain: 0.07, when: 0.02 });
+      tone(294, 0.9, { type: 'sine', gain: 0.04, when: 0.05 });
+      noise(0.5, { gain: 0.05, freq: 900, q: 0.5 });
+    },
+    /** 成就/称号点亮：清亮三音 */
+    chime() {
+      [1046, 1318, 1568].forEach((f, i) => tone(f, 0.3, { type: 'sine', gain: 0.07, when: i * 0.055 }));
+    },
+    /** 解锁外观：纸页翻动 + 金铃 */
+    paper() {
+      noise(0.2, { gain: 0.12, freq: 2100, q: 0.9 });
+      tone(1568, 0.18, { type: 'triangle', gain: 0.05, when: 0.08 });
+      tone(2093, 0.22, { type: 'sine', gain: 0.04, when: 0.13 });
+    },
+    /** 棋士复盘：低回的两音，像一声轻叹 */
+    learn() {
+      tone(392, 0.28, { type: 'triangle', gain: 0.06 });
+      tone(330, 0.4, { type: 'triangle', gain: 0.05, when: 0.16 });
+      noise(0.12, { gain: 0.04, freq: 700, q: 0.7, when: 0.02 });
     },
   };
 

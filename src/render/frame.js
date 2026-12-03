@@ -8,6 +8,7 @@ import {
 } from './theme.js';
 import { createBoardPainter } from './board.js';
 import { createPiecePainter, PIECE_R } from './pieces.js';
+import { getBoardSkin } from './skins.js';
 
 const MAX_PARTICLES = 40;
 const BOARD_RECT = LAYOUT.board;
@@ -163,7 +164,7 @@ export function createFrameRenderer(game) {
 
   // -------------------------------------------------------------------------
 
-  function drawLastMove(ctx, lastMove) {
+  function drawLastMove(ctx, lastMove, fx) {
     if (!lastMove) return;
     const from = squarePoint(lastMove.from);
     const to = squarePoint(lastMove.to);
@@ -172,19 +173,19 @@ export function createFrameRenderer(game) {
     ctx.save();
     ctx.lineCap = 'round';
     // 起点：旧标记，弱金
-    fillRR(ctx, from.x - d, from.y - d, d * 2, d * 2, 3, 'rgba(217,164,65,0.055)');
-    ctx.strokeStyle = 'rgba(217,164,65,0.34)';
+    fillRR(ctx, from.x - d, from.y - d, d * 2, d * 2, 3, fx.lastFromFill);
+    ctx.strokeStyle = fx.lastFromLine;
     ctx.lineWidth = 1.6;
     cornerTicks(ctx, from.x, from.y, d, arm);
     // 终点：亮金标记 + 微光
-    fillRR(ctx, to.x - d, to.y - d, d * 2, d * 2, 3, 'rgba(233,186,104,0.10)');
-    ctx.strokeStyle = 'rgba(240,198,116,0.85)';
+    fillRR(ctx, to.x - d, to.y - d, d * 2, d * 2, 3, fx.lastToFill);
+    ctx.strokeStyle = fx.lastToLine;
     ctx.lineWidth = 2;
     cornerTicks(ctx, to.x, to.y, d, arm);
     ctx.restore();
   }
 
-  function drawTargetMarks(ctx, model) {
+  function drawTargetMarks(ctx, model, fx) {
     const targets = model.targets || [];
     if (!targets.length || model.selected == null) return;
     const boardArr = model.pos.board;
@@ -197,66 +198,66 @@ export function createFrameRenderer(game) {
       if (occupied) {
         // 可吃子：朱红环 + 四角短标
         ctx.globalAlpha = 0.62 + 0.28 * ph;
-        fillCircle(ctx, p.x, p.y, PIECE_R + 3.4, 'rgba(196,60,36,0.10)');
-        ring(ctx, p.x, p.y, PIECE_R + 3, 'rgba(214,74,46,0.92)', 2);
-        ctx.strokeStyle = 'rgba(214,74,46,0.7)';
+        fillCircle(ctx, p.x, p.y, PIECE_R + 3.4, fx.targetFill);
+        ring(ctx, p.x, p.y, PIECE_R + 3, fx.targetRing, 2);
+        ctx.strokeStyle = fx.targetTicks;
         ctx.lineWidth = 1.8;
         cornerTicks(ctx, p.x, p.y, BOARD.cell * 0.45, 3.4);
       } else {
         // 空位：描金圆点，带呼吸光
         ctx.globalAlpha = 0.72 + 0.26 * ph;
-        softGlow(ctx, p.x, p.y, 13, 'rgba(242,199,110,ALPHA)', 0.3);
-        fillCircle(ctx, p.x, p.y, 4.6, 'rgba(74,48,20,0.34)');
-        fillCircle(ctx, p.x, p.y, 3.3, 'rgba(235,184,88,0.92)');
-        fillCircle(ctx, p.x - 0.5, p.y - 0.7, 1.35, 'rgba(255,244,212,0.95)');
+        softGlow(ctx, p.x, p.y, 13, fx.emptyHalo, 0.3);
+        fillCircle(ctx, p.x, p.y, 4.6, fx.emptyShadow);
+        fillCircle(ctx, p.x, p.y, 3.3, fx.emptyDot);
+        fillCircle(ctx, p.x - 0.5, p.y - 0.7, 1.35, fx.emptyHi);
       }
     }
     ctx.restore();
   }
 
-  function drawSelected(ctx, model) {
+  function drawSelected(ctx, model, fx) {
     if (model.selected == null || model.selected < 0) return;
     const p = squarePoint(model.selected);
     const ph = pulse(time, 1.05, 0);
     const breathe = 0.55 + 0.45 * ph;
     ctx.save();
     // 金色底光
-    softGlow(ctx, p.x, p.y, PIECE_R + 15, 'rgba(240,196,106,ALPHA)', 0.16 + 0.12 * ph);
+    softGlow(ctx, p.x, p.y, PIECE_R + 15, fx.selectGlow, 0.16 + 0.12 * ph);
     // 主光圈
     ctx.globalAlpha = 0.72 + 0.25 * ph;
-    ring(ctx, p.x, p.y, PIECE_R + 3.2, 'rgba(245,205,120,0.95)', 1.9);
+    ring(ctx, p.x, p.y, PIECE_R + 3.2, fx.selectRing, 1.9);
     // 外侧旋转虚线环
     if (typeof ctx.setLineDash === 'function') {
       ctx.globalAlpha = 0.3 + 0.2 * breathe;
       ctx.setLineDash([4.5, 6.5]);
       if (typeof ctx.lineDashOffset !== 'undefined') ctx.lineDashOffset = -time * 16;
-      ring(ctx, p.x, p.y, PIECE_R + 6.4, 'rgba(245,212,140,0.8)', 1.2);
+      ring(ctx, p.x, p.y, PIECE_R + 6.4, fx.selectDash, 1.2);
       ctx.setLineDash([]);
     }
     if (selectFlash > 0) {
       ctx.globalAlpha = selectFlash * 0.45;
-      ring(ctx, p.x, p.y, PIECE_R + 9 + (1 - selectFlash) * 7, 'rgba(255,224,160,0.9)', 1.6);
+      ring(ctx, p.x, p.y, PIECE_R + 9 + (1 - selectFlash) * 7, fx.selectFlash, 1.6);
     }
     ctx.restore();
   }
 
-  function drawCheckHalo(ctx, model) {
+  function drawCheckHalo(ctx, model, fx) {
     if (!model.checkSide) return;
     const kingSq = findKingSquare(model.pos, model.checkSide);
     if (kingSq < 0) return;
     const p = squarePoint(kingSq);
     const ph = pulse(time, 1.7, 0);
     ctx.save();
-    softGlow(ctx, p.x, p.y, BOARD.cell * 1.12, 'rgba(198,48,28,ALPHA)', 0.30 + 0.13 * ph);
+    softGlow(ctx, p.x, p.y, BOARD.cell * 1.12, fx.checkGlow, 0.30 + 0.13 * ph);
     // 两圈向外扩散的红环
     for (let k = 0; k < 2; k += 1) {
       const phase = ((time * 0.6 + k * 0.5) % 1);
       ctx.globalAlpha = (1 - phase) * 0.45;
-      ring(ctx, p.x, p.y, 14 + phase * 26, 'rgba(214,70,44,0.9)', 2);
+      ring(ctx, p.x, p.y, 14 + phase * 26, fx.checkRing, 2);
     }
     if (checkFlash > 0) {
       ctx.globalAlpha = checkFlash * 0.5;
-      ring(ctx, p.x, p.y, PIECE_R + 6, 'rgba(255,180,130,0.9)', 2.4);
+      ring(ctx, p.x, p.y, PIECE_R + 6, fx.checkFlash, 2.4);
     }
     ctx.restore();
   }
@@ -474,6 +475,8 @@ export function createFrameRenderer(game) {
       ctx.rect(BOARD_RECT.x - 1, BOARD_RECT.y - 2, BOARD_RECT.w + 2, BOARD_RECT.h + 4);
       ctx.clip();
 
+      // 棋盘/棋子 painter 每帧自行校验皮肤 id，换装后下一帧重建缓存。
+      const fx = getBoardSkin(game).fx;
       board.draw(ctx);
 
       if (!m.pos) {
@@ -481,9 +484,9 @@ export function createFrameRenderer(game) {
         return;
       }
 
-      drawLastMove(ctx, m.lastMove);
-      drawCheckHalo(ctx, m);
-      drawTargetMarks(ctx, m);
+      drawLastMove(ctx, m.lastMove, fx);
+      drawCheckHalo(ctx, m, fx);
+      drawTargetMarks(ctx, m, fx);
 
       // 棋子
       const anim = m.anim;
@@ -501,7 +504,7 @@ export function createFrameRenderer(game) {
 
       if (anim) drawAnim(ctx, m);
 
-      drawSelected(ctx, m);
+      drawSelected(ctx, m, fx);
       drawParticles(ctx);
       drawRings(ctx);
 

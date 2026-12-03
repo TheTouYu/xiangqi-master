@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:43:31+08:00",
-  "phase": "v1.0 已上线（局域网 8080 冻结生产版）；第二轮 v1.1 启动：AI 数据校准 + 人格化受限成长 + 公平收藏",
+  "updatedAt": "2026-12-03T14:08:56+08:00",
+  "phase": "v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长",
   "goals": [
     {
       "id": "G1",
@@ -29,63 +29,74 @@
     },
     {
       "id": "G5",
-      "title": "v1.1 P1：AI 数据采集与校准闭环（反馈/目标带/calibrate）",
+      "title": "v1.1 P1：AI 数据采集与校准闭环（本地记录/难度票已完成；LAN 上传与 tuning-report 待做）",
       "status": "active",
       "priority": 5
     },
     {
       "id": "G6",
-      "title": "v1.1 P1.5：AI 人格化与受限成长（评分带/波动/复盘学习）",
-      "status": "active",
+      "title": "v1.1 P1.5：AI 人格化与受限成长（评分带/手风/复盘学习）",
+      "status": "done",
       "priority": 6
     },
     {
       "id": "G7",
-      "title": "v1.1 P2：公平收藏（progress v2/称号/皮肤/成就/棋士录）",
-      "status": "active",
+      "title": "v1.1 P2：公平收藏（progress v2/称号/6 棋盘/5 棋子/20 成就/棋缘页/棋士录）",
+      "status": "done",
       "priority": 7
     },
     {
       "id": "G8",
-      "title": "v1.1 验收与原子发布",
-      "status": "active",
+      "title": "v1.1 验收与原子发布（v1.1.0 已上线 8080）",
+      "status": "done",
       "priority": 8
     }
   ],
   "nextActions": [
-    "1. 开场确认生产 8080 存活（未存活则 npm run serve:lan）；取任务包 npm run forge -- task pack T-20261203-01（数据闭环），UI 并行取 T-20261203-06；开发用 npm run dev（5175），绝不直接动 dist",
-    "2. P1 数据闭环：对局记录 + 结算难度票 + LAN POST /api/feedback + 本地导出 + tuning-report（越早越好）",
-    "3. P1 校准门禁：calibrate/aibench 升级 + levels configVersion + docs/TUNING.md",
-    "4. P1.5 人格化：levels 评分带/风格/开局池 + src/ai/persona.js + worker 协议 + calibrate 方差矩阵",
-    "5. 并行 P2 收藏底座：progress v2 + cosmetics 引擎 + 称号 + render/skins.js + 装扮页骨架（写域分离）",
-    "6. 每步 npm test/snapshot/browser E2E 后 commit；v1.1 完成经用户确认再用 npm run deploy 原子上线"
+    "玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展",
+    "玩家试玩 v1.1：用结算三档难度票与 matchHistory/feedbackStats 收集真实手感；先观察样本 ≥30 再调 AI",
+    "补完 P1 剩余：局域网 POST /api/feedback（匿名、4KB 校验）+ 本地导出 JSON + tools/tuning-report；calibrate/aibench 门禁",
+    "有真实反馈后按目标胜率带调参：一次一档（blunder/noise → timeMs → 开局库 → depth），记录 docs/TUNING.md",
+    "收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）",
+    "体验债：对局中断恢复（刷新/切后台不丢局）、Service Worker 离线缓存；L10 思考时间管理"
   ],
   "constraints": [
     "公平竞技：外观/称号/成就不得影响棋局与信息量；不做对局内动态放水/加难",
-    "AI 调参单源 src/ai/levels.js + configVersion；一次一档；写 docs/TUNING.md；calibrate/aibench 门禁",
-    "生产隔离：8080 只读 dist 快照；发布只用 npm run deploy（原子版本化），需用户确认",
+    "AI 人格/成长必须落在硬评分带内（同阶最坏 < 下一阶最坏），L1-L3 不学习；可关闭、有披露",
+    "AI 调参单源 src/ai/levels.js + configVersion；一次一档；写 docs/TUNING.md；后续 calibrate/aibench 门禁",
+    "生产隔离：8080 只读 dist（现为 .releases 符号链接）；发布只用 npm run deploy（原子、可回滚），先验收",
     "零运行时依赖；360×640 竖屏；中文 UI；worker/import 链禁止 top-level await",
-    "docs/CONTRACT.md 冻结接口；破坏性变更先改契约并通知 Lead"
+    "docs/CONTRACT.md 冻结接口；破坏性变更先改契约并通知 Lead；存档 v2 自动迁移 v1"
   ],
   "knownRisks": [
-    "真实玩家反馈数据尚未采集，目标胜率带只能先用 bot 模型校准",
-    "AI 自适应/成长可能引发“被针对”观感：必须披露 + 开关 + 评分带硬边界",
-    "L10 约 2.9s/步，长局体感与耗电未真机复核",
-    "无对局中断恢复，刷新/切后台丢当前局；Service Worker 离线缓存未做",
-    "背景服务随 DSH 会话生命周期，新会话可能需重启 8080/LAN 服务器"
+    "AI 人格/成长只有单元级硬边界门禁，缺 calibrate/aibench 与真实玩家样本；真实强度观感待试玩验证",
+    "AI 复盘成长可能被玩家视为「被针对」：已披露 + 可关 + 硬边界，仍需观察反馈",
+    "L10 约 2.9s/步，长局体感与耗电未真机复核；无对局中断恢复，刷新/切后台会丢当前局",
+    "收藏/皮肤可读性目前靠截图检查（默认皮肤与 v1.0 像素 0 差）；无自动化对比度门禁",
+    "难度票/对局历史目前只存本机，尚未 LAN 汇总，无法跨设备校准；首次原子发布迁移已完成（旧 dist 保留在 .releases）"
   ],
   "metrics": {
-    "tests": 54,
+    "version": "1.1.0",
+    "tests": 79,
     "perft3": 79666,
-    "l10DepthInitial": 7,
-    "l10TimeMs": 2901,
-    "headlessFrameMsDpr2": 2.76,
-    "snapshotScenarios": 9,
-    "productionVersion": "1.0.0",
+    "snapshotScenarios": 15,
+    "headlessFrameMsDpr2": 3.67,
+    "aiLevels": 10,
+    "levelsConfigVersion": 2,
+    "moodWeights": "good 20.3% / normal 59.9% / low 19.8%",
+    "ratingBands": "L1[1250,1320] … L10[2420,2500]（相邻 hi < next lo）",
+    "achievements": 20,
+    "boardSkins": 6,
+    "pieceSkins": 5,
+    "titles": 6,
+    "productionVersion": "1.1.0",
     "productionUrl": "http://192.168.5.6:8080/"
   },
   "owner": {
     "lead": "lead",
-    "teammates": []
+    "teammates": [
+      "ai-dev",
+      "ui-dev"
+    ]
   }
 }

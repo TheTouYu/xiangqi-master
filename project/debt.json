@@ -3,33 +3,23 @@
   "items": [
     {
       "id": "D-001",
-      "title": "玩家反馈数据尚未采集，AI 难度无法按真实胜率校准",
+      "title": "真实玩家反馈尚未跨设备汇总，AI 难度无法按真实胜率校准（本地难度票已采集）",
       "severity": "P1",
       "area": "ai/data",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.1 P1",
-      "note": "第二轮最先做：对局记录+难度票+LAN /api/feedback"
+      "planned": "v1.2",
+      "note": "v1.1 已完成本地 matchHistory + 难度票 + feedbackStats；剩余 LAN /api/feedback、导出 JSON、tuning-report"
     },
     {
-      "id": "D-002",
-      "title": "自适应/成长可能被玩家认为“被针对”，尚未有披露/开关/硬边界",
+      "id": "D-008",
+      "title": "AI 人格/成长缺 calibrate、aibench 工具与真实样本门禁",
       "severity": "P1",
-      "area": "ai",
+      "area": "ai/calibration",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.1 P1.5",
-      "note": "评分带硬约束 + 设置开关 + 玩法说明披露"
-    },
-    {
-      "id": "D-003",
-      "title": "首次原子发布迁移（dist 真实目录 → 符号链接）尚未执行",
-      "severity": "P1",
-      "area": "deploy",
-      "owner": "lead",
-      "since": "2026-12-03",
-      "planned": "v1.1 上线时",
-      "note": "迁移有毫秒级窗口，建议玩家少时执行；之后零窗口"
+      "planned": "v1.2",
+      "note": "现有 strengthIndex 硬边界单元测试；缺目标胜率带 × bot 玩家模型矩阵与固定局面回归"
     },
     {
       "id": "D-004",
@@ -38,8 +28,8 @@
       "area": "perf",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.1",
-      "note": "可做思考时间动态管理"
+      "planned": "v1.2",
+      "note": "可做思考时间动态管理；棋士杀型防守已给少量预算加成，需复核上限"
     },
     {
       "id": "D-005",
@@ -48,8 +38,8 @@
       "area": "ai",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.1",
-      "note": "L8-L10 未启用；结合真实对局补线"
+      "planned": "v1.2",
+      "note": "L8-L10 未启用；结合真实对局补线；换谱=跳过开局库，后续可做谱线级换谱"
     },
     {
       "id": "D-006",
@@ -60,6 +50,16 @@
       "since": "2026-12-03",
       "planned": "v1.2",
       "note": "保存 FEN+历史+计时即可恢复"
+    },
+    {
+      "id": "D-009",
+      "title": "收藏扩展未做：通关证书 PNG、换肤过渡、收藏页滚动、皮肤可读性自动门禁",
+      "severity": "P2",
+      "area": "ui/cosmetics",
+      "owner": "ui-dev",
+      "since": "2026-12-03",
+      "planned": "v1.2",
+      "note": "默认皮肤与 v1.0 像素 0 差；其他皮肤靠截图人工检查"
     },
     {
       "id": "D-007",

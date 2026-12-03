@@ -5,6 +5,9 @@ import { LEVELS, getLevel, findBestMove, evaluate } from '../src/ai/index.js';
 import * as core from '../src/ai/core.js';
 import { handleWorkerMessage } from '../src/ai/worker.js';
 import { lookupBook, bookSize } from '../src/ai/book.js';
+import { LEVELS_CONFIG_VERSION } from '../src/ai/levels.js';
+import * as persona from '../src/ai/persona.js';
+import * as growth from '../src/ai/growth.js';
 
 // rules 可能尚未就绪：就绪时严格交叉验证，否则用 AI 自带快路径自检。
 let rules = null;
@@ -307,4 +310,447 @@ test('worker：Node 下 import 不抛错，协议可用', { skip: !HAS_RULES ? '
   assert.equal(cancel, null);
   const bad = handleWorkerMessage({ id: 9, type: 'search', fen: 'not-a-fen', levelId: 1 });
   assert.equal(bad.type, 'error');
+});
+
+/* ================================================================== */
+/* v1.1 人格化与受限成长（levels 身份/评分带 + persona + growth）        */
+/* ================================================================== */
+
+function fenFromMap(map, turn) {
+  const rows = [];
+  for (let y = 0; y < 10; y++) {
+    let row = '';
+    let empty = 0;
+    for (let x = 0; x < 9; x++) {
+      const p = map.get(y * 9 + x);
+      if (!p) { empty++; continue; }
+      if (empty) { row += empty; empty = 0; }
+      row += p;
+    }
+    if (empty) row += empty;
+    rows.push(row);
+  }
+  return rows.join('/') + ' ' + turn + ' - - 0 1';
+}
+
+const STYLE_LABELS = { aggressive: '刚猛', solid: '沉稳', counter: '反击', tricky: '诡谲', chaotic: '狂放' };
+const LEVELS_V10 = [
+  [1, '新手', '刚学会走子，常送大子', 1, 40, 0.35, 180],
+  [2, '入门', '懂基本杀法，仍会漏着', 2, 70, 0.24, 120],
+  [3, '业余', '常规套路熟练，偶有失误', 3, 140, 0.15, 75],
+  [4, '三级棋士', '算度四五步，攻守有度', 4, 260, 0.10, 45],
+  [5, '二级棋士', '中局缠斗不落下风', 5, 420, 0.07, 28],
+  [6, '一级棋士', '擅长得子与兑子转换', 6, 650, 0.045, 16],
+  [7, '棋协大师', '六步深算，少给机会', 7, 1000, 0.025, 9],
+  [8, '国家大师', '攻杀精准，残局老练', 8, 1800, 0.012, 4],
+  [9, '特级大师', '几乎不失误的强手', 9, 2400, 0.004, 2],
+  [10, '棋圣', '十步杀机，算无遗策', 10, 2900, 0, 0],
+];
+
+test('v1.1 levels：棋士身份 / 硬评分带 / learn 开关 / configVersion=2', () => {
+  assert.equal(LEVELS_CONFIG_VERSION, 2, 'configVersion 必须 bump 到 2');
+  // 1) 原 v1.0 数值一个不动（现有测试的基线）
+  assert.equal(LEVELS.length, LEVELS_V10.length);
+  for (let i = 0; i < LEVELS_V10.length; i++) {
+    const l = LEVELS[i];
+    const row = LEVELS_V10[i];
+    assert.equal(l.id, row[0]);
+    assert.equal(l.name, row[1]);
+    assert.equal(l.subtitle, row[2]);
+    assert.equal(l.depth, row[3], row[1] + ' depth 不变');
+    assert.equal(l.timeMs, row[4], row[1] + ' timeMs 不变');
+    assert.equal(l.blunder, row[5], row[1] + ' blunder 不变');
+    assert.equal(l.noise, row[6], row[1] + ' noise 不变');
+  }
+  // 2) 身份字段
+  const styles = new Set(Object.keys(STYLE_LABELS));
+  for (const l of LEVELS) {
+    assert.ok(typeof l.master === 'string' && l.master.length >= 2, l.name + ' master');
+    assert.ok(styles.has(l.style), l.name + ' style=' + l.style);
+    assert.equal(l.styleLabel, STYLE_LABELS[l.style], l.name + ' styleLabel 与 style 对应');
+    assert.ok(l.styleLabel.length >= 2 && l.styleLabel.length <= 4);
+    assert.ok(typeof l.motto === 'string' && l.motto.length >= 4, l.name + ' motto');
+    assert.ok(typeof l.disclosure === 'string' && l.disclosure.length >= 6, l.name + ' disclosure');
+    assert.ok(Array.isArray(l.repertoire) && l.repertoire.length >= 2 && l.repertoire.length <= 3, l.name + ' repertoire');
+    assert.ok(Number.isFinite(l.rating), l.name + ' rating');
+    assert.ok(Array.isArray(l.band) && l.band.length === 2 && l.band[0] < l.band[1], l.name + ' band');
+    assert.ok(l.rating >= l.band[0] && l.rating <= l.band[1], l.name + ' rating 在 band 内');
+  }
+  // 3) learn：L1-L3 新手期不施压
+  for (const l of LEVELS.slice(0, 3)) assert.equal(l.learn, null, l.name + ' 不学习');
+  for (const l of LEVELS.slice(3)) {
+    assert.ok(l.learn && typeof l.learn === 'object', l.name + ' learn 对象');
+    assert.ok(l.learn.rate > 0 && l.learn.rate <= 1, l.name + ' rate');
+    assert.ok(l.learn.cap >= 10, l.name + ' cap');
+    assert.ok(l.learn.decayGames >= 1, l.name + ' decayGames');
+    assert.ok(l.learn.maxLines >= 4, l.name + ' maxLines');
+  }
+  // 4) 相邻评分带硬边界：band[i].hi < band[i+1].lo
+  for (let i = 0; i < LEVELS.length - 1; i++) {
+    assert.ok(LEVELS[i].band[1] < LEVELS[i + 1].band[0], 'L' + (i + 1) + ' 与 L' + (i + 2) + ' 评分带重叠');
+  }
+  assert.ok(LEVELS[0].band[0] >= 1240 && LEVELS[0].band[0] <= 1260, 'L1 下界约 1250');
+  assert.ok(LEVELS[9].band[1] >= 2490 && LEVELS[9].band[1] <= 2510, 'L10 上界约 2500');
+  console.log('[ai] band 表 ' + LEVELS.map((l) => 'L' + l.id + '[' + l.band.join('-') + ']').join(' '));
+});
+
+test('strengthIndex：10 阶基线严格递增且落在各自评分带', () => {
+  const baseline = LEVELS.map((l) => persona.strengthIndex(l, {}));
+  for (let i = 0; i < baseline.length; i++) {
+    assert.equal(baseline[i], LEVELS[i].rating, 'L' + (i + 1) + ' 基线应等于基准 rating');
+    assert.ok(baseline[i] >= LEVELS[i].band[0] && baseline[i] <= LEVELS[i].band[1], 'L' + (i + 1) + ' 基线在 band 内');
+    if (i > 0) assert.ok(baseline[i] > baseline[i - 1], 'L' + (i + 1) + ' 基线必须严格高于 L' + i);
+  }
+  console.log('[ai] strengthIndex 基线 ' + baseline.join(' < '));
+});
+
+test('strengthIndex：同阶最坏状态严格弱于下一阶最坏状态（硬边界）', () => {
+  const statesOf = (l) => [
+    // 手冷 / 无成长（本阶最坏）
+    { timeMs: l.timeMs * 0.85, blunder: l.blunder * 1.3, noise: l.noise * 1.25, ratingOffset: 0 },
+    // 手顺 / 满成长（本阶最好）
+    { timeMs: l.timeMs * 1.15, blunder: l.blunder * 0.7, noise: l.noise * 0.75, ratingOffset: l.learn ? l.learn.cap : 0 },
+    // 中间态
+    { timeMs: l.timeMs * 0.9, blunder: l.blunder * 1.1, noise: l.noise * 1.1, ratingOffset: 0 },
+    { timeMs: l.timeMs * 1.1, blunder: l.blunder * 0.8, noise: l.noise * 0.8, ratingOffset: l.learn ? Math.round(l.learn.cap / 2) : 0 },
+  ];
+  for (let i = 0; i < LEVELS.length; i++) {
+    const l = LEVELS[i];
+    const vals = statesOf(l).map((s) => persona.strengthIndex(l, s));
+    for (const v of vals) {
+      assert.ok(v >= l.band[0] && v <= l.band[1], 'L' + l.id + ' 强度 ' + v + ' 越出 band');
+    }
+    if (i === LEVELS.length - 1) continue;
+    const nextVals = statesOf(LEVELS[i + 1]).map((s) => persona.strengthIndex(LEVELS[i + 1], s));
+    assert.ok(Math.max(...vals) < Math.min(...nextVals),
+      'L' + l.id + ' 最好 ' + Math.max(...vals) + ' 必须 < L' + (l.id + 1) + ' 最坏 ' + Math.min(...nextVals));
+  }
+});
+
+test('getDailyMood：同 day+device 稳定、跨天变化、权重约 20/60/20、因子范围', () => {
+  const lv = getLevel(7);
+  const day = '2026-12-03';
+  const a = persona.getDailyMood(lv, { day, deviceId: 'local' });
+  const b = persona.getDailyMood(lv, { day, deviceId: 'local' });
+  assert.deepEqual(a, b, '同 day+device+level 必须稳定');
+  assert.ok(['good', 'normal', 'low'].includes(a.key));
+  assert.equal(a.label, { good: '手风正顺', normal: '寻常状态', low: '略有滞涩' }[a.key]);
+  assert.ok(Number.isInteger(a.qi) && a.qi >= 0 && a.qi <= 100, 'qi 0..100');
+  assert.ok(typeof a.quote === 'string' && a.quote.length > 0, '台词');
+  assert.ok(a.factors.time >= 0.85 && a.factors.time <= 1.15, 'time 因子 0.85~1.15');
+  assert.ok(a.factors.blunder >= 0.7 && a.factors.blunder <= 1.3, 'blunder 因子 0.7~1.3');
+  assert.ok(a.factors.noise >= 0.75 && a.factors.noise <= 1.25, 'noise 因子 0.75~1.25');
+  // 跨天：60 天里至少出现 2 种手风、5 种不同 thinking time
+  const keys = new Set();
+  const times = new Set();
+  for (let d = 0; d < 60; d++) {
+    const m = persona.getDailyMood(lv, { day: 20261203 + d, deviceId: 'local' });
+    keys.add(m.key);
+    times.add(m.factors.time);
+  }
+  assert.ok(keys.size >= 2, '跨天手风应变化');
+  assert.ok(times.size >= 5, '跨天因子应变化');
+  // 设备不同也会变化
+  let deviceVaries = false;
+  for (let d = 0; d < 20; d++) {
+    if (persona.getDailyMood(lv, { day: 20261203 + d, deviceId: 'dev-a' }).key
+      !== persona.getDailyMood(lv, { day: 20261203 + d, deviceId: 'dev-b' }).key) { deviceVaries = true; break; }
+  }
+  assert.ok(deviceVaries, '不同 deviceId 应有差异');
+  // 权重约 20/60/20（400 天 × 10 阶 = 4000 样本，容差 ±5pp）
+  const counts = { good: 0, normal: 0, low: 0 };
+  let total = 0;
+  for (let d = 0; d < 400; d++) {
+    for (const l of LEVELS) {
+      counts[persona.getDailyMood(l, { day: 20260101 + d, deviceId: 'w' }).key]++;
+      total++;
+    }
+  }
+  assert.ok(Math.abs(counts.good / total - 0.2) < 0.05, 'good 占比 ' + (counts.good / total).toFixed(3));
+  assert.ok(Math.abs(counts.normal / total - 0.6) < 0.05, 'normal 占比 ' + (counts.normal / total).toFixed(3));
+  assert.ok(Math.abs(counts.low / total - 0.2) < 0.05, 'low 占比 ' + (counts.low / total).toFixed(3));
+  console.log('[ai] 手风权重 good=' + (counts.good / total).toFixed(3)
+    + ' normal=' + (counts.normal / total).toFixed(3) + ' low=' + (counts.low / total).toFixed(3));
+});
+
+test('clampRating：夹在 band 内且绝不越过下一阶 band 下界', () => {
+  for (let i = 0; i < LEVELS.length; i++) {
+    const lv = LEVELS[i];
+    const same = persona.clampRating(lv, lv.rating);
+    assert.equal(same.rating, lv.rating);
+    assert.equal(same.capped, false);
+    const low = persona.clampRating(lv, -999);
+    assert.equal(low.rating, lv.band[0]);
+    assert.equal(low.capped, true);
+    const high = persona.clampRating(lv, 99999);
+    const ceiling = i < LEVELS.length - 1 ? Math.min(lv.band[1], LEVELS[i + 1].band[0] - 1) : lv.band[1];
+    assert.equal(high.rating, ceiling, 'L' + lv.id + ' 封顶');
+    assert.equal(high.capped, true);
+    if (i < LEVELS.length - 1) assert.ok(high.rating < LEVELS[i + 1].band[0], 'L' + lv.id + ' 封顶必须 < 下一阶下界');
+  }
+});
+
+test('buildProfile：结构完整 / params 有界 / 成长可关闭 / L1-L3 无成长', async () => {
+  const day = '2026-12-03';
+  const lv = getLevel(7);
+  const memory = {
+    reviews: 5,
+    lines: [{ key: 'line-x', opening: [{ from: 70, to: 67 }], motif: { key: 'mahoupao', label: '马后炮' }, ply: 40, ts: 1, lastMove: { key: 'K1', from: 53, to: 44 } }],
+    badMoves: [],
+    motif: { key: 'mahoupao', label: '马后炮' },
+    lastActive: 1,
+    lastReviewAt: 1,
+  };
+  const prof = persona.buildProfile(lv, { day, deviceId: 'local', memory });
+  assert.equal(prof.levelId, 7);
+  assert.equal(prof.levelName, lv.name);
+  assert.equal(prof.master, lv.master);
+  assert.equal(prof.style, lv.style);
+  assert.equal(prof.styleLabel, lv.styleLabel);
+  assert.equal(prof.motto, lv.motto);
+  assert.equal(prof.disclosure, lv.disclosure);
+  assert.deepEqual(prof.band, lv.band);
+  assert.ok(prof.rating >= prof.band[0] && prof.rating <= prof.band[1], 'rating 在 band 内');
+  assert.equal(prof.guard.ratingMin, lv.band[0]);
+  assert.equal(prof.guard.nextBandMin, getLevel(8).band[0]);
+  assert.ok(prof.guard.ratingMax < getLevel(8).band[0], 'guard 封顶 < 下一阶下界');
+  assert.deepEqual(Object.keys(prof.mood).sort(), ['key', 'label', 'qi', 'quote']);
+  assert.equal(prof.growth.reviews, 5);
+  assert.ok(prof.growth.ratingOffset > 0 && prof.growth.ratingOffset <= lv.learn.cap, 'ratingOffset ∈ (0,cap]');
+  assert.equal(prof.growth.hasLine, true);
+  assert.equal(prof.growth.learned, true);
+  assert.equal(prof.avoidBook, true);
+  assert.equal(prof.motifKey, 'mahoupao');
+  assert.equal(prof.badMoves.length, 1);
+  assert.deepEqual(prof.badMoves[0], { key: 'K1', from: 53, to: 44 });
+  // params 有界（手风波动范围内）
+  assert.ok(prof.params.timeMs >= Math.floor(lv.timeMs * 0.85) && prof.params.timeMs <= Math.ceil(lv.timeMs * 1.15), 'timeMs 有界');
+  assert.equal(prof.params.depth, lv.depth);
+  assert.ok(prof.params.blunder >= lv.blunder * 0.7 - 1e-9 && prof.params.blunder <= lv.blunder * 1.3 + 1e-9, 'blunder 有界');
+  assert.ok(prof.params.noise >= lv.noise * 0.75 - 1e-9 && prof.params.noise <= lv.noise * 1.25 + 1e-9, 'noise 有界');
+  // 确定性
+  assert.deepEqual(persona.buildProfile(lv, { day, deviceId: 'local', memory }), prof);
+  // learningEnabled=false：成长归零，手风仍生效
+  const off = persona.buildProfile(lv, { day, deviceId: 'local', memory, learningEnabled: false });
+  assert.equal(off.growth.reviews, 0);
+  assert.equal(off.growth.ratingOffset, 0);
+  assert.equal(off.growth.learned, false);
+  assert.equal(off.growth.label, '成长已关闭');
+  assert.equal(off.avoidBook, false);
+  assert.equal(off.badMoves.length, 0);
+  assert.equal(off.motifKey, null);
+  assert.equal(off.rating, lv.rating);
+  assert.deepEqual(off.mood, prof.mood, '关闭成长不应改变今日手风');
+  assert.deepEqual(off.params, prof.params, '关闭成长不应改变手风参数');
+  // L1-L3：learn=null 时无成长
+  for (const id of [1, 2, 3]) {
+    const p2 = persona.buildProfile(getLevel(id), { day, deviceId: 'local', memory });
+    assert.equal(p2.growth.reviews, 0, 'L' + id);
+    assert.equal(p2.growth.ratingOffset, 0, 'L' + id);
+    assert.equal(p2.growth.hasLine, false, 'L' + id);
+    assert.equal(p2.avoidBook, false, 'L' + id);
+    assert.equal(p2.badMoves.length, 0, 'L' + id);
+    assert.equal(p2.motifKey, null, 'L' + id);
+    assert.equal(p2.rating, getLevel(id).rating, 'L' + id + ' rating 不成长');
+  }
+  // 满成长仍不越界
+  let mem = growth.emptyMemory();
+  for (let i = 0; i < 40; i++) {
+    mem = growth.mergeInsight(mem, { lineKey: 'line-' + i, opening: [], motif: { key: 'other', label: '其他' }, ply: i, at: i }, lv);
+  }
+  const grown = persona.buildProfile(lv, { day, deviceId: 'local', memory: mem });
+  assert.ok(grown.growth.ratingOffset <= lv.learn.cap);
+  assert.ok(grown.rating <= lv.band[1] && grown.rating < getLevel(8).band[0], '满成长不越级');
+});
+
+test('growth.detectMotif：马后炮/双车错/铁门栓/重炮/卧槽马/白脸将/闷宫/其他', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+  const cases = [
+    ['双车错', '3k5/9/3RR4/9/9/9/9/9/9/4K4 b - - 0 1'],
+    ['重炮', fenFromMap(new Map([[4, 'k'], [40, 'C'], [22, 'C'], [76, 'K']]), 'b')],
+    ['马后炮', fenFromMap(new Map([[13, 'k'], [31, 'C'], [22, 'N'], [76, 'K']]), 'b')],
+    ['卧槽马', fenFromMap(new Map([[3, 'k'], [20, 'N'], [76, 'K']]), 'b')],
+    ['白脸将', fenFromMap(new Map([[4, 'k'], [76, 'K']]), 'b')],
+    ['闷宫', fenFromMap(new Map([[4, 'k'], [3, 'a'], [5, 'a'], [13, 'n'], [21, 'N'], [76, 'K']]), 'b')],
+    ['铁门栓', fenFromMap(new Map([[13, 'k'], [22, 'p'], [31, 'C'], [76, 'K']]), 'b')],
+    ['其他', fenFromMap(new Map([[4, 'k'], [22, 'R'], [76, 'K']]), 'b')],
+  ];
+  for (const [label, fen] of cases) {
+    const pos = rules.parseFen(fen);
+    assert.ok(rules.isInCheck(pos, 'black'), label + ' 局面应处于被将');
+    const motif = growth.detectMotif(pos);
+    assert.equal(motif.label, label, label + ' 识别失败，got ' + JSON.stringify(motif));
+    assert.ok(typeof motif.key === 'string' && motif.key.length > 0);
+  }
+});
+
+test('growth.learnFromLoss：仅玩家赢 + L4 起学习，坏着 key 与真实局面一致', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+  // 自定义短局：黑先走将，红双车错将死（倒推局面 key 与真实 positionKey 必须一致）
+  const s0 = rules.parseFen('3k5/9/2R1R4/9/9/9/9/9/9/4K4 b - - 0 1');
+  const s1 = rules.clonePosition(s0);
+  rules.makeMove(s1, { from: 3, to: 12, piece: s0.board[3], captured: 0 });
+  const s2 = rules.clonePosition(s1);
+  rules.makeMove(s2, { from: 20, to: 21, piece: s1.board[20], captured: 0 });
+  assert.equal(rules.getGameStatus(s2).status, 'checkmate');
+  const moves = [
+    { side: 'black', from: 3, to: 12, captured: 0 },
+    { side: 'red', from: 20, to: 21, captured: 0 },
+  ];
+  const insight = growth.learnFromLoss({ level: getLevel(4), moves, finalPos: s2, playerWon: true, now: 777 });
+  assert.ok(insight, '玩家获胜应产出 insight');
+  assert.equal(insight.ply, 2);
+  assert.equal(insight.opening.length, 2);
+  assert.deepEqual(insight.opening[1], { from: 20, to: 21 });
+  assert.equal(insight.motif.key, 'shuangchecuo');
+  assert.equal(insight.at, 777);
+  assert.equal(insight.lastMove.key, rules.positionKey(s0), '坏着 key 必须是走坏着之前的局面');
+  assert.equal(insight.lastMove.from, 3);
+  assert.equal(insight.lastMove.to, 12);
+  assert.deepEqual(growth.learnFromLoss({ level: getLevel(4), moves, finalPos: s2, playerWon: true, now: 777 }), insight, '同输入可复现');
+  assert.equal(growth.learnFromLoss({ level: getLevel(4), moves, finalPos: s2, playerWon: false }), null, '玩家没赢不学习');
+  for (const id of [1, 2, 3]) {
+    assert.equal(growth.learnFromLoss({ level: getLevel(id), moves, finalPos: s2, playerWon: true }), null, 'L' + id + ' 新手期不学习');
+  }
+});
+
+test('growth：merge 容量 / badMoves 派生 / summary / decay', async () => {
+  const lv = getLevel(4);
+  const cap = lv.learn.maxLines;
+  let mem = growth.emptyMemory();
+  for (let i = 0; i < cap + 3; i++) {
+    mem = growth.mergeInsight(mem, {
+      lineKey: 'line-' + i,
+      opening: [{ from: 70, to: 67 }],
+      motif: { key: 'mahoupao', label: '马后炮' },
+      ply: 20 + i,
+      at: 100 + i,
+      lastMove: { key: 'K' + i, from: i, to: i + 1 },
+    }, lv);
+  }
+  assert.equal(mem.reviews, cap + 3, 'review 次数累计');
+  assert.equal(mem.lines.length, cap, 'lines 不得超过 maxLines');
+  assert.equal(mem.lines[0].key, 'line-' + (cap + 2), '最新的在前、淘汰最旧');
+  assert.equal(mem.badMoves.length, Math.min(cap, cap), 'badMoves 由 lastMove 派生');
+  assert.deepEqual(mem.badMoves[0], { key: 'K' + (cap + 2), from: cap + 2, to: cap + 3 });
+  const s = growth.summary(mem);
+  assert.equal(s.reviews, cap + 3);
+  assert.equal(s.lines, cap);
+  assert.equal(s.motif.key, 'mahoupao');
+  assert.ok(s.label.includes('已复盘') && s.label.includes('马后炮'), 'summary label: ' + s.label);
+  // 相同 lineKey 去重：不重复占容量
+  let m2 = growth.mergeInsight(growth.emptyMemory(), { lineKey: 'same', opening: [], motif: { key: 'other', label: '其他' }, ply: 1, at: 1 }, lv);
+  m2 = growth.mergeInsight(m2, { lineKey: 'same', opening: [], motif: { key: 'other', label: '其他' }, ply: 2, at: 2 }, lv);
+  assert.equal(m2.lines.length, 1);
+  assert.equal(m2.reviews, 2);
+  // L1-L3 不学习
+  const novice = growth.mergeInsight(growth.emptyMemory(), { lineKey: 'x', opening: [], motif: { key: 'other', label: '其他' }, ply: 1, at: 1 }, getLevel(1));
+  assert.equal(novice.reviews, 0);
+  assert.equal(novice.lines.length, 0);
+  // decay：不足 decayGames 不变；达到则减半
+  const decayGames = lv.learn.decayGames;
+  assert.equal(JSON.stringify(growth.decayMemory(mem, lv, decayGames - 1)), JSON.stringify(mem));
+  const decayed = growth.decayMemory(mem, lv, decayGames);
+  assert.equal(decayed.reviews, Math.floor((cap + 3) / 2));
+  assert.equal(decayed.lines.length, Math.floor(cap / 2));
+  assert.ok(decayed.badMoves.length <= decayed.lines.length);
+  assert.equal(growth.decayMemory(novice, getLevel(1), 999).reviews, 0, '新手期不衰减也不成长');
+  // 空 memory 的 summary
+  const empty = growth.summary(growth.emptyMemory());
+  assert.equal(empty.reviews, 0);
+  assert.equal(empty.lines, 0);
+  assert.equal(empty.motif, null);
+  assert.equal(empty.label, '尚未复盘');
+});
+
+test('persona 坏着记忆：buildBadMoves 能被 findBestMove 真正避开', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+  const pos = randomPositions(1)[0];
+  const lv = getLevel(8);
+  const day = '2026-12-03';
+  const prof0 = persona.buildProfile(lv, { day, deviceId: 'local', memory: null });
+  const personaBase = { ...prof0.params, seed: 4242, avoidBook: true, badMoves: [], motifKey: null };
+  const wouldBe = findBestMove(clonePos(pos), 8, { persona: personaBase });
+  assert.ok(wouldBe.move, '基线应有着法');
+  assert.ok(isLegal(pos, wouldBe.move));
+  const posKey = rules.positionKey(pos);
+  let mem = growth.emptyMemory();
+  mem = growth.mergeInsight(mem, {
+    lineKey: 'line-avoid',
+    opening: [{ from: 70, to: 67 }],
+    motif: { key: 'mahoupao', label: '马后炮' },
+    ply: 50,
+    at: 1234,
+    lastMove: { key: posKey, from: wouldBe.move.from, to: wouldBe.move.to },
+  }, lv);
+  const badMoves = growth.buildBadMoves(mem, lv);
+  assert.equal(badMoves.length, 1);
+  assert.equal(badMoves[0].key, posKey);
+  assert.deepEqual({ from: badMoves[0].from, to: badMoves[0].to }, wouldBe.move);
+  const prof = persona.buildProfile(lv, { day, deviceId: 'local', memory: mem });
+  assert.equal(prof.avoidBook, true);
+  assert.deepEqual(prof.badMoves, badMoves);
+  const avoided = findBestMove(clonePos(pos), 8, {
+    persona: { ...prof.params, seed: 4242, avoidBook: true, badMoves: prof.badMoves, motifKey: prof.motifKey },
+  });
+  assert.ok(avoided.move, '避开后仍须有着法');
+  assert.notDeepEqual(avoided.move, wouldBe.move, '必须避开记忆中的坏着');
+  assert.ok(isLegal(pos, avoided.move), '避开后仍须合法');
+  // 无关局面的坏着不影响选择
+  const unrelated = findBestMove(clonePos(pos), 8, {
+    persona: { ...personaBase, badMoves: [{ key: 'not-this-position', from: wouldBe.move.from, to: wouldBe.move.to }] },
+  });
+  assert.deepEqual(unrelated.move, wouldBe.move, '无关 key 不应误伤');
+});
+
+test('persona：findBestMove 参数覆盖 / 杀型警觉 / worker 透传 / 换谱', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+  const start = rules.createPosition();
+  const fen = rules.toFen(start);
+  // 1) persona.depth 覆盖 level.depth（L10 基线 depth=10，覆盖为 2 后 stats.depth 必须是 2）
+  const shallow = findBestMove(rules.clonePosition(start), 10, {
+    persona: { timeMs: 80, depth: 2, blunder: 0, noise: 0, seed: 7 },
+  });
+  assert.ok(shallow.move);
+  assert.equal(shallow.depth, 2, 'persona.depth 应覆盖 L10 的 depth');
+  // 2) worker：无 persona 命中开局库（depth=1）；avoidBook=true 跳库后必须真搜索（depth>=2）
+  const book = handleWorkerMessage({ id: 31, type: 'search', fen, levelId: 6, keys: [] });
+  assert.equal(book.type, 'result');
+  assert.ok(book.move && isLegal(start, book.move));
+  assert.equal(book.stats.depth, 1, 'L6 无 persona 命中开局库');
+  const personaMsg = { timeMs: 120, depth: 2, blunder: 0, noise: 0, seed: 99, avoidBook: true, motifKey: 'shuangchecuo' };
+  const avoided = handleWorkerMessage({ id: 32, type: 'search', fen, levelId: 6, keys: [], persona: personaMsg });
+  assert.equal(avoided.type, 'result');
+  assert.ok(avoided.move && isLegal(start, avoided.move));
+  assert.ok(avoided.stats.depth >= 2, 'avoidBook 应跳过开局库（depth=' + avoided.stats.depth + '）');
+  const again = handleWorkerMessage({ id: 32, type: 'search', fen, levelId: 6, keys: [], persona: personaMsg });
+  assert.deepEqual(again.move, avoided.move, 'persona.seed 固定应可复现');
+  for (const k of ['score', 'depth', 'nodes', 'timeMs', 'mate']) assert.ok(k in avoided.stats, 'stats 字段 ' + k);
+
+  // 3) 杀法防守警觉：记住杀型且己方被将军时，搜索预算提升约 1.2x（≤1.2x）
+  const checkPos = rules.parseFen('rnbakabnr/9/1c5c1/p1p1p1p1p/9/4C4/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 1');
+  assert.ok(rules.isInCheck(checkPos, checkPos.turn), '构造局面应被将军');
+  const budgetBase = { timeMs: 150, depth: 10, blunder: 0, noise: 0, seed: 5150 };
+  const calm = findBestMove(rules.clonePosition(checkPos), 10, { persona: budgetBase });
+  const alert = findBestMove(rules.clonePosition(checkPos), 10, { persona: { ...budgetBase, motifKey: 'shuangchecuo' } });
+  assert.ok(calm.move && alert.move);
+  assert.ok(alert.nodes > calm.nodes, '杀型警觉应提升搜索预算（' + calm.nodes + ' → ' + alert.nodes + '）');
+  assert.ok(alert.nodes <= calm.nodes * 1.25, '搜索预算提升不得超过约 1.2x（' + (alert.nodes / calm.nodes).toFixed(3) + '）');
+});
+
+test('无 persona 基线：合法 / seed 可复现 / pos 不变；persona 等价参数不改变基线选择', () => {
+  const pos = parseFen(START_FEN);
+  const before = toFen(pos);
+  const opts = { seed: 20261203, timeMs: 120, maxDepth: 3 };
+  const a = findBestMove(pos, 3, opts);
+  const b = findBestMove(pos, 3, opts);
+  assert.deepEqual(a.move, b.move, 'seed 固定必须可复现');
+  assert.ok(a.move && isLegal(pos, a.move));
+  assert.equal(toFen(pos), before, 'findBestMove 不得修改 pos');
+  // persona 仅等价覆盖参数时不改变 v1.0 基线选择（L3 无开局库）
+  const lv = getLevel(3);
+  const c = findBestMove(pos, 3, {
+    persona: { timeMs: 120, depth: 3, blunder: lv.blunder, noise: lv.noise, seed: 20261203 },
+  });
+  assert.deepEqual(c.move, a.move, 'persona 等价参数不应改变基线选择');
+  // worker 无 persona 普通搜索仍合法（协议向后兼容）
+  const reply = handleWorkerMessage({ id: 41, type: 'search', fen: toFen(pos), levelId: 3, keys: [] });
+  assert.equal(reply.type, 'result');
+  assert.ok(reply.move && isLegal(pos, reply.move));
 });

@@ -13,6 +13,7 @@ const ROOT = resolve(process.cwd());
 const SHOT_DIR = resolve(process.env.SHOT_DIR || join(ROOT, 'shots'));
 const INITIAL_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
 const CHECK_FEN = '4k4/9/9/9/9/4R4/9/9/9/4K4 b - - 0 1';
+const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
 
 function frames(game, n = 6) {
   for (let i = 0; i < n; i += 1) { game.step(1 / 60); game.render(); }
@@ -30,11 +31,46 @@ function freshPlay(app, game) {
   return scene;
 }
 
+/** 造一个「有故事」的中段玩家存档：通关 7 阶、棋士复盘记忆、若干成就/皮肤，用于棋缘页截图。 */
+function seedCollection(app) {
+  app.progress.reset('all');
+  const days = ['2026-11-30', '2026-12-01', '2026-12-02'];
+  const levels = [1, 2, 3, 4, 5, 6, 7];
+  levels.forEach((id, i) => {
+    app.progress.recordMatch({
+      levelId: id,
+      kind: 'win',
+      reason: 'checkmate',
+      plies: 30 + i * 3,
+      seconds: 80 + i * 12,
+      undo: 0,
+      hint: i % 4 === 0 ? 1 : 0,
+      day: days[i % days.length],
+    });
+  });
+  app.progress.recordMatch({ levelId: 8, kind: 'lose', reason: 'checkmate', plies: 52, seconds: 180, undo: 1, hint: 2, day: '2026-12-03' });
+  app.progress.recordMatch({ levelId: 7, kind: 'win', reason: 'checkmate', plies: 40, seconds: 120, undo: 0, hint: 1, day: '2026-12-03' });
+  app.progress.setAiMemory(8, {
+    reviews: 3,
+    lines: [{ key: 'line-1', opening: [{ from: 70, to: 67 }], motif: { key: 'mabao', label: '马后炮' }, ts: 1 }],
+    badMoves: [],
+    motif: { key: 'mabao', label: '马后炮' },
+    lastActive: 1,
+  });
+  app.progress.setAiMemory(7, { reviews: 1, lines: [], badMoves: [], motif: { key: 'shuangche', label: '双车错' }, lastActive: 1 });
+  try {
+    app.progress.equipCosmetic('board.ink');
+    app.progress.equipCosmetic('piece.jade');
+  } catch (err) { /* 未解锁时保持默认 */ }
+  app.collectionTab = 'profile';
+  return app.progress;
+}
+
 const SCENARIOS = [
   {
     name: 'menu', title: '主菜单',
     setup(app, game) {
-      app.progress.reset();
+      app.progress.reset('all');
       app.progress.recordWin(1);
       app.progress.recordWin(2);
       game.setScene('menu');
@@ -44,7 +80,7 @@ const SCENARIOS = [
   {
     name: 'levels', title: '选关 · 十阶棋力',
     setup(app, game) {
-      app.progress.reset();
+      app.progress.reset('all');
       app.progress.recordWin(1);
       app.progress.recordWin(2);
       app.progress.recordWin(3); // 解锁第 4 阶
@@ -99,24 +135,91 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'result-win', title: '结算 · 胜利解锁',
+    name: 'result-win', title: '结算 · 落印加冕',
     setup(app, game) {
-      app.progress.reset();
+      app.progress.reset('all');
       const scene = freshPlay(app, game);
-      scene.debug.setLevel(3);
-      scene.debug.loadFen(INITIAL_FEN);
-      scene.debug.finish('win');
-      frames(game, 20);
+      scene.debug.setLevel(5);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true);
+      frames(game, 100);
     },
   },
   {
-    name: 'result-lose', title: '结算 · 惜败',
+    name: 'result-lose', title: '结算 · 惜败与复盘',
     setup(app, game) {
       const scene = freshPlay(app, game);
-      scene.debug.setLevel(5);
+      scene.debug.setLevel(8);
       scene.debug.loadFen(INITIAL_FEN);
       scene.debug.finish('lose');
-      frames(game, 20);
+      frames(game, 100);
+    },
+  },
+  {
+    name: 'result-seal', title: '结算 · 落印瞬间',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(5);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true);
+      frames(game, 16);
+    },
+  },
+  {
+    name: 'collection-profile', title: '棋缘 · 棋力档案',
+    setup(app, game) {
+      seedCollection(app);
+      app.collectionTab = 'profile';
+      app.go('collection');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'collection-skins', title: '棋缘 · 收藏与皮肤',
+    setup(app, game) {
+      seedCollection(app);
+      app.collectionTab = 'skins';
+      app.go('collection');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'collection-grove', title: '棋缘 · AI 棋士录',
+    setup(app, game) {
+      seedCollection(app);
+      app.collectionTab = 'grove';
+      app.go('collection');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'collection-honor', title: '棋缘 · 荣誉成就墙',
+    setup(app, game) {
+      seedCollection(app);
+      app.collectionTab = 'honor';
+      app.go('collection');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'board-skin-ink', title: '对局 · 水墨棋盘 + 青玉棋子',
+    setup(app, game) {
+      seedCollection(app);
+      // 补齐 8/9/10 阶胜场，解锁青玉/琉璃棋子与全部棋盘，再装备青玉 + 水墨
+      app.progress.recordMatch({ levelId: 8, kind: 'win', reason: 'checkmate', plies: 46, seconds: 150, day: '2026-12-03' });
+      app.progress.recordMatch({ levelId: 9, kind: 'win', reason: 'checkmate', plies: 50, seconds: 160, day: '2026-12-03' });
+      app.progress.recordMatch({ levelId: 10, kind: 'win', reason: 'checkmate', plies: 54, seconds: 170, day: '2026-12-03' });
+      app.progress.equipCosmetic('board.ink');
+      app.progress.equipCosmetic('piece.jade');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(6);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      scene.debug.playUserMove(88, 69);
+      scene.debug.playUserMove(8, 7);
+      frames(game, 14);
     },
   },
   {
@@ -174,7 +277,8 @@ async function main() {
       const png = await canvas.encode('png');
       const file = join(outDir, scenario.name + '.png');
       writeFileSync(file, png);
-      const status = game.scene && game.scene.debug ? game.scene.debug.status() : null;
+      const debugApi = game.scene && game.scene.debug;
+      const status = debugApi && typeof debugApi.status === 'function' ? debugApi.status() : null;
       shots.push({ file, title: scenario.title, name: scenario.name });
       meta.scenarios.push({ name: scenario.name, title: scenario.title, file, status });
       console.log('  ✓ ' + scenario.name + ' → ' + file);

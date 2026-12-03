@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261203-02",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-03T14:08:56+08:00",
+  "gitHead": "1e4d321",
+  "range": {
+    "from": "fb7c744",
+    "to": "HEAD"
+  },
+  "commits": 3,
+  "summary": "v1.1.0「弈境·棋缘」交付并原子发布：AI 棋士人格（10 阶道号/风格/棋训/今日手风/硬评分带）+ 受限成长（L4+ 复盘换谱/坏着记忆/杀型防守，可关有披露）；公平收藏（称号/6 棋盘/5 棋子/20 成就/棋缘四页/AI 棋士录）+ 结算落印仪式与难度票；存档 v2 自动迁移。验证：npm test 79/79、snapshot 15 场景、browser E2E 通过、bench 3.67ms/帧、verify 全绿；8080 已原子切到 v1.1.0（首次迁移完成，旧 dist 保留可回滚）。",
+  "completed": [
+    "chore: 忽略生成的任务上下文包（*.context.md）",
+    "chore(handoff): 同步 health.gitHead 并重建 HANDOFF",
+    "chore(v1.1): 第二轮开工包 — AGENTS/任务卡8张/ADR-0002/TUNING/health/handoff"
+  ],
+  "frictions": [
+    {
+      "tag": "tooling",
+      "detail": "npm test 与 bench/snapshot 并行时旧 L10 时限用例偶发 depth=6，验收需单跑",
+      "severity": "med"
+    },
+    {
+      "tag": "team",
+      "detail": "skins.js 启动期按数组顺序校验 id 曾导致启动失败，跨域静态 id 契约应只约束集合",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "bench": "无头软件 canvas dpr2",
+    "browser": "dev(5175)+dist(8080) 双通道 E2E · worker=true · 零 console 错误",
+    "build": "dist v1.0.0 · 51 文件 · 1.6MB",
+    "snapshot": "9 场景 + contact.png",
+    "test": "54/54（rules 30 · ai 12 · app 12）",
+    "verify": "文件/导出面/测试/截图 全绿"
+  },
+  "next": [
+    "玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展"
+  ]
+}

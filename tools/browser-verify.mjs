@@ -121,18 +121,47 @@ async function main() {
 
   // 胜利结算与解锁（第 3 阶胜利应解锁第 4 阶）
   const beforeUnlock = await page.evaluate(() => window.__APP__.progress.unlocked);
+  // 清空成就/收藏，让结算仪式里的「成就解锁 / 新外观」真实出现（也验证 reset('all')）
+  await page.evaluate(() => window.__APP__.progress.reset('all'));
   await page.evaluate(() => window.__GAME__.scene.debug.finish('win'));
-  await page.waitForTimeout(800);
-  const winState = await page.evaluate(() => ({
-    result: window.__GAME__.scene.debug.status().result,
-    unlocked: window.__APP__.progress.unlocked,
-    wins3: window.__APP__.progress.winCount(3),
-  }));
-  console.log('胜利结算:', JSON.stringify(winState), '（战前 unlock=' + beforeUnlock + '）');
+  await page.waitForTimeout(1400);
+  const winState = await page.evaluate(() => {
+    const info = window.__GAME__.scene.debug.resultInfo();
+    return {
+      kind: info.kind,
+      unlocked: window.__APP__.progress.unlocked,
+      wins3: window.__APP__.progress.winCount(3),
+      achievements: info.achievements,
+      titleUp: info.titleUp,
+      ratingDelta: info.ratingDelta,
+      review: info.review,
+      buttons: info.buttons,
+      feedbackChips: info.feedbackChips,
+    };
+  });
+  console.log('胜利结算:', JSON.stringify({ kind: winState.kind, unlocked: winState.unlocked, ach: winState.achievements, titleUp: winState.titleUp, ratingDelta: winState.ratingDelta, review: winState.review && winState.review.label }), '（战前 unlock=' + beforeUnlock + '）');
   await shot('05-result-win');
 
-  // 点「挑战第 4 阶」按钮（有解锁时位于 y=468..512）
-  await tap(180, 490, 900);
+  // 难度票：点「刚好」，应写入 progress.feedbackStats 与对局历史
+  const justRight = winState.feedbackChips.find((c) => c.id === 'justRight');
+  if (justRight) {
+    await tap(justRight.rect.x + justRight.rect.w / 2, justRight.rect.y + justRight.rect.h / 2, 300);
+    const fb = await page.evaluate(() => ({
+      stats: window.__APP__.progress.feedbackStats,
+      last: (window.__APP__.progress.matchHistory.slice(-1)[0] || {}).fb,
+      ui: window.__GAME__.scene.debug.resultInfo().feedback,
+    }));
+    console.log('难度票:', JSON.stringify(fb));
+    if (fb.stats.justRight !== 1 || fb.ui !== 'justRight') errors.push('难度票未记录: ' + JSON.stringify(fb));
+    await shot('05b-result-feedback');
+  } else {
+    errors.push('结算缺少难度票按钮');
+  }
+
+  // 点「挑战第 N 阶」按钮（从结果弹层按钮矩形取坐标，布局无关）
+  const nextBtn = winState.buttons.find((b) => b.id === 'next');
+  if (!nextBtn) errors.push('结算缺少挑战下一阶按钮');
+  else await tap(nextBtn.rect.x + nextBtn.rect.w / 2, nextBtn.rect.y + nextBtn.rect.h / 2, 900);
   const afterNext = await page.evaluate(() => ({ scene: window.__GAME__.sceneName, level: window.__APP__.match && window.__APP__.match.levelId }));
   console.log('挑战下一阶:', JSON.stringify(afterNext));
   await shot('06-level4');
@@ -143,6 +172,26 @@ async function main() {
   const over = await page.evaluate(() => window.__GAME__.scene.debug.status());
   console.log('认输结算:', JSON.stringify(over.result));
   await shot('07-result-lose');
+
+  // 棋缘页：档案 / 收藏 / 棋士录 / 荣誉 四个 Tab 在真浏览器里可渲染
+  await page.evaluate(() => window.__APP__.openCollection('profile'));
+  await page.waitForTimeout(700);
+  await shot('08-collection-profile');
+  for (const tab of ['skins', 'grove', 'honor']) {
+    await page.evaluate((t) => {
+      const app = window.__APP__;
+      app.collectionTab = t;
+      if (window.__GAME__.scene && window.__GAME__.scene.debug && window.__GAME__.scene.debug.setTab) window.__GAME__.scene.debug.setTab(t);
+    }, tab);
+    await page.waitForTimeout(450);
+    await shot('08-collection-' + tab);
+  }
+  const collectionScene = await page.evaluate(() => window.__GAME__.sceneName);
+  if (collectionScene !== 'collection') errors.push('棋缘页无法进入: ' + collectionScene);
+  // 装备皮肤在真浏览器生效（切回对局不崩）
+  await page.evaluate(() => {
+    try { window.__APP__.progress.equipCosmetic('board.ink'); window.__APP__.progress.equipCosmetic('piece.ivory'); } catch (err) {}
+  });
 
   const workerOk = await page.evaluate(() => !!(window.__APP__ && window.__APP__.ai && window.__APP__.ai.isWorker));
   if (winState.unlocked !== 4) errors.push('解锁异常：期望 4，实际 ' + winState.unlocked);

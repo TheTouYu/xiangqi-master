@@ -54,7 +54,9 @@ export function createAiController(game) {
     /** think(pos, levelId, {keys, timeoutMs}) -> Promise<{move,stats,cancelled}> */
     think(pos, levelId, options = {}) {
       const level = options.level || null;
-      const timeoutMs = options.timeoutMs || (level && level.timeMs ? level.timeMs + 4000 : 9000);
+      const persona = options.persona || null;
+      const baseTime = persona && persona.timeMs ? persona.timeMs : (level && level.timeMs ? level.timeMs : 900);
+      const timeoutMs = options.timeoutMs || baseTime + 5000;
       const w = ensureWorker();
       if (!w) return Promise.resolve().then(() => syncMove(clonePosition(pos), levelId, options));
       const id = ++seq;
@@ -77,7 +79,14 @@ export function createAiController(game) {
         }, timeoutMs);
         pending.set(id, entry);
         try {
-          w.postMessage({ id, type: 'search', fen: toFen(pos), levelId, keys: options.keys || [] });
+          w.postMessage({
+            id,
+            type: 'search',
+            fen: toFen(pos),
+            levelId,
+            keys: options.keys || [],
+            persona: options.persona || null,
+          });
         } catch (err) {
           pending.delete(id);
           clearTimeout(entry.timer);

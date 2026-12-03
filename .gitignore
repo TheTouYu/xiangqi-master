@@ -8,3 +8,4 @@ dist/
 .dist.tmp-*
 
 project/tasks/*.context.md
+dist

@@ -38,10 +38,13 @@ async function main() {
     'index.html', 'styles.css', 'docs/CONTRACT.md',
     'src/config.js', 'src/main.js', 'src/app.js',
     'src/rules/index.js', 'src/ai/index.js',
-    'src/scenes/menu.js', 'src/scenes/levels.js', 'src/scenes/play.js',
-    'src/render/frame.js',
+    'src/scenes/menu.js', 'src/scenes/levels.js', 'src/scenes/play.js', 'src/scenes/collection.js',
+    'src/render/frame.js', 'src/render/skins.js',
+    'src/game/cosmetics.js', 'src/game/player-model.js',
+    'src/ai/persona.js', 'src/ai/growth.js',
+    'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
-    'test/rules.test.js', 'test/ai.test.js',
+    'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js',
   ];
   for (const file of required) check('文件 ' + file, existsSync(join(ROOT, file)));
 
@@ -59,6 +62,16 @@ async function main() {
     const pick = ai.findBestMove(start, 2, { seed: 7 });
     const legalCheck = pick && pick.move && legal.some((m) => m.from === pick.move.from && m.to === pick.move.to);
     check('AI: 起始局面返回合法着法', legalCheck, JSON.stringify(pick && pick.move));
+    check('ai: levels 身份/评分带', Array.isArray(ai.LEVELS) && ai.LEVELS.every((l) => typeof l.master === 'string' && Array.isArray(l.band)));
+    const persona = await import(join(ROOT, 'src/ai/persona.js'));
+    check('ai.persona: buildProfile', typeof persona.buildProfile === 'function');
+    const growth = await import(join(ROOT, 'src/ai/growth.js'));
+    check('ai.growth: learnFromLoss/summary', typeof growth.learnFromLoss === 'function' && typeof growth.summary === 'function');
+    const cosmetics = await import(join(ROOT, 'src/game/cosmetics.js'));
+    check('game.cosmetics: 6 棋盘/5 棋子/20 成就/6 称号',
+      cosmetics.BOARDS.length === 6 && cosmetics.PIECES.length === 5 && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
+    const skins = await import(join(ROOT, 'src/render/skins.js'));
+    check('render.skins: 皮肤 token', typeof skins.getBoardSkin === 'function' && typeof skins.getPieceSkin === 'function');
   } catch (error) {
     check('引擎导出面可加载', false, String(error && error.message || error));
   }

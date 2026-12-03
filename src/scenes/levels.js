@@ -55,6 +55,33 @@ export function createLevelSelectScene(game) {
     else if (typeof app.go === 'function') app.go('menu');
   }
 
+  /** 棋士档案（app.aiProfile 由 Lead/ai-dev 提供；缺失时整行优雅降级）。 */
+  function getProfile(id) {
+    try {
+      if (typeof app.aiProfile === 'function') return app.aiProfile(id);
+    } catch (err) { /* 降级 */ }
+    return null;
+  }
+
+  function moodVisible() {
+    try { return app.settings.mood !== false; } catch (err) { return true; }
+  }
+
+  function measure(ctx, str, size, weight) {
+    ctx.save();
+    ctx.font = (weight || 500) + ' ' + size + 'px ' + FONT;
+    const w = ctx.measureText(str).width;
+    ctx.restore();
+    return w;
+  }
+
+  /** AI 契约 mood.key = 'good' | 'normal' | 'low'（'bad' 仅作旧数据兜底）。 */
+  function moodColor(key) {
+    if (key === 'good') return 'rgba(159,196,124,0.95)';
+    if (key === 'low' || key === 'bad') return 'rgba(214,116,88,0.95)';
+    return 'rgba(217,164,65,0.9)';
+  }
+
   function handleTap(x, y) {
     if (hit(BACK, x, y)) { goBack(); return; }
     for (let i = 0; i < 10; i += 1) {
@@ -105,6 +132,7 @@ export function createLevelSelectScene(game) {
     const wins = prog.winCount(id);
     const best = prog.bestMoves(id);
     const prevName = id > 1 ? LEVEL_NAMES[id - 2] : '';
+    const profile = getProfile(id);
 
     const press = pressedRow === id && pressT > 0 ? clamp(pressT / 0.14) : 0;
     const cy = b.y + b.h / 2;
@@ -159,25 +187,64 @@ export function createLevelSelectScene(game) {
       text(ctx, String(id), bx, cy + 0.5, { size: 13, weight: 700, color: 'rgba(137,122,95,0.7)', spacing: 0 });
     }
 
-    // 名称与副标题
-    text(ctx, LEVEL_NAMES[i], b.x + 50, b.y + 17, {
-      size: 13.5,
+    // 名称 + 棋士道号 + 风格（如「七级棋士 · 玄机子 · 沉稳」）
+    const nameStr = LEVEL_NAMES[i];
+    text(ctx, nameStr, b.x + 50, b.y + 16, {
+      size: 12.5,
       weight: 700,
       color: unlocked ? (cleared ? '#f6e6c4' : C.text) : 'rgba(168,150,120,0.88)',
       align: 'left',
-      spacing: 1.2,
+      spacing: 1,
     });
+    let nameEnd = b.x + 50 + measure(ctx, nameStr, 12.5, 700);
+    if (profile) {
+      if (profile.master) {
+        text(ctx, '· ' + profile.master, nameEnd + 5, b.y + 16, {
+          size: 9.5, weight: 600,
+          color: unlocked ? 'rgba(221,190,134,0.92)' : 'rgba(150,132,104,0.8)',
+          align: 'left', spacing: 0.4,
+        });
+        nameEnd += 5 + measure(ctx, '· ' + profile.master, 9.5, 600);
+      }
+      if (profile.styleLabel) {
+        text(ctx, '· ' + profile.styleLabel, nameEnd + 4, b.y + 16.5, {
+          size: 8.5, weight: 500,
+          color: unlocked ? 'rgba(170,150,116,0.9)' : 'rgba(129,114,90,0.72)',
+          align: 'left', spacing: 0.3,
+        });
+      }
+    }
+    // 副标题：战绩 + 棋士已复盘次数（C5 披露）
+    const reviews = profile && profile.growth && Number.isFinite(Number(profile.growth.reviews))
+      ? Number(profile.growth.reviews)
+      : (function reviewFallback() {
+        try { const mem = app.progress.aiMemory && app.progress.aiMemory(id); return mem && mem.reviews ? mem.reviews : 0; } catch (err) { return 0; }
+      })();
     let sub;
-    if (cleared) sub = '已胜 ' + wins + ' 局' + (best ? ' · 最佳 ' + best + ' 手' : '') + ' · ' + LEVEL_TAGS[i];
-    else if (unlocked) sub = wins > 0 ? '胜 ' + wins + ' 局 · 可再战' : '尚未挑战 · ' + LEVEL_TAGS[i];
+    if (cleared) sub = '已胜 ' + wins + ' 局' + (best ? ' · 最佳 ' + best + ' 手' : '');
+    else if (unlocked) sub = wins > 0 ? '胜 ' + wins + ' 局 · 可再战' : '尚未挑战';
     else sub = '战胜「' + prevName + '」解锁';
+    if (unlocked && reviews > 0) sub += ' · 复盘 ' + reviews + ' 次';
     text(ctx, sub, b.x + 50, b.y + 32, {
       size: 9,
       weight: 500,
       color: unlocked ? (cleared ? 'rgba(214,186,138,0.8)' : 'rgba(185,166,132,0.75)') : 'rgba(129,114,90,0.72)',
       align: 'left',
       spacing: 0.3,
+      maxWidth: 200,
     });
+    // 今日手风小标记（可在棋缘/设置关闭；锁定的棋阶不展示）
+    if (unlocked && profile && profile.mood && moodVisible()) {
+      const subW = Math.min(measure(ctx, sub, 9, 500), 200);
+      const mx = b.x + 50 + subW + 9;
+      const label = profile.mood.label || '';
+      if (label && mx + 8 + measure(ctx, label, 7.5, 600) < 254) {
+        fillCircle(ctx, mx + 2.5, b.y + 32, 2.2, moodColor(profile.mood.key));
+        text(ctx, label, mx + 8, b.y + 32.5, {
+          size: 7.5, weight: 600, color: moodColor(profile.mood.key), align: 'left', spacing: 0.3,
+        });
+      }
+    }
 
     // 右侧状态
     const rx = b.x + b.w - 16;

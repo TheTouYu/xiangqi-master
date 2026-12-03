@@ -206,3 +206,45 @@ npm run dev                    # 浏览器人工可玩
 - §9 工具/脚本增补：npm run simulate / bench / build / browser:verify / verify；dist 为独立静态产物。
 - 规则说明（已与权威 perft 对齐）：兵/卒“吃子方法与走法相同”，正前方一格可吃敌子，过河后可横走吃子。
 - 结算：第 10 阶胜利显示「棋圣加冕 / 十阶通关」，不再提示解锁。
+
+---
+
+## 11. v1.1 增量契约（「弈境·棋缘」第二轮，向后兼容）
+
+> 本轮主题：仪式感 + 公平收藏 + 会成长的 AI 棋士。以下接口全部为增量，v1.0 接口不得改名/改语义。
+
+### 11.1 AI 侧（src/ai，ai-dev）
+
+- `src/ai/levels.js`：每阶新增身份字段 `master`（道号）、`style`（aggressive|solid|counter|tricky|chaotic）、`styleLabel`、`motto`、`repertoire[]`、`rating`、`band:[lo,hi]`、`learn:{rate,cap,decayGames,maxLines}|null`、`disclosure`；导出 `LEVELS_CONFIG_VERSION=2`。
+  硬约束：`band[i].hi < band[i+1].lo`；L1-L3 的 `learn=null`（新手期不施压）。
+- `src/ai/persona.js`（纯函数）：`daySeed(day, deviceId)`、`getDailyMood(level,{day,deviceId})`、
+  `clampRating(level, rating)`、`buildProfile(level,{day,deviceId,memory,learningEnabled})`、`strengthIndex(level, params)`。
+  `buildProfile` 返回 `{levelId, levelName, master, style, styleLabel, motto, disclosure, rating, band,
+  mood:{key,label,qi,quote}, growth:{reviews,ratingOffset,hasLine,motif,label,learned},
+  params:{timeMs,depth,blunder,noise}, guard, avoidBook, badMoves[], motifKey}`；params 必须落在硬边界内。
+- `src/ai/growth.js`（纯函数）：`detectMotif(finalPos)`、`learnFromLoss({level,moves,finalPos,playerWon})`、
+  `mergeInsight(memory, insight, level)`、`buildBadMoves(memory, level)`、`decayMemory(memory, level, gamesSince)`、`summary(memory)`。
+  memory 为 JSON 可序列化对象，由 `app.progress.setAiMemory(levelId, memory)` 持久化，形状由 growth.js 定义。
+- `findBestMove(pos, levelId, options)` 兼容扩展：`options.persona = {timeMs,depth,blunder,noise,seed,avoidBook,badMoves,motifKey}`；
+  未传 persona 时行为与 v1.0 完全一致。
+- worker 协议增量：`{id,type:'search',fen,levelId,keys,persona?}`（persona 可选，缺省=原行为）；响应不变。
+
+### 11.2 应用侧（src/game / src/scenes/play.js / src/app.js，Lead）
+
+- `progress` v2（本地键 `progress.v2`，自动迁移 v1）：保留 v1 方法，新增
+  `title`、`achievementList()/achievementState()/hasAchievement()`、`matchHistory`、`cosmetics{owned,equipped}`、
+  `cosmeticList(type)`、`equipCosmetic(id)`、`aiMemory(id)/setAiMemory(id, memory)`、`totalAiReviews()`、
+  `player{rating,rd,games,delta,label,recommendLevel,form}`、`stats`、`feedbackStats`、
+  `recordMatch({levelId,kind,reason,plies,seconds,undo,hint,ts?,day?})`、`recordFeedback(kind)`、`reset(mode)`（'progress'|'all'）。
+- `src/game/cosmetics.js`（静态数据 + 纯函数）：`BOARDS`、`PIECES`、`TITLES`、`ACHIEVEMENTS`、
+  `titleFor(clearedCount)`、`evaluateAchievements(snapshot)`、`evaluateCosmetics(snapshot, owned)`。
+  皮肤 id 冻结：`board.wood/ink/jade/night/snow/gold`、`piece.ivory/ebony/jade/cinnabar/glass`。
+- `src/game/player-model.js`：`OPPONENT_RATINGS`、`applyResult`、`playerLabel`、`recommendLevel`、`formText`。
+- `src/game/settings.js` v2（键 `settings.v2`）：`sound`、`aiLearn`、`mood` 及 toggle；默认全开。
+- `createApp` 新增：`app.deviceId`、`app.today()`、`app.aiProfile(levelId)`、`app.openCollection(tab)`、场景 `collection`。
+- `src/scenes/play.js`：棋士 HUD（道号/风格/今日手风/已复盘）、结算仪式（落印/称号/成就/棋力/复盘/难度票）、
+  `play.debug` 保留并扩展 `ceremony(kind)`、`resultInfo()`、`setFeedback(kind)`、`setProfile(profile)`。
+- 音效新增：`stamp / gong / chime / paper / learn`。
+- 版本：应用 `1.1.0`；存档 schema `2`（键 `progress.v2` / `settings.v2`）；AI `LEVELS_CONFIG_VERSION=2`。
+- 难度反馈 v1.1 只写本地 `matchHistory[].fb` + `feedbackStats`；局域网 `POST /api/feedback` 上传与 `tuning-report` 工具留给下一轮（P1 剩余项）。
+- 无头快照场景新增：`collection-profile / collection-skins / collection-grove / collection-honor / result-win（仪式） / board-skin-ink`。

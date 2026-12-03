@@ -172,15 +172,18 @@ test('AI 回合：玩家落子后电脑在真实场景中回着', async () => {
 
 test('胜利结算：结果弹层按钮可点（返回选关）', async () => {
   const { game, app } = await boot();
-  app.progress.reset();
+  app.progress.reset('all');
   app.match = { levelId: 3 };
   game.setScene('play');
   const scene = game.scene;
   scene.debug.setAutoAi(false);
   scene.debug.loadFen(INITIAL_FEN);
   scene.debug.finish('win');
-  for (let i = 0; i < 30; i += 1) game.step(1 / 60);
-  tapAt(game, 242, 539); // 返回选关（无解锁布局）
+  for (let i = 0; i < 90; i += 1) game.step(1 / 60);
+  const info = scene.debug.resultInfo();
+  const levelsBtn = info.buttons.find((b) => b.id === 'levels');
+  assert.ok(levelsBtn, '结算应有返回选关按钮');
+  tapAt(game, levelsBtn.rect.x + levelsBtn.rect.w / 2, levelsBtn.rect.y + levelsBtn.rect.h / 2);
   assert.equal(game.sceneName, 'levels');
   assert.equal(app.progress.unlocked, 4);
 });
@@ -205,4 +208,270 @@ test('AI 思考中打开确认框会暂停 AI，继续对局后恢复', async ()
   const st = scene.debug.status();
   assert.ok(st.moveCount >= 2, '继续对局后电脑应恢复思考并落子');
   assert.equal(st.turn, 'red');
+});
+
+// ===========================================================================
+// v1.1「弈境·棋缘」：存档 v2 / 称号 / 成就 / 棋力 / 收藏 / 结算仪式 / 棋缘页
+// ===========================================================================
+
+import { createProgress } from '../src/game/progress.js';
+import { createSettings } from '../src/game/settings.js';
+import {
+  BOARDS, PIECES, TITLES, ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics,
+} from '../src/game/cosmetics.js';
+import {
+  defaultPlayer, applyResult, playerLabel, recommendLevel, opponentRating, OPPONENT_RATINGS,
+} from '../src/game/player-model.js';
+
+function fakeSaveGame(initial) {
+  const map = new Map();
+  for (const [key, value] of Object.entries(initial || {})) map.set(key, JSON.stringify(value));
+  return {
+    save: {
+      get(key, fallback = null) {
+        if (!map.has(key)) return fallback;
+        try { return JSON.parse(map.get(key)); } catch (err) { return fallback; }
+      },
+      set(key, value) { map.set(key, JSON.stringify(value)); return true; },
+      delete(key) { map.delete(key); return true; },
+      _map: map,
+    },
+  };
+}
+
+test('progress v2：v1 旧档迁移，保留解锁/胜负/最佳手数并写回 v2', () => {
+  const game = fakeSaveGame({
+    'progress.v1': { unlocked: 5, wins: { 1: 2, 2: 1 }, losses: { 3: 1 }, bestMoves: { 1: 20 }, plays: 4 },
+  });
+  const progress = createProgress(game);
+  assert.equal(progress.unlocked, 5);
+  assert.equal(progress.winCount(1), 2);
+  assert.equal(progress.lossCount(3), 1);
+  assert.equal(progress.bestMoves(1), 20);
+  assert.equal(progress.clearedCount(), 2);
+  assert.equal(progress.title.name, '汉界棋士');
+  assert.ok(game.save.get('progress.v2'), '迁移后应写回 progress.v2');
+  assert.equal(game.save.get('progress.v1'), null, '旧档应被删除');
+});
+
+test('progress v2：recordMatch 驱动称号晋升/成就/棋力/外观/每日首胜', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  const first = progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-01' });
+  assert.equal(first.unlockNew, true);
+  assert.equal(first.unlockedLevel, 4);
+  assert.equal(first.titleUp.from.name, '初入弈境');
+  assert.equal(first.titleUp.to.name, '楚河新客');
+  assert.equal(first.dailyFirstWin, true);
+  assert.ok(first.achievements.some((a) => a.id === 'first_win'));
+  assert.ok(first.achievements.some((a) => a.id === 'quick_mate'));
+  assert.ok(first.ratingDelta > 0, '赢棋棋力应上涨');
+  assert.equal(progress.player.games, 1);
+  // 同一天再赢：不算每日首胜
+  const second = progress.recordMatch({ levelId: 4, kind: 'win', plies: 40, seconds: 90, day: '2026-12-01' });
+  assert.equal(second.dailyFirstWin, false);
+  assert.equal(progress.unlocked, 5);
+  assert.equal(progress.stats.winStreak, 2);
+  // 次日首胜：连续天数 +1
+  const third = progress.recordMatch({ levelId: 4, kind: 'win', plies: 42, seconds: 95, day: '2026-12-02' });
+  assert.equal(third.dailyFirstWin, true);
+  assert.equal(progress.stats.daily.streak, 2);
+});
+
+test('progress v2：无提示/无悔棋/第 5 阶全清 与 棋士复盘成就联动', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  // 先写入一次棋士复盘记忆，再结算，first_review 应解锁
+  progress.setAiMemory(6, { reviews: 1, lines: [], badMoves: [], motif: { key: 'mabao', label: '马后炮' } });
+  assert.equal(progress.aiMemory(6).reviews, 1);
+  assert.equal(progress.totalAiReviews(), 1);
+  const res = progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  const ids = res.achievements.map((a) => a.id);
+  assert.ok(ids.includes('clean5'), '应解锁一子定乾坤: ' + ids.join(','));
+  assert.ok(ids.includes('first_review'), '应解锁他学了一手: ' + ids.join(','));
+  assert.equal(progress.stats.clean5, true);
+  assert.equal(progress.stats.noHintWins, 1);
+  assert.equal(progress.stats.noUndoWins, 1);
+});
+
+test('progress v2：收藏解锁与装备只允许已拥有项', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  assert.equal(progress.cosmetics.equipped.board, 'board.wood');
+  assert.equal(progress.cosmetics.equipped.pieces, 'piece.ivory');
+  assert.equal(progress.equipCosmetic('board.ink'), false, '未解锁不能装备');
+  // 通关 2 阶解锁水墨宣纸
+  progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  assert.ok(progress.cosmetics.owned.includes('board.ink'));
+  assert.equal(progress.equipCosmetic('board.ink'), true);
+  assert.equal(progress.cosmetics.equipped.board, 'board.ink');
+  const list = progress.cosmeticList('board');
+  assert.equal(list.length, BOARDS.length);
+  assert.ok(list.find((c) => c.id === 'board.ink').equipped);
+});
+
+test('progress v2：难度反馈与对局历史', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  progress.recordMatch({ levelId: 2, kind: 'lose', plies: 30, seconds: 70, day: '2026-12-01' });
+  const stats = progress.recordFeedback('tooHard');
+  assert.equal(stats.tooHard, 1);
+  assert.equal(progress.matchHistory.length, 1);
+  assert.equal(progress.matchHistory[0].fb, 'tooHard');
+  assert.equal(progress.recordFeedback('nonsense'), null);
+});
+
+test('player-model：胜强敌涨分、标签与推荐阶确定性', () => {
+  const start = defaultPlayer();
+  assert.equal(start.rating, 1200);
+  const win = applyResult(start, { opponentRating: 1800, score: 1 });
+  assert.ok(win.delta > 10, '赢强敌应涨分，实际 ' + win.delta);
+  const lose = applyResult(start, { opponentRating: 1260, score: 0 });
+  assert.ok(lose.delta < 0);
+  assert.equal(playerLabel(1200), '弈林新客');
+  assert.equal(playerLabel(2200), '弈林宗师');
+  assert.equal(recommendLevel(1200), 1);
+  assert.ok(recommendLevel(2400) >= 9);
+  assert.equal(OPPONENT_RATINGS.length, 10);
+  assert.equal(opponentRating(1), OPPONENT_RATINGS[0]);
+});
+
+test('cosmetics：称号随通关阶数晋升，成就条件确定性', () => {
+  assert.equal(titleFor(0).name, '初入弈境');
+  assert.equal(titleFor(1).name, '楚河新客');
+  assert.equal(titleFor(6).name, '弈林宗师');
+  assert.equal(titleFor(10).name, '十阶棋圣');
+  assert.equal(TITLES.length, 6);
+  assert.equal(ACHIEVEMENTS.length, 20);
+  assert.equal(BOARDS.length, 6);
+  assert.equal(PIECES.length, 5);
+  const snap = {
+    winsTotal: 1, plays: 1, clearedCount: 1, maxWinStreak: 1, noHintWins: 1,
+    noUndoWins: 0, quickMateWins: 0, clean5: false, aiReviews: 0,
+    achievements: {}, winsByLevel: { 1: 1 }, dailyStreak: 1, dailyFirstWin: true,
+  };
+  const unlocked = evaluateAchievements(snap).map((a) => a.id);
+  assert.deepEqual(unlocked.sort(), ['daily1', 'first_win', 'no_hint'].sort());
+  const owned = ['board.wood', 'piece.ivory'];
+  const cosmetics = evaluateCosmetics(Object.assign({}, snap, { clearedCount: 2 }), owned).map((c) => c.id);
+  assert.ok(cosmetics.includes('board.ink'));
+  const already = evaluateCosmetics(Object.assign({}, snap, { clearedCount: 2 }), owned.concat('board.ink')).map((c) => c.id);
+  assert.ok(!already.includes('board.ink'), '已拥有的外观不应重复解锁');
+});
+
+test('settings v2：AI 复盘成长/今日手风开关持久化', () => {
+  const game = fakeSaveGame();
+  const settings = createSettings(game);
+  assert.equal(settings.sound, true);
+  assert.equal(settings.aiLearn, true);
+  assert.equal(settings.mood, true);
+  assert.equal(settings.toggleAiLearn(), false);
+  assert.equal(settings.toggleMood(), false);
+  const again = createSettings(game);
+  assert.equal(again.aiLearn, false);
+  assert.equal(again.mood, false);
+});
+
+test('结算仪式：胜利后 debug.resultInfo 暴露成就/按钮/难度票，反馈可点', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.finish('win');
+  for (let i = 0; i < 100; i += 1) game.step(1 / 60);
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'win');
+  assert.ok(info.buttons.length >= 2);
+  assert.equal(info.feedbackChips.length, 3);
+  assert.ok(info.achievements.length >= 1, '胜利应解锁成就');
+  assert.equal(info.unlockedLevel, 4);
+  assert.ok(info.ratingDelta > 0);
+  const chip = info.feedbackChips.find((c) => c.id === 'justRight');
+  tapAt(game, chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
+  assert.equal(scene.debug.resultInfo().feedback, 'justRight');
+  assert.equal(app.progress.feedbackStats.justRight, 1);
+});
+
+test('棋缘场景：可进入、可渲染、debug.setTab 可切换', async () => {
+  const { game, app } = await boot();
+  app.go('collection');
+  assert.equal(game.sceneName, 'collection');
+  game.step(1 / 60);
+  game.render();
+  for (const tab of ['profile', 'skins', 'grove', 'honor']) {
+    game.scene.debug.setTab(tab);
+    for (let i = 0; i < 3; i += 1) { game.step(1 / 60); game.render(); }
+  }
+  assert.ok(game.canvas.width > 0);
+});
+test('aiProfile：棋阶身份/今日手风/硬评分带/成长字段', async () => {
+  const { game, app } = await boot();
+  for (const id of [1, 4, 7, 10]) {
+    const p = app.aiProfile(id);
+    assert.ok(p && p.master, '第 ' + id + ' 阶应有道号');
+    assert.ok(p.styleLabel && p.motto);
+    assert.ok(p.rating >= p.band[0] && p.rating <= p.band[1], 'rating 应在硬评分带内');
+    assert.ok(Number.isFinite(p.params.timeMs) && p.params.timeMs > 0);
+    assert.ok(Number.isFinite(p.params.depth) && p.params.depth >= 1);
+    assert.ok(['good', 'normal', 'low'].includes(p.mood.key));
+    assert.ok(typeof p.mood.label === 'string' && p.mood.label.length > 0);
+  }
+  const p7 = app.aiProfile(7);
+  assert.ok(p7.guard.nextBandMin > p7.band[1], '第 7 阶成长上限必须低于第 8 阶下界');
+  const p10 = app.aiProfile(10);
+  assert.equal(p10.guard.nextBandMin, null);
+});
+
+test('levels 身份与 player-model 对手分保持同步', async () => {
+  const ai = await import('../src/ai/index.js');
+  ai.LEVELS.forEach((level, i) => {
+    assert.ok(level.master && level.styleLabel, '第 ' + level.id + ' 阶缺少棋士身份');
+    assert.equal(OPPONENT_RATINGS[i], level.rating, '第 ' + level.id + ' 阶对手分应与 levels.rating 同步');
+    if (level.id <= 3) assert.equal(level.learn, null, 'L1-L3 不成长');
+    else assert.ok(level.learn && level.learn.cap > 0, 'L4+ 应有成长配置');
+  });
+  for (let i = 0; i < ai.LEVELS.length - 1; i += 1) {
+    assert.ok(ai.LEVELS[i].band[1] < ai.LEVELS[i + 1].band[0], '相邻阶评分带不得重叠');
+  }
+});
+
+test('结算复盘：真实将死局面触发棋士记忆与复盘卡片', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 5 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setAnimating(false);
+  scene.debug.loadFen('4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1');
+  scene.debug.finish('win', true);
+  for (let i = 0; i < 100; i += 1) game.step(1 / 60);
+  const info = scene.debug.resultInfo();
+  assert.ok(info.review, '第 5 阶胜利应产生复盘摘要');
+  assert.ok(info.review.reviews >= 1);
+  assert.ok(info.review.motif && info.review.motif.label, '应识别杀型');
+  const memory = app.progress.aiMemory(5);
+  assert.ok(memory && memory.reviews >= 1, '复盘记忆应落盘');
+  const profile = app.aiProfile(5);
+  assert.equal(profile.growth.reviews, memory.reviews);
+  // 关闭 AI 成长后不再学习
+  app.settings.setAiLearn(false);
+  app.progress.reset('all');
+  app.match = { levelId: 5 };
+  game.setScene('play');
+  const scene2 = game.scene;
+  scene2.debug.setAutoAi(false);
+  scene2.debug.loadFen('4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1');
+  scene2.debug.finish('win', true);
+  for (let i = 0; i < 40; i += 1) game.step(1 / 60);
+  assert.equal(app.progress.aiMemory(5), null, '关闭成长后不应写入棋士记忆');
+  app.settings.setAiLearn(true);
 });

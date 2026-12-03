@@ -1,5 +1,11 @@
 // src/ai/index.js — 10 级中国象棋 AI 公开入口（契约 §3）。
 // findBestMove 同步、不修改 pos、保证返回合法着法；seed 固定时结果可复现。
+// v1.1：options.persona 是可选「棋士人格」覆盖层（由 src/ai/persona.js 生成）：
+//   { timeMs, depth, blunder, noise, seed, avoidBook, badMoves, motifKey }
+//   - 有 persona 时覆盖该阶基线参数；avoidBook 跳过开局库（换谱）；
+//   - badMoves 命中当前局面 positionKey 时排除对应着法（坏着记忆）；
+//   - motifKey 且己方被将军时将思考时间小幅提升（≤1.2x，杀法防守警觉）。
+//   - 不传 persona 时行为与 v1.0 完全一致。
 import { LEVELS, getLevel } from './levels.js';
 import { searchPosition } from './search.js';
 import { evaluatePosition } from './eval.js';
@@ -42,13 +48,32 @@ function repeatedChildKeys(pos, rootMoves) {
   }
 }
 
-function pickRoot(res, level, pos, opts, rng) {
+// 人格坏着记忆：返回当前局面应排除的 from*100+to 集合；无命中返回 null。
+function bannedRootMoves(pos, persona) {
+  if (!persona || !Array.isArray(persona.badMoves) || persona.badMoves.length === 0) return null;
+  if (!rules || typeof rules.positionKey !== 'function') return null;
+  let key;
+  try { key = rules.positionKey(pos); } catch (err) { return null; }
+  const set = new Set();
+  for (let i = 0; i < persona.badMoves.length; i++) {
+    const bm = persona.badMoves[i];
+    if (!bm || bm.key !== key) continue;
+    const from = Number(bm.from);
+    const to = Number(bm.to);
+    if (!Number.isInteger(from) || !Number.isInteger(to)) continue;
+    if (from < 0 || from >= 90 || to < 0 || to >= 90 || from === to) continue;
+    set.add(from * 100 + to);
+  }
+  return set.size > 0 ? set : null;
+}
+
+function pickRoot(res, eff, pos, opts, rng) {
   const candidates = res.rootMoves;
   if (!candidates || candidates.length === 0) return null;
 
   // 1) 根节点重复局面过滤：领先时避免主动走入已出现局面求和
   const keys = opts.keys;
-  if (keys && keys.length > 0 && level.blunder <= 0.03 && candidates.length > 1) {
+  if (keys && keys.length > 0 && eff.blunder <= 0.03 && candidates.length > 1) {
     const childKeys = repeatedChildKeys(pos, candidates);
     if (childKeys) {
       const seen = new Set(keys);
@@ -66,7 +91,7 @@ function pickRoot(res, level, pos, opts, rng) {
   }
 
   // 2) 低级失误：按等级概率从较差候选中随机取一步
-  const blunderRate = opts.blunder === false ? 0 : level.blunder;
+  const blunderRate = opts.blunder === false ? 0 : eff.blunder;
   if (candidates.length > 1 && candidates[0].score <= MATE_BOUND && rng() < blunderRate) {
     const start = Math.max(1, Math.floor(candidates.length * 0.5));
     const idx = start + Math.floor(rng() * (candidates.length - start));
@@ -74,11 +99,11 @@ function pickRoot(res, level, pos, opts, rng) {
   }
 
   // 3) 选点噪声：低等级走"看起来差不多"的着法
-  if (level.noise > 0 && candidates.length > 1) {
+  if (eff.noise > 0 && candidates.length > 1) {
     let best = candidates[0];
     let bestVal = -Infinity;
     for (let i = 0; i < candidates.length; i++) {
-      const val = candidates[i].score + (rng() * 2 - 1) * level.noise;
+      const val = candidates[i].score + (rng() * 2 - 1) * eff.noise;
       if (val > bestVal) { bestVal = val; best = candidates[i]; }
     }
     return best;
@@ -96,24 +121,45 @@ function mateOf(score) {
  * 同步计算最佳着法。
  * @param {object} pos 契约 Pos（不修改）
  * @param {number} levelId 1..10
- * @param {{keys?:string[],timeMs?:number,maxDepth?:number,seed?:number,blunder?:boolean}} [options]
+ * @param {{keys?:string[],timeMs?:number,maxDepth?:number,seed?:number,blunder?:boolean,useBook?:boolean,
+ *   persona?:{timeMs?:number,depth?:number,blunder?:number,noise?:number,seed?:number,
+ *             avoidBook?:boolean,badMoves?:Array<{key:string,from:number,to:number}>,
+ *             motifKey?:string|null}}} [options]
  * @returns {{move:{from:number,to:number}|null, score:number, depth:number, nodes:number, timeMs:number, mate:number|null}}
  */
 export function findBestMove(pos, levelId, options = {}) {
   const level = getLevel(levelId) || LEVELS[0];
   const opts = options || {};
-  const seed = opts.seed !== undefined ? (Number(opts.seed) >>> 0) : defaultSeed(pos, level.id);
-  const rng = makeRng(seed);
-  const deterministic = opts.seed !== undefined;
-  const timeMs = opts.timeMs !== undefined && opts.timeMs !== null
-    ? Math.max(4, Number(opts.timeMs) || 4)
-    : level.timeMs;
-  const maxDepth = opts.maxDepth !== undefined && opts.maxDepth !== null
-    ? Math.max(1, Number(opts.maxDepth) || 1)
-    : level.depth;
+  const persona = opts.persona && typeof opts.persona === 'object' ? opts.persona : null;
 
-  // 开局库：仅中段等级（L5-L7）命中直接走；L8+ 保留纯搜索深度，L1-L4 保留随机/失误定位
-  if (opts.useBook !== false && level.id >= 5 && level.id <= 7) {
+  // seed：persona.seed 优先于 options.seed；无 seed 时用局面哈希（与 v1.0 相同）
+  const seedSource = persona && persona.seed !== undefined && persona.seed !== null ? persona.seed : opts.seed;
+  const seed = seedSource !== undefined ? (Number(seedSource) >>> 0) : defaultSeed(pos, level.id);
+  const rng = makeRng(seed);
+  const deterministic = seedSource !== undefined;
+
+  // 有效参数：persona 覆盖 level 基线；无 persona 时与 v1.0 逐项一致
+  const pTime = persona && Number.isFinite(Number(persona.timeMs)) ? Math.max(4, Number(persona.timeMs)) : null;
+  const pDepth = persona && Number.isFinite(Number(persona.depth)) ? Math.max(1, Math.floor(Number(persona.depth))) : null;
+  const pBlunder = persona && Number.isFinite(Number(persona.blunder)) ? Math.max(0, Math.min(0.5, Number(persona.blunder))) : null;
+  const pNoise = persona && Number.isFinite(Number(persona.noise)) ? Math.max(0, Number(persona.noise)) : null;
+  const timeMs = pTime !== null ? pTime
+    : (opts.timeMs !== undefined && opts.timeMs !== null
+      ? Math.max(4, Number(opts.timeMs) || 4)
+      : level.timeMs);
+  const maxDepth = pDepth !== null ? pDepth
+    : (opts.maxDepth !== undefined && opts.maxDepth !== null
+      ? Math.max(1, Number(opts.maxDepth) || 1)
+      : level.depth);
+  const eff = {
+    id: level.id,
+    blunder: pBlunder !== null ? pBlunder : level.blunder,
+    noise: pNoise !== null ? pNoise : level.noise,
+  };
+
+  // 换谱：人格要求避开已让玩家赢过的开局时，跳过开局库直接搜索
+  const avoidBook = !!(persona && persona.avoidBook);
+  if (!avoidBook && opts.useBook !== false && level.id >= 5 && level.id <= 7) {
     const bookMove = lookupBook(pos);
     if (bookMove) {
       return {
@@ -127,18 +173,40 @@ export function findBestMove(pos, levelId, options = {}) {
     }
   }
 
+  // 杀法防守警觉：记住了某杀型且己方正被将军时，思考时间小幅提升（≤1.2x）
+  let searchTimeMs = timeMs;
+  if (persona && persona.motifKey) {
+    try {
+      if (rules && typeof rules.isInCheck === 'function' && rules.isInCheck(pos, pos.turn)) {
+        searchTimeMs = Math.max(4, Math.round(searchTimeMs * 1.2));
+      }
+    } catch (err) { /* 规则模块异常时退回原时限 */ }
+  }
+
   const res = searchPosition(pos, {
     maxDepth,
     minDepth: 1,
-    timeMs,
-    exactRoot: level.noise > 0 || maxDepth <= 2,
+    timeMs: searchTimeMs,
+    exactRoot: eff.noise > 0 || maxDepth <= 2,
     deterministic,
   });
 
   if (!res.move) {
     return { move: null, score: res.score | 0, depth: res.depth, nodes: res.nodes, timeMs: res.timeMs, mate: null };
   }
-  const chosen = pickRoot(res, level, pos, opts, rng) || res.rootMoves[0];
+
+  // 坏着记忆：命中当前局面 key 时排除会重蹈覆辙的根着法（全部被排除则保留兜底）
+  let candidates = res.rootMoves;
+  const banned = bannedRootMoves(pos, persona);
+  if (banned && candidates && candidates.length > 1) {
+    const filtered = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const m = candidates[i].move;
+      if (!banned.has((m & 127) * 100 + ((m >>> 7) & 127))) filtered.push(candidates[i]);
+    }
+    if (filtered.length > 0) candidates = filtered;
+  }
+  const chosen = pickRoot({ rootMoves: candidates }, eff, pos, opts, rng) || res.rootMoves[0];
   return {
     move: { from: chosen.move & 127, to: (chosen.move >>> 7) & 127 },
     score: chosen.score | 0,

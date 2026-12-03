@@ -26,6 +26,10 @@ const HELP_SECTIONS = [
     title: '进阶',
     body: '共十阶，从「新手」至「棋圣」。每胜一阶解锁下一阶；前三阶默认开放。',
   },
+  {
+    title: '棋士',
+    body: '第 4 阶起，棋士会复盘你的赢法、换开局应对，但不会超过本阶水平。可在「棋缘」查看棋士录与今日手风；设置中可关闭 AI 复盘成长。',
+  },
 ];
 
 const LAYOUT_MENU = {
@@ -39,6 +43,7 @@ const LAYOUT_MENU = {
   help: { x: 184, y: 406, w: 126, h: 44, r: 12 },
   stats: { x: 50, y: 464, w: 260, h: 54 },
   reset: { x: 130, y: 534, w: 100, h: 22 },
+  collection: { x: 250, y: 24, w: 96, h: 32, r: 10 },
   quoteY: 574,
   footerY: 616,
   helpPanel: { x: 30, y: 92, w: 300, h: 456 },
@@ -146,11 +151,27 @@ export function createMenuScene(game) {
     app.go('levels');
   }
 
+  function openCollection() {
+    app.audio.play('click');
+    if (typeof app.openCollection === 'function') app.openCollection('profile');
+    else if (typeof app.go === 'function') app.go('collection');
+  }
+
+  /** 当前称号：progress v2 提供；旧档/单测缺失时用最低称号兜底（仅展示）。 */
+  function titleName() {
+    try {
+      const t = app.progress && app.progress.title;
+      if (t && t.name) return t.name;
+    } catch (err) { /* 降级 */ }
+    return '初入弈境';
+  }
+
   function doReset() {
-    app.progress.reset();
+    // 只重置对局进度，保留收藏与成就（契约 §11.2）
+    if (typeof app.progress.reset === 'function') app.progress.reset('progress');
     app.audio.play('click');
     closeOverlay();
-    say('进度已重置：恢复为前三阶开放');
+    say('已重置对局进度：收藏与成就保留');
   }
 
   function handleTap(x, y) {
@@ -171,6 +192,7 @@ export function createMenuScene(game) {
       }
       return;
     }
+    if (hit(L.collection, x, y)) { press('collection'); openCollection(); return; }
     if (hit(L.primary, x, y)) { press('primary'); startGame(); return; }
     if (hit(L.sound, x, y)) {
       press('sound');
@@ -204,7 +226,9 @@ export function createMenuScene(game) {
     strokeRR(ctx, p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1, 13.5, 'rgba(217,164,65,0.20)', 1);
 
 
-    text(ctx, '棋力进程', p.x + 16, p.y + 18, { size: 10.5, weight: 600, color: C.muted, align: 'left', spacing: 1.2 });
+    text(ctx, '称号 · ' + titleName(), p.x + 16, p.y + 18, {
+      size: 11, weight: 700, color: '#f0dca8', align: 'left', spacing: 0.8, maxWidth: 210,
+    });
     text(ctx, unlocked + ' / 10 阶', p.x + p.w - 16, p.y + 18, { size: 11, weight: 700, color: C.gold, align: 'right', spacing: 0.5 });
 
     // 进度条
@@ -289,19 +313,34 @@ export function createMenuScene(game) {
     text(ctx, '玩法说明', p.x + p.w / 2, p.y + 36, { size: 18, weight: 700, color: C.text, spacing: 4, shadow: { color: 'rgba(0,0,0,0.45)', blur: 2, y: 1 } });
     drawOrnament(ctx, p.y + 56, 74, 0.22);
 
+    // 自适应排版：内容多（新增「棋士」披露）时按 10.5 → 10 → 9.5 逐级压缩，保证不压到按钮。
+    const startY = p.y + 80;
+    const buttonY = p.y + p.h - 58;
+    const cands = [
+      { size: 10.5, step: 17, gap: 12, titleGap: 20, w: 500 },
+      { size: 10, step: 15.5, gap: 9, titleGap: 18, w: 500 },
+      { size: 9.5, step: 14.5, gap: 8, titleGap: 17, w: 500 },
+    ];
+    let layout = null;
+    for (const cand of cands) {
+      const blocks = HELP_SECTIONS.map((sec) => ({ sec, lines: wrapText(ctx, sec.body, p.w - 48, cand.size, cand.w) }));
+      let total = 0;
+      for (const b of blocks) total += cand.titleGap + b.lines.length * cand.step + cand.gap;
+      layout = { cand, blocks, total };
+      if (startY + total <= buttonY - 10) break;
+    }
     ctx.save();
-    let cy = p.y + 80;
-    for (const sec of HELP_SECTIONS) {
+    let cy = startY;
+    for (const b of layout.blocks) {
       // 小节：金色竖条 + 标题
       fillRR(ctx, p.x + 24, cy - 6, 2.4, 12, 1.2, 'rgba(217,164,65,0.75)');
-      text(ctx, sec.title, p.x + 34, cy, { size: 11.5, weight: 700, color: C.gold, align: 'left', spacing: 1.5 });
-      cy += 20;
-      const lines = wrapText(ctx, sec.body, p.w - 48, 10.5, 500);
-      for (const line of lines) {
-        text(ctx, line, p.x + 24, cy, { size: 10.5, weight: 500, color: C.muted, align: 'left', spacing: 0.2 });
-        cy += 17;
+      text(ctx, b.sec.title, p.x + 34, cy, { size: 11.5, weight: 700, color: C.gold, align: 'left', spacing: 1.5 });
+      cy += layout.cand.titleGap;
+      for (const line of b.lines) {
+        text(ctx, line, p.x + 24, cy, { size: layout.cand.size, weight: 500, color: C.muted, align: 'left', spacing: 0.2 });
+        cy += layout.cand.step;
       }
-      cy += 12;
+      cy += layout.cand.gap;
     }
     ctx.restore();
 
@@ -320,9 +359,9 @@ export function createMenuScene(game) {
 
     // 印章小标
     drawSeal(ctx, p.x + p.w / 2, p.y + 42, 34, '慎', { angle: -0.06, glow: false, charSize: 21 });
-    text(ctx, '重置进度', p.x + p.w / 2, p.y + 78, { size: 18, weight: 700, color: C.text, spacing: 3 });
+    text(ctx, '重置对局进度', p.x + p.w / 2, p.y + 78, { size: 17, weight: 700, color: C.text, spacing: 2 });
     drawOrnament(ctx, p.y + 98, 66, 0.2);
-    const body = wrapText(ctx, '将清空全部胜场、通关记录与解锁进度，恢复到默认前三阶开放。此操作不可撤销。', p.w - 64, 10.5, 500);
+    const body = wrapText(ctx, '仅重置对局进度（保留收藏与成就）：清空胜场、通关记录与解锁进度，恢复到默认前三阶开放。此操作不可撤销。', p.w - 64, 10.5, 500);
     let cy = p.y + 120;
     for (const line of body) {
       text(ctx, line, p.x + p.w / 2, cy, { size: 10.5, weight: 500, color: C.muted, spacing: 0.2 });
@@ -383,6 +422,21 @@ export function createMenuScene(game) {
       // 顶部装饰
       ctx.globalAlpha = intro;
       drawOrnament(ctx, 40, 52, 0.2);
+
+      // 棋缘入口（右上，收藏 / 棋士录 / 档案）
+      const col = L.collection;
+      const colPress = isDown('collection') ? 1 : 0;
+      softGlow(ctx, col.x + col.w * 0.4, col.y + col.h / 2, col.w * 0.6, 'rgba(190,64,38,ALPHA)', 0.1 + 0.06 * (1 - colPress));
+      fillRR(ctx, col.x, col.y + 1.4 + colPress * 1.6, col.w, col.h, col.r, 'rgba(0,0,0,0.28)');
+      fillRR(ctx, col.x, col.y + colPress * 1.6, col.w, col.h, col.r, 'rgba(244,230,200,0.07)');
+      strokeRR(ctx, col.x + 0.5, col.y + colPress * 1.6 + 0.5, col.w - 1, col.h - 1, col.r - 0.5, 'rgba(217,164,65,0.32)', 1);
+      drawSeal(ctx, col.x + 19, col.y + col.h / 2 + colPress * 1.6, 18, '缘', {
+        angle: -0.07, glow: false, shadow: false, charSize: 11.5, textColor: '#f8ecd3',
+      });
+      text(ctx, '棋缘', col.x + 34, col.y + col.h / 2 + 0.5 + colPress * 1.6, {
+        size: 12, weight: 600, color: '#ecd9b2', align: 'left', spacing: 1.2,
+      });
+      drawIcon(ctx, 'chevron', col.x + col.w - 13, col.y + col.h / 2 + colPress * 1.6, 8, 'rgba(240,199,120,0.85)');
 
       // 印章 Logo：金色细框 + 朱红印
       const sealK = clamp((t - 0.02) / 0.24);

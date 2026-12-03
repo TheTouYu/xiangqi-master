@@ -1,5 +1,7 @@
 // src/ai/worker.js — module worker：浏览器非阻塞搜索（契约 §3 消息协议）。
-// 消息：{id,type:'search',fen,levelId,keys?} / {id,type:'cancel'}
+// 消息：{id,type:'search',fen,levelId,keys?,persona?} / {id,type:'cancel'}
+//   persona 为 v1.1 可选人格覆盖层 {timeMs,depth,blunder,noise,seed,avoidBook,badMoves,motifKey}，
+//   缺省时行为与 v1.0 完全一致（向后兼容）。
 // 回复：{id,type:'result',fen,move,stats} / {id,type:'error',message}
 // Node 下 import 不抛错（顶层不访问 window/self 之外的东西，且 self 有守卫）。
 // 禁用 top-level await：否则 worker 的 onmessage 会被延迟注册，启动期消息丢失。
@@ -33,9 +35,9 @@ export function handleWorkerMessage(data) {
       throw new Error('rules module unavailable in worker');
     }
     const pos = rules.parseFen(data.fen);
-    const result = findBestMove(pos, data.levelId, {
-      keys: Array.isArray(data.keys) ? data.keys : [],
-    });
+    const options = { keys: Array.isArray(data.keys) ? data.keys : [] };
+    if (data.persona && typeof data.persona === 'object') options.persona = data.persona;
+    const result = findBestMove(pos, data.levelId, options);
     return {
       id,
       type: 'result',
