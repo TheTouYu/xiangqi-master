@@ -10,6 +10,7 @@ import {
 } from '../rules/index.js';
 import { getLevel, LEVELS } from '../ai/index.js';
 import { createFrameRenderer } from '../render/frame.js';
+import { boardSkinById, pieceSkinById } from '../render/skins.js';
 
 const CLOCK_RED_START = 0;
 
@@ -79,6 +80,14 @@ export function createPlayScene(game) {
   let feedback = null;
   let ceremonyT = 0;
   let ceremonySfx = {};
+  // v1.2：本局收获弹层 / 一键装备 / 悔棋之约
+  let rewardsOpen = false;
+  let rewardT = 0;
+  let rewardAutoT = 0;
+  let rewardsAutoShown = false;
+  let rewardPreview = null;
+  let honorEarnedThisGame = false;
+  const REWARD_PANEL = { x: 24, y: 56, w: 312, h: 536 };
 
   function levelStars(n) {
     let s = '';
@@ -158,6 +167,12 @@ export function createPlayScene(game) {
     feedback = null;
     ceremonyT = 0;
     ceremonySfx = {};
+    rewardsOpen = false;
+    rewardT = 0;
+    rewardAutoT = 0;
+    rewardsAutoShown = false;
+    rewardPreview = null;
+    honorEarnedThisGame = false;
     frame.reset();
   }
 
@@ -219,6 +234,18 @@ export function createPlayScene(game) {
       insight: review && review.insight ? review.insight : null,
       stats: app.progress.stats,
     };
+
+    // 本局收获（新外观/成就/棋士画像/称号）→ 结算后自动弹出，可一键装备
+    const rewards = buildRewards(rec);
+    resultExt.rewards = rewards;
+    resultExt.rewardsSeen = false;
+    honorEarnedThisGame = !!(rec.achievements || []).some((a) => a.id === 'clean5');
+    resultExt.honorEarned = honorEarnedThisGame;
+    rewardsOpen = false;
+    rewardT = 0;
+    rewardPreview = null;
+    rewardsAutoShown = false;
+    rewardAutoT = rewards.length ? 2.2 : 0;
 
     // 仪式音效（按时间点触发，避免堆在一起）
     if (kind === 'win') app.audio.play('win');
@@ -347,6 +374,8 @@ export function createPlayScene(game) {
 
   function undo() {
     if (mode === 'over') return;
+    // 悔棋之约：达成「一子定乾坤」后，悔棋 = 重开本局（落子无悔）
+    if (honorActive()) { restartAfterHonor(); return; }
     if (mode === 'thinking') {
       aiToken += 1;
       app.ai.cancel();
@@ -473,6 +502,8 @@ export function createPlayScene(game) {
         return;
       }
     }
+    const rewards = (resultExt && resultExt.rewards) || [];
+    if (rewards.length && hit({ x: 48, y: 472, w: 264, h: 24 }, x, y)) { openRewards(); return; }
     const btns = resultButtons();
     for (const b of btns) {
       if (!hit(b.rect, x, y)) continue;
@@ -497,6 +528,407 @@ export function createPlayScene(game) {
       list.push({ id: 'collection', label: '棋缘 · 荣誉', rect: { x: 184, y: 552, w: 116, h: 34 } });
     }
     return list;
+  }
+
+  // ---------------- v1.2 本局收获（弹层 / 一键装备 / 悔棋之约） ----------------
+
+  /** 把 recordMatch 的解锁结果整理成展示卡片：外观优先（可立即装备），其次棋士画像、成就、称号。 */
+  function buildRewards(rec) {
+    const list = [];
+    const rewards = rec || {};
+    for (const c of (rewards.cosmetics || [])) {
+      list.push({ type: 'cosmetic', id: c.id, name: c.name, desc: c.desc || '', cosmeticKind: c.type || 'board', equipped: false });
+    }
+    for (const m of (rewards.masters || [])) {
+      const lv = getLevel(m.levelId) || {};
+      list.push({
+        type: 'master', id: m.id, levelId: m.levelId,
+        name: '棋士画像 · ' + (lv.master || ('第 ' + m.levelId + ' 阶')),
+        desc: (lv.styleLabel ? lv.styleLabel + ' · ' : '') + '首次击败解锁',
+        equipped: false,
+      });
+    }
+    for (const a of (rewards.achievements || [])) {
+      list.push({ type: 'achievement', id: a.id, name: a.name, icon: a.icon || '成', desc: a.desc || '' });
+    }
+    if (rewards.titleUp) list.push({ type: 'title', id: rewards.titleUp.to.id, name: rewards.titleUp.to.name, desc: '称号晋升' });
+    return list;
+  }
+
+  function honorActive() {
+    try { return !!(app.progress.hasHonor && app.progress.hasHonor()); } catch (err) { return false; }
+  }
+
+  /** 悔棋之约：达成「一子定乾坤」后，悔棋按钮变为重开本局（落子无悔）。 */
+  function restartAfterHonor() {
+    app.ai.cancel();
+    aiToken += 1;
+    try { if (app.progress.recordRestart) app.progress.recordRestart(levelId); } catch (err) {}
+    resetGame(levelId);
+    app.audio.play('stamp');
+    say('落子无悔 · 本局重开', 1.8);
+  }
+
+  function rewardCardRects() {
+    const items = (resultExt && resultExt.rewards) || [];
+    const shown = Math.min(3, items.length);
+    const list = [];
+    for (let i = 0; i < shown; i += 1) list.push({ index: i, rect: { x: 40, y: 122 + i * 80, w: 280, h: 72 } });
+    return list;
+  }
+
+  function equipButtonRect(cardRect) {
+    return { x: cardRect.x + cardRect.w - 84, y: cardRect.y + 22, w: 74, h: 28 };
+  }
+
+  const REWARD_PRIMARY = { x: 76, y: 480, w: 208, h: 40 };
+  const REWARD_SECONDARY = { x: 116, y: 526, w: 128, h: 30 };
+
+  function collectionTabForRewards() {
+    const items = (resultExt && resultExt.rewards) || [];
+    if (items.some((r) => r.type === 'cosmetic')) return 'skins';
+    if (items.some((r) => r.type === 'master')) return 'grove';
+    return 'honor';
+  }
+
+  function openRewards() {
+    const items = (resultExt && resultExt.rewards) || [];
+    if (mode !== 'over' || !items.length) return false;
+    rewardsOpen = true;
+    rewardsAutoShown = true;
+    rewardT = 0;
+    app.audio.play('chime');
+    if (items.some((r) => r.type === 'cosmetic')) {
+      setTimeout(() => { if (!exited && rewardsOpen) app.audio.play('paper'); }, 220);
+    }
+    return true;
+  }
+
+  function markRewardsSeen() {
+    const items = (resultExt && resultExt.rewards) || [];
+    for (const r of items) {
+      try {
+        if (r.type === 'achievement') app.progress.markSeen('achievement', r.id);
+        else if (r.type === 'cosmetic') app.progress.markSeen('cosmetic', r.id);
+        else if (r.type === 'master') app.progress.markSeen('master', r.id);
+      } catch (err) { /* 未读标记失败不影响对局 */ }
+    }
+    if (resultExt) resultExt.rewardsSeen = true;
+  }
+
+  function closeRewards() {
+    if (!rewardsOpen) return;
+    rewardsOpen = false;
+    rewardT = 0;
+    markRewardsSeen();
+    app.audio.play('click');
+    if (honorEarnedThisGame) {
+      honorEarnedThisGame = false;
+      say('棋士之约已立 · 悔棋按钮变为「重开」', 2.8);
+    }
+  }
+
+  function equipReward(id) {
+    const items = (resultExt && resultExt.rewards) || [];
+    const item = items.find((r) => r.type === 'cosmetic' && r.id === id);
+    if (!item) return false;
+    let ok = false;
+    try { ok = app.progress.equipCosmetic(id); } catch (err) { ok = false; }
+    if (!ok) return false;
+    item.equipped = true;
+    rewardPreview = { kind: item.cosmeticKind, id, name: item.name };
+    app.audio.play('paper');
+    return true;
+  }
+
+  function afterRewardTap(x, y) {
+    for (const it of rewardCardRects()) {
+      const item = ((resultExt && resultExt.rewards) || [])[it.index];
+      if (!item) continue;
+      if (item.type === 'cosmetic' && hit(equipButtonRect(it.rect), x, y)) { equipReward(item.id); return; }
+      if (item.type === 'master' && hit(equipButtonRect(it.rect), x, y)) {
+        const tab = 'grove';
+        closeRewards();
+        app.openCollection(tab);
+        return;
+      }
+    }
+    if (hit(REWARD_PRIMARY, x, y)) { closeRewards(); return; }
+    if (hit(REWARD_SECONDARY, x, y)) {
+      const tab = collectionTabForRewards();
+      closeRewards();
+      app.openCollection(tab);
+    }
+  }
+
+  /** 装备后的小样预览：直接画新棋盘底色/棋子材质，让玩家立刻看到区别。 */
+  function drawMiniPreview(ctx, x, y, w, h) {
+    if (!rewardPreview) return;
+    ctx.save();
+    if (rewardPreview.kind === 'board') {
+      const token = boardSkinById(rewardPreview.id);
+      const grad = (token.surface && token.surface.grad) || ['#f4e5c0', '#ecd6a9', '#d3b27c'];
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      const stops = Math.max(2, Math.min(4, grad.length));
+      for (let i = 0; i < stops; i += 1) g.addColorStop(i / (stops - 1), grad[i]);
+      roundRect(ctx, x, y, w, h, 6);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = (token.grid && token.grid.line) || 'rgba(88,55,24,0.82)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(x + (w / 4) * i, y + 3);
+        ctx.lineTo(x + (w / 4) * i, y + h - 3);
+        ctx.stroke();
+      }
+      for (let j = 1; j < 3; j += 1) {
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y + (h / 3) * j);
+        ctx.lineTo(x + w - 3, y + (h / 3) * j);
+        ctx.stroke();
+      }
+      const face = (pieceSkinById('piece.ivory').faces || {}).red;
+      const faceB = (pieceSkinById('piece.ivory').faces || {}).black;
+      drawMiniPiece(ctx, x + w * 0.32, y + h * 0.45, 9, face ? face[1] : '#f6e5bd', '帅', '#a3281a', (token.grid && token.grid.outer) || 'rgba(84,52,22,0.9)');
+      drawMiniPiece(ctx, x + w * 0.68, y + h * 0.6, 9, faceB ? faceB[1] : '#f1e4c6', '将', '#272118', (token.grid && token.grid.outer) || 'rgba(84,52,22,0.9)');
+    } else {
+      const token = pieceSkinById(rewardPreview.id);
+      const ring = token.preview ? token.preview.ring : '#7d5226';
+      const textColor = token.preview ? token.preview.text : '#a3281a';
+      const face = (token.faces || {}).red ? token.faces.red[1] : '#f6e5bd';
+      const faceB = (token.faces || {}).black ? token.faces.black[1] : '#f1e4c6';
+      drawMiniPiece(ctx, x + 26, y + h / 2, 12, face, '帅', textColor, ring);
+      drawMiniPiece(ctx, x + 56, y + h / 2, 12, faceB, '车', textColor, ring);
+      roundRect(ctx, x + 84, y + 8, 30, 16, 4);
+      ctx.fillStyle = 'rgba(244,230,200,0.10)';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(139,122,94,0.9)';
+      ctx.font = '8px "CJK", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('材质', x + 99, y + 16.5);
+    }
+    ctx.restore();
+  }
+
+  function drawMiniPiece(ctx, cx, cy, r, face, label, textColor, ring) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = face;
+    ctx.fill();
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = textColor;
+    ctx.font = '700 ' + Math.round(r * 1.05) + 'px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, cy + 0.5);
+  }
+
+  function drawRewardCardIcon(ctx, item, r) {
+    const cx = r.x + 34;
+    const cy = r.y + r.h / 2;
+    if (item.type === 'cosmetic') {
+      if (item.cosmeticKind === 'board') {
+        const token = boardSkinById(item.id);
+        const grad = (token.surface && token.surface.grad) || ['#e8d2a4', '#c6a267'];
+        roundRect(ctx, cx - 13, cy - 13, 26, 26, 5);
+        ctx.fillStyle = grad[0];
+        ctx.fill();
+        ctx.strokeStyle = (token.preview && token.preview.ring) || 'rgba(84,52,22,0.9)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, cx - 13, cy - 13, 26, 26, 5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy + 5);
+        ctx.lineTo(cx + 8, cy - 5);
+        ctx.moveTo(cx - 8, cy - 5);
+        ctx.lineTo(cx + 8, cy + 5);
+        ctx.stroke();
+      } else {
+        const token = pieceSkinById(item.id);
+        const ring = token.preview ? token.preview.ring : '#7d5226';
+        const textColor = token.preview ? token.preview.text : '#a3281a';
+        const face = (token.faces || {}).red ? token.faces.red[1] : '#f6e5bd';
+        drawMiniPiece(ctx, cx, cy, 13, face, '帅', textColor, ring);
+      }
+      return;
+    }
+    const isAchievement = item.type === 'achievement';
+    const isMaster = item.type === 'master';
+    ctx.fillStyle = isAchievement ? 'rgba(179,39,27,0.9)' : isMaster ? 'rgba(150,120,60,0.9)' : 'rgba(217,164,65,0.9)';
+    roundRect(ctx, cx - 13, cy - 13, 26, 26, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(248,236,210,0.55)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, cx - 13, cy - 13, 26, 26, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#f8ecd2';
+    ctx.font = '700 13px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isAchievement ? (item.icon || '成') : isMaster ? '像' : '号', cx, cy + 0.5);
+  }
+
+  function drawRewardOverlay(ctx) {
+    const items = (resultExt && resultExt.rewards) || [];
+    if (!items.length) return;
+    const fade = Math.min(1, rewardT / 0.16);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(6,4,2,0.74)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const p = REWARD_PANEL;
+    const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    g.addColorStop(0, '#2c2114');
+    g.addColorStop(0.5, '#1e160d');
+    g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(217,164,65,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRect(ctx, p.x, p.y, p.w, p.h, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(217,164,65,0.16)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, p.x + 5, p.y + 5, p.w - 10, p.h - 10, 13);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f3d28c';
+    ctx.font = '700 20px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('本 局 收 获', 180, p.y + 32);
+    ctx.fillStyle = 'rgba(185,166,132,0.9)';
+    ctx.font = '9px "CJK", serif';
+    ctx.fillText('已记入棋缘 · 点「装备」立即生效', 180, p.y + 50);
+
+    const rects = rewardCardRects();
+    for (let i = 0; i < rects.length; i += 1) {
+      const it = rects[i];
+      const item = items[it.index];
+      if (!item) continue;
+      const cardA = Math.max(0, Math.min(1, (rewardT - 0.06 - i * 0.05) / 0.18));
+      if (cardA <= 0.01) continue;
+      ctx.save();
+      ctx.globalAlpha = fade * cardA;
+      const r = it.rect;
+      ctx.fillStyle = 'rgba(244,230,200,0.055)';
+      roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217,164,65,0.24)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, r.x, r.y, r.w, r.h, 10);
+      ctx.stroke();
+      drawRewardCardIcon(ctx, item, r);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#f0e2c4';
+      ctx.font = '700 12.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText(item.name, r.x + 58, r.y + 26);
+      ctx.fillStyle = 'rgba(185,166,132,0.9)';
+      ctx.font = '9px "CJK", serif';
+      const desc = (item.desc || '').length > 24 ? item.desc.slice(0, 24) + '…' : (item.desc || '');
+      ctx.fillText(desc, r.x + 58, r.y + 46);
+      ctx.fillStyle = 'rgba(139,122,94,0.9)';
+      ctx.font = '8px "CJK", serif';
+      const typeLabel = item.type === 'achievement' ? '成就' : item.type === 'cosmetic' ? '外观' : item.type === 'master' ? '棋士画像' : '称号';
+      ctx.fillText(typeLabel, r.x + 58, r.y + 61);
+      if (item.type === 'cosmetic' || item.type === 'master') {
+        const b = equipButtonRect(r);
+        const equipped = !!item.equipped;
+        ctx.fillStyle = equipped ? 'rgba(217,164,65,0.16)' : 'rgba(168,72,36,0.92)';
+        roundRect(ctx, b.x, b.y, b.w, b.h, 8);
+        ctx.fill();
+        ctx.strokeStyle = equipped ? 'rgba(217,164,65,0.55)' : 'rgba(240,186,110,0.7)';
+        ctx.lineWidth = 1;
+        roundRect(ctx, b.x, b.y, b.w, b.h, 8);
+        ctx.stroke();
+        ctx.fillStyle = equipped ? '#e8bc70' : '#fdf1d6';
+        ctx.font = '700 11px "CJK", "Noto Serif CJK SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(equipped ? '已装备' : (item.type === 'master' ? '看看' : '装备'), b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+      }
+      ctx.restore();
+    }
+
+    if (items.length > rects.length) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(185,166,132,0.85)';
+      ctx.font = '9px "CJK", serif';
+      ctx.fillText('另 ' + (items.length - rects.length) + ' 项已收入棋缘', 180, 372);
+    }
+
+    if (rewardPreview) {
+      ctx.fillStyle = 'rgba(217,164,65,0.06)';
+      roundRect(ctx, 48, 378, 264, 46, 8);
+      ctx.fill();
+      drawMiniPreview(ctx, 56, 383, 116, 36);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#e8bc70';
+      ctx.font = '600 10.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText('已换上 · ' + (rewardPreview.name || ''), 182, 396);
+      ctx.fillStyle = 'rgba(139,122,94,0.9)';
+      ctx.font = '8.5px "CJK", serif';
+      ctx.fillText('下一局立刻可见', 182, 412);
+    }
+
+    if (!rewardPreview && !honorEarnedThisGame) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(139,122,94,0.85)';
+      ctx.font = '9px "CJK", serif';
+      ctx.fillText('点「装备」立即换上 · 其余收获已记入棋缘', 180, 400);
+    }
+
+    if (honorEarnedThisGame) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#f3d28c';
+      ctx.font = '700 10.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText('棋士之约 · 落子无悔', 180, 436);
+      ctx.fillStyle = 'rgba(185,166,132,0.9)';
+      ctx.font = '9px "CJK", serif';
+      ctx.fillText('此后悔棋按钮将变为「重开本局」', 180, 452);
+    }
+
+    // 收下
+    ctx.fillStyle = 'rgba(168,72,36,0.94)';
+    roundRect(ctx, REWARD_PRIMARY.x, REWARD_PRIMARY.y, REWARD_PRIMARY.w, REWARD_PRIMARY.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,186,110,0.75)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, REWARD_PRIMARY.x, REWARD_PRIMARY.y, REWARD_PRIMARY.w, REWARD_PRIMARY.h, 10);
+    ctx.stroke();
+    ctx.fillStyle = '#fdf1d6';
+    ctx.font = '700 14px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('收下', REWARD_PRIMARY.x + REWARD_PRIMARY.w / 2, REWARD_PRIMARY.y + REWARD_PRIMARY.h / 2 + 0.5);
+
+    // 去棋缘
+    ctx.fillStyle = 'rgba(244,230,200,0.07)';
+    roundRect(ctx, REWARD_SECONDARY.x, REWARD_SECONDARY.y, REWARD_SECONDARY.w, REWARD_SECONDARY.h, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217,164,65,0.28)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, REWARD_SECONDARY.x, REWARD_SECONDARY.y, REWARD_SECONDARY.w, REWARD_SECONDARY.h, 8);
+    ctx.stroke();
+    ctx.fillStyle = '#d9c9a6';
+    ctx.font = '600 11px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('去棋缘看看', REWARD_SECONDARY.x + REWARD_SECONDARY.w / 2, REWARD_SECONDARY.y + REWARD_SECONDARY.h / 2 + 0.5);
+
+    ctx.restore();
   }
 
   function afterConfirmTap(x, y) {
@@ -552,7 +984,11 @@ export function createPlayScene(game) {
   }
 
   function handleTap(x, y) {
-    if (mode === 'over') { afterOverlayTap(x, y); return; }
+    if (mode === 'over') {
+      if (rewardsOpen) afterRewardTap(x, y);
+      else afterOverlayTap(x, y);
+      return;
+    }
     if (mode === 'confirm') { afterConfirmTap(x, y); return; }
     // 顶栏：返回 & 音效
     if (x <= 52 && y <= 46) { openConfirm('exit'); return; }
@@ -578,7 +1014,17 @@ export function createPlayScene(game) {
       if (toastTtl > 0) toastTtl = Math.max(0, toastTtl - dt);
       if (introT > 0) introT = Math.max(0, introT - dt);
       if (hint) { hint.ttl -= dt; if (hint.ttl <= 0) hint = null; }
-      if (mode === 'over') { overlayT += dt; ceremonyT += dt; tickCeremonySfx(); }
+      if (mode === 'over') {
+        overlayT += dt;
+        ceremonyT += dt;
+        tickCeremonySfx();
+        if (rewardsOpen) {
+          rewardT += dt;
+        } else if (rewardAutoT > 0) {
+          rewardAutoT = Math.max(0, rewardAutoT - dt);
+          if (rewardAutoT === 0) openRewards();
+        }
+      }
       if (mode === 'thinking') clock.black += dt;
       else if (mode === 'idle' && pos.turn === 'red' && !result) clock.red += dt;
       if (anim) {
@@ -617,6 +1063,7 @@ export function createPlayScene(game) {
       if (toastTtl > 0) drawToast(ctx);
       if (mode === 'confirm' && confirm) drawConfirm(ctx);
       if (mode === 'over' && result) drawResult(ctx);
+      if (rewardsOpen) drawRewardOverlay(ctx);
     },
   };
 
@@ -870,7 +1317,7 @@ export function createPlayScene(game) {
       const id = ACTION_IDS[i];
       const r = actionRect(i);
       let enabled = true;
-      if (id === 'undo') enabled = snapshots.length > 0 && mode !== 'over';
+      if (id === 'undo') enabled = honorActive() ? mode !== 'over' : snapshots.length > 0 && mode !== 'over';
       if (id === 'hint') enabled = hintUses > 0 && mode === 'idle' && pos.turn === 'red';
       ctx.save();
       ctx.globalAlpha = enabled ? 1 : 0.38;
@@ -887,6 +1334,7 @@ export function createPlayScene(game) {
       ctx.textBaseline = 'middle';
       let label = actionLabel(id);
       if (id === 'hint') label = '提示 ' + hintUses;
+      if (id === 'undo' && honorActive()) label = '重开';
       ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
       ctx.restore();
     }
@@ -901,6 +1349,9 @@ export function createPlayScene(game) {
     if (introT > 0.15 && profile && profile.motto) {
       text = '「' + profile.motto + '」— ' + (profile.master || '');
       ctx.fillStyle = 'rgba(217,164,65,0.8)';
+    } else if (honorActive()) {
+      text = '落子无悔 · 「重开」将重开本局';
+      ctx.fillStyle = 'rgba(217,164,65,0.72)';
     } else if (mode === 'thinking') {
       text = '电脑正在思考…';
     } else if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) {
@@ -1307,7 +1758,9 @@ export function createPlayScene(game) {
       ctx.fillStyle = '#f0cb7e';
       ctx.font = '600 11px "CJK", "Noto Serif CJK SC", serif';
       let banner;
-      if (champion) banner = '十阶通关 · 棋圣之名';
+      const rewardCount = (ext.rewards || []).length;
+      if (rewardCount > 0) banner = '本局收获 ' + rewardCount + ' 项 · 点此查看并装备';
+      else if (champion) banner = '十阶通关 · 棋圣之名';
       else if (result.unlockedLevel) {
         const lv = getLevel(result.unlockedLevel);
         banner = '解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
@@ -1408,7 +1861,42 @@ export function createPlayScene(game) {
         feedbackChips: feedbackChips().map((c) => ({ id: c.id, rect: Object.assign({}, c.rect) })),
         profile: profile ? { master: profile.master, mood: profile.mood, growth: profile.growth } : null,
         ceremonyT,
+        rewards: (ext.rewards || []).map((r) => ({ type: r.type, id: r.id, name: r.name, equipped: !!r.equipped })),
+        rewardsOpen,
+        honorActive: honorActive(),
+        honorEarned: honorEarnedThisGame,
       };
+    },
+    rewardInfo() {
+      const items = (resultExt && resultExt.rewards) || [];
+      return {
+        open: rewardsOpen,
+        autoT: rewardAutoT,
+        seen: !!(resultExt && resultExt.rewardsSeen),
+        honorEarned: honorEarnedThisGame,
+        preview: rewardPreview ? Object.assign({}, rewardPreview) : null,
+        items: rewardCardRects().map((it) => {
+          const item = items[it.index];
+          if (!item) return null;
+          const btn = item.type === 'cosmetic' || item.type === 'master' ? equipButtonRect(it.rect) : null;
+          return {
+            index: it.index, type: item.type, id: item.id, name: item.name,
+            equipped: !!item.equipped,
+            rect: Object.assign({}, it.rect),
+            button: btn ? Object.assign({}, btn) : null,
+          };
+        }).filter(Boolean),
+        primary: Object.assign({}, REWARD_PRIMARY),
+        secondary: Object.assign({}, REWARD_SECONDARY),
+        collectionTab: collectionTabForRewards(),
+      };
+    },
+    openRewards() { return openRewards(); },
+    closeRewards() { closeRewards(); },
+    equipReward(id) { return equipReward(id); },
+    setAutoRewards(on) {
+      rewardAutoT = on ? 2.2 : 0;
+      if (!on) rewardsAutoShown = true;
     },
     setFeedback(kind) { chooseFeedback(kind); return feedback; },
     setProfile(patch) { if (patch && profile) profile = Object.assign({}, profile, patch); },

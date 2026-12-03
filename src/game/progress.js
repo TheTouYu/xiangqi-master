@@ -104,6 +104,23 @@ function sanitizeCosmetics(raw) {
   };
 }
 
+function sanitizeStampMap(raw) {
+  const out = {};
+  const src = plainObject(raw);
+  for (const id of Object.keys(src)) {
+    const v = int(src[id], 0);
+    if (v > 0) out[id] = v;
+  }
+  return out;
+}
+
+function sanitizeSeenMap(raw) {
+  const out = {};
+  const src = plainObject(raw);
+  for (const id of Object.keys(src)) out[id] = Math.max(0, int(src[id], 0)) || 1;
+  return out;
+}
+
 function sanitizeAiMemory(raw) {
   const out = {};
   const src = plainObject(raw);
@@ -126,6 +143,7 @@ function defaultStats() {
     totalHint: 0,
     draws: 0,
     daily: { lastWinDay: '', streak: 0, totalFirstWins: 0 },
+    restarts: 0,
   };
 }
 
@@ -133,7 +151,7 @@ function sanitize(raw) {
   const src = plainObject(raw);
   const stats = defaultStats();
   const s = plainObject(src.stats);
-  for (const key of ['winStreak', 'maxWinStreak', 'noHintWins', 'noUndoWins', 'quickMateWins', 'totalUndo', 'totalHint', 'draws']) {
+  for (const key of ['winStreak', 'maxWinStreak', 'noHintWins', 'noUndoWins', 'quickMateWins', 'totalUndo', 'totalHint', 'draws', 'restarts']) {
     stats[key] = Math.max(0, int(s[key], 0));
   }
   stats.clean5 = !!s.clean5;
@@ -152,16 +170,41 @@ function sanitize(raw) {
   const feedback = { tooHard: 0, justRight: 0, tooEasy: 0 };
   const fbRaw = plainObject(src.feedbackStats);
   for (const key of Object.keys(feedback)) feedback[key] = Math.max(0, int(fbRaw[key], 0));
+
+  const wins = sanitizeCountMap(src.wins);
+  const achievements = sanitizeAchievements(src.achievements);
+  const cosmetics = sanitizeCosmetics(src.cosmetics);
+  const cosmeticAt = sanitizeStampMap(src.cosmeticAt);
+  const masterAt = sanitizeStampMap(src.masterAt);
+  // v1.1 旧档没有 seen：把当时已解锁的内容视为「已看过」，避免升级后整屏红点；
+  // 之后新解锁的成就/外观/棋士画像才进入未读。
+  const seen = { achievements: {}, cosmetics: {}, masters: {} };
+  if (src.seen && typeof src.seen === 'object') {
+    const sr = plainObject(src.seen);
+    seen.achievements = sanitizeSeenMap(sr.achievements);
+    seen.cosmetics = sanitizeSeenMap(sr.cosmetics);
+    seen.masters = sanitizeSeenMap(sr.masters);
+  } else {
+    for (const id of Object.keys(achievements)) seen.achievements[id] = 1;
+    for (const id of cosmetics.owned) seen.cosmetics[id] = 1;
+    for (let id = 1; id <= TOTAL; id += 1) if (wins[id]) seen.masters['master.' + id] = 1;
+  }
+  // 默认外观不是「奖励」，永远不算未读
+  seen.cosmetics['board.wood'] = seen.cosmetics['board.wood'] || 1;
+  seen.cosmetics['piece.ivory'] = seen.cosmetics['piece.ivory'] || 1;
   return {
     schemaVersion: SCHEMA,
     unlocked: clampInt(src.unlocked, 1, TOTAL, LEVEL_UNLOCK_DEFAULT),
-    wins: sanitizeCountMap(src.wins),
+    wins,
     losses: sanitizeCountMap(src.losses),
     bestMoves: sanitizeCountMap(src.bestMoves),
     plays: Math.max(0, int(src.plays, 0)),
     matchHistory: sanitizeHistory(src.matchHistory),
-    achievements: sanitizeAchievements(src.achievements),
-    cosmetics: sanitizeCosmetics(src.cosmetics),
+    achievements,
+    cosmeticAt,
+    masterAt,
+    seen,
+    cosmetics,
     aiMemory: sanitizeAiMemory(src.aiMemory),
     player,
     stats,
@@ -195,6 +238,51 @@ export function createProgress(game) {
       if (m && typeof m.reviews === 'number') n += m.reviews;
     }
     return n;
+  }
+
+  function masterId(levelId) { return 'master.' + levelId; }
+
+  function clearedMasterLevels() {
+    const out = [];
+    for (let id = 1; id <= TOTAL; id += 1) if (state.wins[id]) out.push(id);
+    return out;
+  }
+
+  function firstWinAt(levelId) {
+    for (const e of state.matchHistory) if (e.l === levelId && e.k === 'win') return e.t;
+    return 0;
+  }
+
+  function unseenSnapshot() {
+    const achievements = ACHIEVEMENTS
+      .filter((a) => state.achievements[a.id] && !state.seen.achievements[a.id])
+      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, desc: a.desc, at: state.achievements[a.id] || 0 }));
+    const cosmetics = state.cosmetics.owned
+      .filter((id) => !state.seen.cosmetics[id])
+      .map((id) => {
+        const found = cosmeticDef(id);
+        return {
+          id,
+          name: found ? found.def.name : id,
+          type: found ? found.type : 'board',
+          desc: found ? found.def.desc : '',
+          at: state.cosmeticAt[id] || 0,
+        };
+      });
+    const masters = clearedMasterLevels()
+      .filter((levelId) => !state.seen.masters[masterId(levelId)])
+      .map((levelId) => ({
+        id: masterId(levelId),
+        levelId,
+        name: '第 ' + levelId + ' 阶棋士画像',
+        at: state.masterAt[levelId] || firstWinAt(levelId) || 0,
+      }));
+    return {
+      achievements,
+      cosmetics,
+      masters,
+      total: achievements.length + cosmetics.length + masters.length,
+    };
   }
 
   function buildSnapshot(extra) {
@@ -251,7 +339,7 @@ export function createProgress(game) {
           state.unlocked,
           Math.max(recommendLevel(p.rating), Math.min(TOTAL, api.clearedCount() + 1))
         ),
-        form: formText(state.matchHistory.slice(-5).reverse().map((m) => m.k)),
+        form: formText(state.matchHistory.filter((m) => m.reason !== 'restart').slice(-5).reverse().map((m) => m.k)),
       };
     },
     get stats() {
@@ -262,6 +350,110 @@ export function createProgress(game) {
       return { owned: state.cosmetics.owned.slice(), equipped: { ...state.cosmetics.equipped } };
     },
 
+    get unseen() { return unseenSnapshot(); },
+    hasHonor() { return !!(state.achievements.clean5 || state.stats.clean5); },
+    markSeen(type, id) {
+      if (id == null) return unseenSnapshot().total;
+      const key = String(id);
+      if (type === 'achievement') state.seen.achievements[key] = Date.now();
+      else if (type === 'cosmetic') state.seen.cosmetics[key] = Date.now();
+      else if (type === 'master') state.seen.masters[/^\d+$/.test(key) ? masterId(Number(key)) : key] = Date.now();
+      else return unseenSnapshot().total;
+      dirty = true;
+      flush();
+      return unseenSnapshot().total;
+    },
+    markAllSeen() {
+      for (const id of Object.keys(state.achievements)) state.seen.achievements[id] = Date.now();
+      for (const id of state.cosmetics.owned) state.seen.cosmetics[id] = Date.now();
+      for (const levelId of clearedMasterLevels()) state.seen.masters[masterId(levelId)] = Date.now();
+      dirty = true;
+      flush();
+      return 0;
+    },
+    recentMatches(n = 8) {
+      const count = Math.max(1, Math.min(50, Math.floor(Number(n) || 8)));
+      return state.matchHistory.filter((e) => e.reason !== 'restart').slice(-count).reverse().map((e) => ({ ...e }));
+    },
+    /** 成长时间线：最近解锁（成就/外观/棋士画像）+ 最近对局，按时间倒序。 */
+    timeline(limit = 10) {
+      const max = Math.max(1, Math.min(30, Math.floor(Number(limit) || 10)));
+      const items = [];
+      for (const a of ACHIEVEMENTS) {
+        if (state.achievements[a.id]) {
+          items.push({ kind: 'achievement', id: a.id, name: a.name, desc: a.desc, icon: a.icon, at: state.achievements[a.id] || 0 });
+        }
+      }
+      for (const id of state.cosmetics.owned) {
+        const found = cosmeticDef(id);
+        items.push({
+          kind: 'cosmetic', id,
+          name: found ? found.def.name : id,
+          desc: found ? found.def.desc : '',
+          type: found ? found.type : 'board',
+          at: state.cosmeticAt[id] || 0,
+        });
+      }
+      for (const levelId of clearedMasterLevels()) {
+        items.push({
+          kind: 'master', id: masterId(levelId), levelId,
+          name: '第 ' + levelId + ' 阶棋士画像',
+          desc: '首次击败解锁',
+          at: state.masterAt[levelId] || firstWinAt(levelId) || 0,
+        });
+      }
+      for (const m of state.matchHistory) {
+        if (m.reason === 'restart') continue;
+        const result = m.k === 'win' ? '胜' : m.k === 'lose' ? '负' : '和';
+        items.push({
+          kind: 'match', id: 'match-' + m.t, levelId: m.l, result: m.k, at: m.t,
+          name: '第 ' + m.l + ' 阶 · ' + result,
+          desc: m.p + ' 手' + (m.fb === 'tooHard' ? ' · 太难了' : m.fb === 'justRight' ? ' · 刚好' : m.fb === 'tooEasy' ? ' · 太简单' : ''),
+          plies: m.p, feedback: m.fb, seconds: m.s,
+        });
+      }
+      items.sort((a, b) => (b.at || 0) - (a.at || 0));
+      return items.slice(0, max);
+    },
+    /** 本地导出（无个人信息），给玩家自己备份/给开发者做离线分析。 */
+    exportData() {
+      const unlockedAch = ACHIEVEMENTS
+        .filter((a) => state.achievements[a.id])
+        .map((a) => ({ id: a.id, name: a.name, at: state.achievements[a.id] || 0 }));
+      return {
+        app: 'xiangqi-master',
+        schemaVersion: SCHEMA,
+        exportedAt: new Date().toISOString(),
+        title: api.title,
+        player: api.player,
+        stats: api.stats,
+        feedbackStats: api.feedbackStats,
+        plays: state.plays,
+        clearedLevels: clearedMasterLevels(),
+        wins: { ...state.wins },
+        losses: { ...state.losses },
+        bestMoves: { ...state.bestMoves },
+        matchHistory: state.matchHistory.map((e) => ({ ...e })),
+        achievements: unlockedAch,
+        cosmetics: {
+          owned: state.cosmetics.owned.slice(),
+          equipped: { ...state.cosmetics.equipped },
+          unlockedAt: { ...state.cosmeticAt },
+        },
+        aiMemory: api.aiMemoryMap(),
+        configVersion: 2,
+      };
+    },
+    /** 悔棋/重开计数（v1.2 起「悔棋之约」重开也记录，供后续校准）。 */
+    recordRestart(levelId) {
+      state.stats.restarts = (state.stats.restarts || 0) + 1;
+      const lv = clampInt(levelId, 1, TOTAL, 1);
+      state.matchHistory.push({ t: Date.now(), l: lv, k: 'draw', reason: 'restart', p: 0, s: 0, u: 0, h: 0, fb: null, rt: 0 });
+      if (state.matchHistory.length > HISTORY_MAX) state.matchHistory.splice(0, state.matchHistory.length - HISTORY_MAX);
+      dirty = true;
+      flush();
+      return state.stats.restarts;
+    },
     isUnlocked(id) { return id >= 1 && id <= state.unlocked; },
     winCount(id) { return state.wins[id] || 0; },
     lossCount(id) { return state.losses[id] || 0; },
@@ -284,9 +476,11 @@ export function createProgress(game) {
       const seconds = Math.max(0, Number(record.seconds) || 0);
       const prevTitle = titleFor(api.clearedCount());
       const prevUnlocked = state.unlocked;
+      const firstClear = kind === 'win' && !state.wins[levelId];
 
       if (kind === 'win') {
         state.wins[levelId] = (state.wins[levelId] || 0) + 1;
+        if (firstClear) state.masterAt[levelId] = ts;
         const next = Math.min(TOTAL, levelId + 1);
         if (next > state.unlocked) state.unlocked = next;
         if (plies > 0) {
@@ -327,7 +521,10 @@ export function createProgress(game) {
       for (const a of newAchievements) state.achievements[a.id] = ts;
       snap.achievements = { ...state.achievements };
       const newCosmetics = evaluateCosmetics(snap, state.cosmetics.owned);
-      for (const c of newCosmetics) if (state.cosmetics.owned.indexOf(c.id) < 0) state.cosmetics.owned.push(c.id);
+      for (const c of newCosmetics) {
+        if (state.cosmetics.owned.indexOf(c.id) < 0) state.cosmetics.owned.push(c.id);
+        if (!state.cosmeticAt[c.id]) state.cosmeticAt[c.id] = ts;
+      }
 
       const titleAfter = titleFor(api.clearedCount());
       const titleUp = titleAfter.id !== prevTitle.id ? { from: prevTitle, to: titleAfter } : null;
@@ -361,6 +558,8 @@ export function createProgress(game) {
         ratingDelta: ratingRes.delta,
         player: api.player,
         dailyFirstWin: daily.firstWin,
+        firstClear,
+        masters: firstClear ? [{ id: masterId(levelId), levelId, at: ts }] : [],
         entry,
       };
     },
@@ -460,6 +659,9 @@ export function createProgress(game) {
       state.feedbackStats = { tooHard: 0, justRight: 0, tooEasy: 0 };
       if (mode === 'all') {
         state.achievements = {};
+        state.cosmeticAt = {};
+        state.masterAt = {};
+        state.seen = { achievements: {}, cosmetics: { 'board.wood': 1, 'piece.ivory': 1 }, masters: {} };
         state.cosmetics = sanitizeCosmetics(null);
       }
       dirty = true;

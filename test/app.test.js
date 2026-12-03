@@ -475,3 +475,103 @@ test('结算复盘：真实将死局面触发棋士记忆与复盘卡片', async
   assert.equal(app.progress.aiMemory(5), null, '关闭成长后不应写入棋士记忆');
   app.settings.setAiLearn(true);
 });
+
+
+// ===========================================================================
+// v1.2「让收获被看见」：本局收获弹层 / 一键装备 / 未读 / 悔棋之约
+// ===========================================================================
+
+const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
+
+test('v1.2 收获弹层：胜利后自动弹出，可一键装备并清除未读', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setAnimating(false);
+  scene.debug.loadFen(MATE_FEN);
+  scene.debug.finish('win', true);
+  for (let i = 0; i < 160; i += 1) game.step(1 / 60); // 2.66s > 2.2s 自动弹出
+  const info = scene.debug.resultInfo();
+  assert.ok(info.rewards.length >= 2, '首胜应有外观/画像/成就等收获');
+  const ri = scene.debug.rewardInfo();
+  assert.equal(ri.open, true, '结算后应自动弹出「本局收获」');
+  const cosmetic = ri.items.find((it) => it.type === 'cosmetic');
+  assert.ok(cosmetic, '首胜应解锁新外观（夜弈星河）');
+  const master = ri.items.find((it) => it.type === 'master');
+  assert.ok(master, '首次通关应解锁棋士画像');
+  assert.ok(ri.items.some((it) => it.type === 'achievement'), '应展示新成就');
+  assert.equal(scene.debug.equipReward(cosmetic.id), true, '一键装备应成功');
+  assert.equal(app.progress.cosmetics.equipped.board, cosmetic.id);
+  assert.equal(scene.debug.rewardInfo().preview.id, cosmetic.id, '装备后应显示皮肤预览');
+  scene.debug.closeRewards();
+  assert.equal(scene.debug.rewardInfo().open, false);
+  assert.equal(scene.debug.resultInfo().rewardsOpen, false);
+  assert.equal(app.progress.unseen.total, 0, '看过后未读清空');
+  // 关闭后还能重新打开（结算横幅）
+  assert.equal(scene.debug.openRewards(), true);
+  scene.debug.closeRewards();
+});
+
+test('v1.2 悔棋之约：达成一子定乾坤后，悔棋=直接重开本局', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  // 先造出 clean5 成就（无提示、无悔棋赢下第 5 阶）
+  const clean = app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  assert.ok(clean.achievements.some((a) => a.id === 'clean5'));
+  assert.equal(app.progress.hasHonor(), true);
+  app.match = { levelId: 5 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(70, 67);
+  assert.equal(scene.debug.status().moveCount, 1);
+  const restartsBefore = app.progress.stats.restarts;
+  tapAt(game, 57, 566); // 此时按钮语义为「重开」
+  const st = scene.debug.status();
+  assert.equal(st.moveCount, 0, '重开后手数归零');
+  assert.equal(st.levelId, 5, '重开仍停在本阶');
+  assert.equal(app.progress.stats.restarts, restartsBefore + 1, '重开次数应记录');
+});
+
+test('v1.2 progress：未读/标记已读/时间线/导出/重开记录', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  assert.equal(progress.unseen.total, 0, '默认外观不算未读');
+  const rec = progress.recordMatch({ levelId: 3, kind: 'win', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-02' });
+  assert.equal(rec.firstClear, true);
+  assert.equal(rec.masters.length, 1);
+  const u = progress.unseen;
+  assert.ok(u.achievements.length >= 1);
+  assert.ok(u.cosmetics.length >= 1);
+  assert.equal(u.masters.length, 1);
+  assert.equal(u.total, u.achievements.length + u.cosmetics.length + u.masters.length);
+  const before = progress.unseen.cosmetics.length;
+  progress.markSeen('cosmetic', u.cosmetics[0].id);
+  assert.equal(progress.unseen.cosmetics.length, before - 1);
+  assert.equal(progress.markSeen('master', u.masters[0].levelId), progress.unseen.total);
+  progress.markAllSeen();
+  assert.equal(progress.unseen.total, 0);
+  const timeline = progress.timeline(8);
+  assert.ok(timeline.length > 0);
+  assert.ok(timeline.some((item) => item.kind === 'achievement'));
+  assert.ok(timeline.some((item) => item.kind === 'match'));
+  const recent = progress.recentMatches(5);
+  assert.equal(recent[0].l, 3);
+  const restartsBefore = progress.stats.restarts;
+  progress.recordRestart(3);
+  assert.equal(progress.stats.restarts, restartsBefore + 1);
+  assert.ok(!progress.recentMatches(5).some((m) => m.reason === 'restart'), '重开不算对局');
+  assert.ok(!progress.timeline(10).some((m) => m.kind === 'match' && m.result === 'restart'));
+  const exported = progress.exportData();
+  assert.ok(exported.matchHistory.length >= 1);
+  assert.ok(Array.isArray(exported.achievements));
+  assert.ok(exported.aiMemory);
+  const second = progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 80, undo: 0, hint: 0, day: '2026-12-02' });
+  assert.equal(second.firstClear, false, '第二次通关不再解锁画像');
+  assert.equal(second.masters.length, 0);
+});

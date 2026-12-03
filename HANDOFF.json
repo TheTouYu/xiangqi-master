@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-03T14:10:25+08:00",
+  "generatedAt": "2026-12-03T16:15:21+08:00",
   "git": {
-    "head": "c65aad3",
+    "head": "8129d12",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "8129d12 docs(v1.1): 复盘/交接包同步 v1.1.0 提交范围与健康数据",
       "c65aad3 chore(handoff): v1.1.0 健康数据与交接同步（8080 生产 v1.1.0）",
       "2eb96fe feat(v1.1): 弈境·棋缘 — AI 棋士人格与受限成长 + 公平收藏与落印仪式（v1.1.0）",
       "1e4d321 chore: 忽略生成的任务上下文包（*.context.md）",
-      "80444fa chore(handoff): 同步 health.gitHead 并重建 HANDOFF",
-      "6607bb0 chore(v1.1): 第二轮开工包 — AGENTS/任务卡8张/ADR-0002/TUNING/health/handoff"
+      "80444fa chore(handoff): 同步 health.gitHead 并重建 HANDOFF"
     ]
   },
-  "phase": "v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长",
+  "phase": "v1.2.0 已发布（局域网 8080）：收获被看见（自动弹层/一键装备/未读/悔棋之约）+ AI 引擎与十阶强化",
   "goals": [
     {
       "id": "G1",
@@ -43,48 +43,59 @@
     },
     {
       "id": "G5",
-      "title": "v1.1 P1：AI 数据采集与校准闭环（本地记录/难度票已完成；LAN 上传与 tuning-report 待做）",
+      "title": "P1 数据闭环：本地对局记录/难度票/导出已完成；LAN /api/feedback + tuning-report 待做",
       "status": "active",
       "priority": 5
     },
     {
       "id": "G6",
-      "title": "v1.1 P1.5：AI 人格化与受限成长（评分带/手风/复盘学习）",
+      "title": "P1.5 AI 人格化与受限成长（评分带/手风/复盘学习）",
       "status": "done",
       "priority": 6
     },
     {
       "id": "G7",
-      "title": "v1.1 P2：公平收藏（progress v2/称号/6 棋盘/5 棋子/20 成就/棋缘页/棋士录）",
+      "title": "P2 公平收藏（progress v2/称号/皮肤/成就/棋缘页/棋士录）",
       "status": "done",
       "priority": 7
     },
     {
       "id": "G8",
-      "title": "v1.1 验收与原子发布（v1.1.0 已上线 8080）",
+      "title": "v1.1 验收与原子发布（v1.1.0）",
       "status": "done",
       "priority": 8
+    },
+    {
+      "id": "G9",
+      "title": "v1.2 收获感知 + 悔棋之约 + AI 强化（v1.2.0 已发布）",
+      "status": "done",
+      "priority": 9
+    },
+    {
+      "id": "G10",
+      "title": "v1.3 真实样本校准与体验打磨（LAN 反馈/中断恢复/证书/性能）",
+      "status": "active",
+      "priority": 10
     }
   ],
   "nextActions": [
-    "玩家试玩收集难度票；补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench 后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展",
-    "玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展",
-    "玩家试玩 v1.1：用结算三档难度票与 matchHistory/feedbackStats 收集真实手感；先观察样本 ≥30 再调 AI",
-    "补完 P1 剩余：局域网 POST /api/feedback（匿名、4KB 校验）+ 本地导出 JSON + tools/tuning-report；calibrate/aibench 门禁",
-    "有真实反馈后按目标胜率带调参：一次一档（blunder/noise → timeMs → 开局库 → depth），记录 docs/TUNING.md",
-    "收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）"
+    "引导玩家导出对局数据（棋缘→档案→导出 JSON）或补 LAN /api/feedback+tuning-report，攒 ≥30 局真实难度票后再单档校 AI；然后做对局中断恢复/离线缓存/证书动画，并复核 L10 耗电与收获弹层是否打断操作",
+    "引导玩家用「棋缘→棋力档案→导出对局数据」导出本地 JSON（或实现 LAN POST /api/feedback + tuning-report），汇总真实难度票与胜负样本",
+    "样本 ≥30 后按目标胜率带校验十阶（先 calibrate/aibench 门禁）；中段仍偏难/偏易再单档调参并记 docs/TUNING.md",
+    "体验债：对局中断恢复（刷新/切后台不丢局）、Service Worker 离线缓存、L10 思考时间与耗电真机复核",
+    "收藏扩展：通关证书 PNG、NEW 首次入场动画/音效、更多皮肤/画像；观察「本局收获」弹层是否打断难度票操作",
+    "AI 进阶（可选）：坏着挖掘与防守评分偏移、自对弈参数搜索/NNUE-lite；calibrate 高阶对改更长时限口径"
   ],
   "risks": [
-    "AI 人格/成长只有单元级硬边界门禁，缺 calibrate/aibench 与真实玩家样本；真实强度观感待试玩验证",
-    "AI 复盘成长可能被玩家视为「被针对」：已披露 + 可关 + 硬边界，仍需观察反馈",
+    "calibrate 快速限时下高阶近邻差异小：L7→L8、L8→L9 出现小样本反转（仅 WARN），真实绝对强度只有小样本新旧对比佐证",
+    "真实玩家数据仍只在各自浏览器本地，未汇总到服务器；本轮 AI 重调依据是单个真人叙事样本，仍需 ≥30 局难度票验证",
     "L10 约 2.9s/步，长局体感与耗电未真机复核；无对局中断恢复，刷新/切后台会丢当前局",
-    "收藏/皮肤可读性目前靠截图检查（默认皮肤与 v1.0 像素 0 差）；无自动化对比度门禁",
-    "难度票/对局历史目前只存本机，尚未 LAN 汇总，无法跨设备校准；首次原子发布迁移已完成（旧 dist 保留在 .releases）",
-    "D-001 真实玩家反馈尚未跨设备汇总，AI 难度无法按真实胜率校准（本地难度票已采集）",
-    "D-008 AI 人格/成长缺 calibrate、aibench 工具与真实样本门禁"
+    "「本局收获」自动弹层（约 2.2s 后）可能打断玩家立即点难度票/下一局，需观察是否要延迟或改为横幅提示",
+    "皮肤可读性靠截图人工检查；未做自动对比度门禁；证书 PNG/更多皮肤未做",
+    "D-001 真实玩家对局数据仍未汇总到服务器，AI 无法按真实胜率带做数据驱动校准（本地已可导出 JSON）"
   ],
   "journal": [
-    "project/journal/2026-12-03-R-20261203-03.md",
+    "project/journal/2026-12-03-R-20261203-04.md",
     "project/journal/2026-12-03-v1.0.md"
   ],
   "decisions": [
@@ -97,8 +108,8 @@
     "D-005",
     "D-006",
     "D-007",
-    "D-008",
-    "D-009"
+    "D-009",
+    "D-010"
   ],
   "tasks": [
     {
@@ -110,7 +121,7 @@
     {
       "id": "T-20261203-02",
       "title": "P1 AI 校准与回归工具（calibrate/aibench）",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
@@ -155,7 +166,7 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "79/79（rules 30 · ai 24 · app 25）"
+        "detail": "82/82（rules 30 · ai 24 · app 28）"
       },
       "verify": {
         "ok": true,
@@ -163,82 +174,90 @@
       },
       "snapshot": {
         "ok": true,
-        "detail": "15 场景 + contact.png"
+        "detail": "17 场景 + contact.png（含本局收获/一键装备）"
       },
       "browser": {
         "ok": true,
-        "detail": "dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误"
+        "detail": "dev(5175)+生产(8080) v1.2 E2E · worker=true · 收获弹层/一键装备/未读/导出下载 · 零 console 错误"
       },
       "bench": {
         "ok": true,
-        "avgMs": 3.67,
+        "avgMs": 2.96,
         "detail": "无头软件 canvas dpr2"
       },
       "build": {
         "ok": true,
-        "detail": "dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）"
+        "detail": "dist v1.2.0 · .releases 原子发布（保留 v1.1.0 可回滚）"
+      },
+      "aiCalibrate": {
+        "ok": true,
+        "detail": "npm run calibrate PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）"
+      },
+      "aiBench": {
+        "ok": true,
+        "detail": "npm run aibench PASS 32 局面 2456ms · move 变化 0"
       }
     },
     "snapshots": {
-      "count": 15,
+      "count": 17,
       "contact": "shots/contact.png"
     },
-    "gitHead": "2eb96fe",
-    "generatedAt": "2026-12-03T06:09:57.750Z"
+    "gitHead": "8129d12",
+    "generatedAt": "2026-12-03T08:15:14.564Z"
   },
   "versions": {
-    "xiangqi-master": "1.1.0",
+    "xiangqi-master": "1.2.0",
     "node": "24",
     "toolkit": "game-forge 0.2.0"
   },
   "keyFiles": [
     {
       "path": "docs/CONTRACT.md",
-      "role": "冻结接口契约（规则/AI/渲染/场景/调试钩子；v1.1 增量在 §11）"
+      "role": "冻结接口契约（v1.2 增量在 §11/§12）"
     },
     {
       "path": "docs/ROADMAP-v1.1.md",
-      "role": "第二轮路线图：AI 数据校准 + 人格化受限成长 + 公平收藏"
+      "role": "第二轮路线图：数据校准 + 人格化成长 + 公平收藏"
     },
     {
       "path": "src/rules/index.js",
-      "role": "规则引擎（perft 44/1920/79666 对拍；冻结，改前必须跑全测试）"
+      "role": "规则引擎（perft 对拍；冻结）"
     },
     {
       "path": "src/ai/levels.js",
-      "role": "10 阶唯一调参源：身份/评分带/learn + configVersion=2"
+      "role": "十阶唯一调参源：身份/评分带/learn + configVersion=3"
     },
     {
       "path": "src/ai/persona.js",
-      "role": "今日手风/硬评分带/人格 profile（纯函数，可复现）"
+      "role": "今日手风/硬评分带/人格 profile"
     },
     {
       "path": "src/ai/growth.js",
-      "role": "受限成长：杀型识别/复盘/坏着记忆/换谱/衰减（纯函数）"
+      "role": "受限成长：杀型/复盘/坏着/换谱/衰减"
     },
     {
       "path": "src/scenes/play.js",
-      "role": "对局场景：棋士 HUD/结算落印仪式/成就/棋力/复盘/难度票"
+      "role": "对局：棋士 HUD/落印结算/本局收获弹层/一键装备/悔棋之约"
     },
     {
       "path": "src/game/progress.js",
-      "role": "存档 v2：解锁/对局历史/成就/收藏/棋力/AI 记忆（自动迁移 v1）"
-    },
-    {
-      "path": "src/game/cosmetics.js",
-      "role": "公平收藏定义：6 棋盘/5 棋子/6 称号/20 成就 + 解锁判定"
+      "role": "存档 v2：进度/历史/成就/收藏/棋力/AI记忆/未读/导出"
     },
     {
       "path": "src/scenes/collection.js",
-      "role": "棋缘页：棋力档案/收藏/棋士录/荣誉四 Tab"
+      "role": "棋缘：档案/收藏/棋士录/荣誉 + 成长时间线 + 未读"
     },
     {
       "path": "src/render/skins.js",
-      "role": "棋盘/棋子皮肤 token（离屏缓存按 token.id 失效）"
+      "role": "棋盘/棋子皮肤 token（缓存按 id 失效）"
     },
     {
-      "path": "tools/deploy.mjs",
-      "role": "原子发布：npm run deploy（构建 .releases + 原子切 dist）"
+      "path": "tools/calibrate.mjs",
+      "role": "相邻阶自对弈门禁（快速限时/节点预算）"
+    },
+    {
+      "path": "tools/aibench.mjs",
+      "role": "固定局面回归基线（aibench.json）"
     }
   ],
   "constraints": [
@@ -251,7 +270,7 @@
     "生产红线"
   ],
   "stats": {
-    "lines": 104,
-    "tokenEstimate": 2567
+    "lines": 103,
+    "tokenEstimate": 2679
   }
 }

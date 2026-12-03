@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T06:09:57.750Z",
-  "gitHead": "c65aad3",
+  "generatedAt": "2026-12-03T08:15:14.564Z",
+  "gitHead": "8129d12",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "79/79（rules 30 · ai 24 · app 25）"
+      "detail": "82/82（rules 30 · ai 24 · app 28）"
     },
     "verify": {
       "ok": true,
@@ -14,29 +14,37 @@
     },
     "snapshot": {
       "ok": true,
-      "detail": "15 场景 + contact.png"
+      "detail": "17 场景 + contact.png（含本局收获/一键装备）"
     },
     "browser": {
       "ok": true,
-      "detail": "dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误"
+      "detail": "dev(5175)+生产(8080) v1.2 E2E · worker=true · 收获弹层/一键装备/未读/导出下载 · 零 console 错误"
     },
     "bench": {
       "ok": true,
-      "avgMs": 3.67,
+      "avgMs": 2.96,
       "detail": "无头软件 canvas dpr2"
     },
     "build": {
       "ok": true,
-      "detail": "dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）"
+      "detail": "dist v1.2.0 · .releases 原子发布（保留 v1.1.0 可回滚）"
+    },
+    "aiCalibrate": {
+      "ok": true,
+      "detail": "npm run calibrate PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）"
+    },
+    "aiBench": {
+      "ok": true,
+      "detail": "npm run aibench PASS 32 局面 2456ms · move 变化 0"
     }
   },
   "snapshots": {
-    "count": 15,
+    "count": 17,
     "contact": "shots/contact.png"
   },
   "production": {
     "url": "http://192.168.5.6:8080/",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "server": "tools/lan-server.mjs"
   }
 }

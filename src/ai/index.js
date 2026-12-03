@@ -136,7 +136,8 @@ export function findBestMove(pos, levelId, options = {}) {
   const seedSource = persona && persona.seed !== undefined && persona.seed !== null ? persona.seed : opts.seed;
   const seed = seedSource !== undefined ? (Number(seedSource) >>> 0) : defaultSeed(pos, level.id);
   const rng = makeRng(seed);
-  const deterministic = seedSource !== undefined;
+  // calibrate 等工具需要「固定 seed（可复现的失误/噪声）+ 真实时间预算」：传 deterministic:false 即可
+  const deterministic = seedSource !== undefined && opts.deterministic !== false;
 
   // 有效参数：persona 覆盖 level 基线；无 persona 时与 v1.0 逐项一致
   const pTime = persona && Number.isFinite(Number(persona.timeMs)) ? Math.max(4, Number(persona.timeMs)) : null;
@@ -187,8 +188,12 @@ export function findBestMove(pos, levelId, options = {}) {
     maxDepth,
     minDepth: 1,
     timeMs: searchTimeMs,
-    exactRoot: eff.noise > 0 || maxDepth <= 2,
+    // 短时限（≤120ms，校准/超快棋）时根着法全窗口评分，避免浅层窄窗排序误差；
+    // 正常对局（L3 起 timeMs ≥180）不受影响，基线行为不变。
+    exactRoot: eff.noise > 0 || maxDepth <= 2 || timeMs <= 120,
     deterministic,
+    // 校准工具用：固定节点预算（不传则按时间/确定性规则）
+    nodeLimit: opts.nodeLimit,
   });
 
   if (!res.move) {

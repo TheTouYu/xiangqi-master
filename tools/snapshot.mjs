@@ -142,7 +142,39 @@ const SCENARIOS = [
       scene.debug.setLevel(5);
       scene.debug.loadFen(MATE_FEN);
       scene.debug.finish('win', true);
+      scene.debug.setAutoRewards(false);
       frames(game, 100);
+    },
+  },
+  {
+    name: 'result-rewards', title: '结算 · 本局收获（可一键装备）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true);
+      scene.debug.setAutoRewards(false);
+      frames(game, 100);
+      scene.debug.openRewards();
+      frames(game, 26);
+    },
+  },
+  {
+    name: 'result-rewards-equip', title: '收获 · 已装备新皮肤预览',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(5);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true);
+      scene.debug.setAutoRewards(false);
+      frames(game, 100);
+      scene.debug.openRewards();
+      const info = scene.debug.rewardInfo();
+      const cos = info.items.find((it) => it.type === 'cosmetic');
+      if (cos) scene.debug.equipReward(cos.id);
+      frames(game, 26);
     },
   },
   {
@@ -152,6 +184,7 @@ const SCENARIOS = [
       scene.debug.setLevel(8);
       scene.debug.loadFen(INITIAL_FEN);
       scene.debug.finish('lose');
+      scene.debug.setAutoRewards(false);
       frames(game, 100);
     },
   },
@@ -163,6 +196,7 @@ const SCENARIOS = [
       scene.debug.setLevel(5);
       scene.debug.loadFen(MATE_FEN);
       scene.debug.finish('win', true);
+      scene.debug.setAutoRewards(false);
       frames(game, 16);
     },
   },

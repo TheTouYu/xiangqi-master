@@ -2,14 +2,19 @@
 // 强度严格递增：depth / timeMs 升高，blunder（低级失误率）与 noise（选点噪声）降低。
 //
 // v1.1（configVersion=2）：每阶从「难度滑块」升级为「有身份的棋士」。
-//   新增字段全部为展示 / 人格 / 边界数据，不改变 findBestMove 的基线行为：
 //   - master/style/styleLabel/motto/repertoire：道号、棋风、棋训、开局偏好（UI 展示）。
 //   - rating/band：[lo,hi] 是硬评分带；band[i].hi < band[i+1].lo，相邻阶永不重叠。
-//     人格手风与成长偏移都必须换算后落在本带内且 < 下一阶 band 下界（见 persona.clampRating）。
 //   - learn：L1-L3 为 null（新手期不施压）；L4 起 {rate,cap,decayGames,maxLines} 才允许复盘成长。
 //   - disclosure：面向玩家的公平披露（玩法说明 / 选关页）。
+//
+// v1.2（configVersion=3）：真人试玩卡在 L8、自评实际 L5-L6 ⇒ 全梯子整体上移：
+//   - 引擎增强（eval 新增开放线车/将帅受攻压力、LMR 更积极）同时间预算下更强；
+//   - L1 基本不动；L2-L3 适度增强；L4-L7 明显增强（depth +1、blunder/noise -40%~-56%、time +20%~35%）；
+//   - L8-L10 随引擎整体变强（depth +1；L10 depth 11 且保持 2900ms 上限，单步 < 3.5s 测试不变）；
+//   - rating/band 整体上移（L4 1620→1690 … L10 2440→2430），与 src/game/player-model.js 的
+//     OPPONENT_RATINGS 必须保持一一同步（test/app.test.js 有断言）。
 // 改任何数值必须 bump LEVELS_CONFIG_VERSION 并记录 docs/TUNING.md。
-export const LEVELS_CONFIG_VERSION = 2;
+export const LEVELS_CONFIG_VERSION = 3;
 
 export const LEVELS = [
   {
@@ -24,90 +29,90 @@ export const LEVELS = [
   },
   {
     id: 2, name: '入门', subtitle: '懂基本杀法，仍会漏着',
-    depth: 2, timeMs: 70, blunder: 0.24, noise: 120,
+    depth: 2, timeMs: 90, blunder: 0.20, noise: 90,
     master: '花面郎', style: 'tricky', styleLabel: '诡谲',
     motto: '虚虚实实，诱敌深入。',
-    rating: 1397, band: [1360, 1435],
+    rating: 1420, band: [1385, 1455],
     repertoire: ['仙人指路', '飞相局', '起马局'],
     learn: null,
     disclosure: '新手期棋士偶有诡手，但不留记忆。',
   },
   {
     id: 3, name: '业余', subtitle: '常规套路熟练，偶有失误',
-    depth: 3, timeMs: 140, blunder: 0.15, noise: 75,
+    depth: 3, timeMs: 180, blunder: 0.13, noise: 60,
     master: '铁枪李', style: 'aggressive', styleLabel: '刚猛',
     motto: '一鼓作气，直取中宫。',
-    rating: 1515, band: [1475, 1555],
+    rating: 1550, band: [1515, 1585],
     repertoire: ['当头炮', '顺炮', '列炮'],
     learn: null,
     disclosure: '新手期棋士枪法刚猛，但不施压。',
   },
   {
     id: 4, name: '三级棋士', subtitle: '算度四五步，攻守有度',
-    depth: 4, timeMs: 260, blunder: 0.10, noise: 45,
+    depth: 5, timeMs: 350, blunder: 0.06, noise: 26,
     master: '回马刀', style: 'counter', styleLabel: '反击',
     motto: '守中带攻，后发制人。',
-    rating: 1620, band: [1595, 1680],
+    rating: 1690, band: [1655, 1725],
     repertoire: ['屏风马', '反宫马', '单提马'],
     learn: { rate: 0.30, cap: 30, decayGames: 12, maxLines: 6 },
     disclosure: '该棋士会复盘你的赢法，但不会越过本阶评分带。',
   },
   {
     id: 5, name: '二级棋士', subtitle: '中局缠斗不落下风',
-    depth: 5, timeMs: 420, blunder: 0.07, noise: 28,
+    depth: 6, timeMs: 550, blunder: 0.04, noise: 14,
     master: '青山客', style: 'solid', styleLabel: '沉稳',
     motto: '稳扎稳打，步步为营。',
-    rating: 1750, band: [1720, 1810],
+    rating: 1830, band: [1795, 1865],
     repertoire: ['中炮对屏风马', '顺炮直车', '飞相局'],
     learn: { rate: 0.30, cap: 36, decayGames: 12, maxLines: 6 },
     disclosure: '该棋士会复盘并有限成长，始终留在本阶评分带内。',
   },
   {
     id: 6, name: '一级棋士', subtitle: '擅长得子与兑子转换',
-    depth: 6, timeMs: 650, blunder: 0.045, noise: 16,
+    depth: 7, timeMs: 800, blunder: 0.027, noise: 9,
     master: '铁门神', style: 'aggressive', styleLabel: '刚猛',
     motto: '铁门一锁，寸步不让。',
-    rating: 1885, band: [1850, 1945],
+    rating: 1960, band: [1925, 1995],
     repertoire: ['中炮对反宫马', '五七炮', '双炮过河'],
     learn: { rate: 0.32, cap: 42, decayGames: 12, maxLines: 7 },
     disclosure: '该棋士会强化同型杀法防守，但不会越过本阶评分带。',
   },
   {
     id: 7, name: '棋协大师', subtitle: '六步深算，少给机会',
-    depth: 7, timeMs: 1000, blunder: 0.025, noise: 9,
+    depth: 8, timeMs: 1200, blunder: 0.012, noise: 4,
     master: '玄机子', style: 'tricky', styleLabel: '诡谲',
     motto: '算路藏机，落子有玄。',
-    rating: 2025, band: [1985, 2085],
+    rating: 2085, band: [2050, 2120],
     repertoire: ['屏风马弃马局', '五七炮进三兵', '中炮巡河炮'],
     learn: { rate: 0.35, cap: 48, decayGames: 12, maxLines: 8 },
     disclosure: '该棋士会换谱并记住你的赢法，绝不越过下一阶下界。',
   },
   {
     id: 8, name: '国家大师', subtitle: '攻杀精准，残局老练',
-    depth: 8, timeMs: 1800, blunder: 0.012, noise: 4,
+    depth: 9, timeMs: 1900, blunder: 0.008, noise: 2,
     master: '听雨居士', style: 'solid', styleLabel: '沉稳',
     motto: '雨落无声，棋走无痕。',
-    rating: 2170, band: [2125, 2230],
+    rating: 2200, band: [2165, 2235],
     repertoire: ['仙人指路对卒底炮', '飞相局对左中炮', '过宫炮'],
     learn: { rate: 0.35, cap: 54, decayGames: 14, maxLines: 8 },
     disclosure: '该棋士会复盘你的杀型，成长上限封顶在本阶评分带。',
   },
   {
     id: 9, name: '特级大师', subtitle: '几乎不失误的强手',
-    depth: 9, timeMs: 2400, blunder: 0.004, noise: 2,
+    depth: 10, timeMs: 2500, blunder: 0.004, noise: 1,
     master: '无相手', style: 'counter', styleLabel: '反击',
     motto: '无招胜有招，无相破有相。',
-    rating: 2320, band: [2270, 2380],
+    rating: 2310, band: [2275, 2345],
     repertoire: ['中炮进三兵对屏风马', '五七炮对屏风马', '仙人指路转中炮'],
     learn: { rate: 0.38, cap: 60, decayGames: 14, maxLines: 9 },
     disclosure: '该棋士近乎不失误，复盘只在本阶评分带内生效。',
   },
   {
     id: 10, name: '棋圣', subtitle: '十步杀机，算无遗策',
-    depth: 10, timeMs: 2900, blunder: 0, noise: 0,
+    depth: 11, timeMs: 2900, blunder: 0, noise: 0,
     master: '弈天君', style: 'aggressive', styleLabel: '刚猛',
     motto: '十步之内，算尽天元。',
-    rating: 2440, band: [2420, 2500],
+    rating: 2430, band: [2395, 2500],
     repertoire: ['中炮对屏风马全变', '仙人指路对金钩炮', '飞相局对过宫炮'],
     learn: { rate: 0.40, cap: 60, decayGames: 16, maxLines: 10 },
     disclosure: '棋圣会复盘你的赢法，但永不超过本阶评分带上限。',

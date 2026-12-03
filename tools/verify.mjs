@@ -44,6 +44,7 @@ async function main() {
     'src/ai/persona.js', 'src/ai/growth.js',
     'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
+    'tools/calibrate.mjs', 'tools/aibench.mjs',
     'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js',
   ];
   for (const file of required) check('文件 ' + file, existsSync(join(ROOT, file)));
@@ -67,11 +68,15 @@ async function main() {
     check('ai.persona: buildProfile', typeof persona.buildProfile === 'function');
     const growth = await import(join(ROOT, 'src/ai/growth.js'));
     check('ai.growth: learnFromLoss/summary', typeof growth.learnFromLoss === 'function' && typeof growth.summary === 'function');
+    const aiLevels = await import(join(ROOT, 'src/ai/levels.js'));
+    check('ai.levels: configVersion ≥ 3（v1.2 重调）', aiLevels.LEVELS_CONFIG_VERSION >= 3, '实际 ' + aiLevels.LEVELS_CONFIG_VERSION);
     const cosmetics = await import(join(ROOT, 'src/game/cosmetics.js'));
     check('game.cosmetics: 6 棋盘/5 棋子/20 成就/6 称号',
       cosmetics.BOARDS.length === 6 && cosmetics.PIECES.length === 5 && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
     const skins = await import(join(ROOT, 'src/render/skins.js'));
     check('render.skins: 皮肤 token', typeof skins.getBoardSkin === 'function' && typeof skins.getPieceSkin === 'function');
+    const progressModule = await import(join(ROOT, 'src/game/progress.js'));
+    check('game.progress: v2 存档工厂', typeof progressModule.createProgress === 'function');
   } catch (error) {
     check('引擎导出面可加载', false, String(error && error.message || error));
   }

@@ -29,8 +29,8 @@
 
 ```bash
 npm run dev            # 开发服务器 http://127.0.0.1:5175/（手机同局域网可访问）
-npm test               # 规则 perft + AI 人格/成长 + 应用仪式/收藏测试（79 项）
-npm run snapshot       # 无头截图 15 场景 → shots/contact.png
+npm test               # 规则 perft + AI 人格/成长/强化 + 应用仪式/收藏/收获测试（82 项）
+npm run snapshot       # 无头截图 17 场景 → shots/contact.png
 npm run verify         # 文件结构 + 导出面 + 测试 + 截图 一键自检
 npm run bench          # 无头渲染性能粗测（app 层）
 npm run simulate -- --red 3 --black 1   # AI 自对弈，验证强度序与对局流程
@@ -97,7 +97,7 @@ npm run deploy -- --keep=3  # 保留最近 3 个版本（默认 2）
 ## 验收标准
 
 - `npm test`：规则 perft(1)=44 / perft(2)=1920 / perft(3)=79666、规则与 AI 快路径 50 局面交叉验证、杀法/时限/可复现、应用触摸交互与解锁流程。
-- `node tools/snapshot.mjs`：菜单/选关/开局/将军/思考/提示/中局吃子/落印结算/棋缘四页/皮肤对局 15 张无头截图与联系表。
+- `node tools/snapshot.mjs`：菜单/选关/开局/将军/思考/提示/中局吃子/落印结算/本局收获弹层/棋缘四页/皮肤对局 17 张无头截图与联系表。
 - `node tools/browser-verify.mjs`：Chromium 真浏览器启动、Worker 非阻塞回着、悔棋、胜利解锁、挑战下一阶、认输。
 - 性能：无头软件 canvas dpr2 平均 < 8ms/帧（缓存后）；真机 GPU 合成更稳。
 
@@ -148,4 +148,42 @@ npm test                       # 规则 + AI（人格/成长/硬边界）+ 应�
 node tools/snapshot.mjs --scenario all --dpr 2   # 结算仪式、棋缘四页、皮肤对局等场景
 node tools/browser-verify.mjs  # 真浏览器：Worker、结算仪式、难度票、棋缘四 Tab
 npm run verify                 # 一键门禁
+```
+
+
+## v1.2「让收获被看见」+ AI 强化（2026-12-03）
+
+> 起因：真人试玩一小时反馈——皮肤/成就做了但玩家感知不到；中段 AI 偏弱、梯子失真；悔棋规则可以更有仪式感。
+> 本轮只做「让成长被看见」与「让 AI 更诚实」，公平红线不变。
+
+### 一、解锁主动找玩家
+
+- 结算后约 2 秒自动弹出「本局收获」：新外观/棋士画像/成就/称号一次呈现；
+- 新外观卡片带「装备」按钮，一键换上并当场显示小样预览（下一局立刻可见）；
+- 棋士画像（首次击败该阶棋士解锁）可直接跳「棋缘·棋士录」查看；
+- 主菜单「棋缘」入口显示未读数红点；收藏/棋士录/荣誉页签与卡片有 NEW 标记，看过才清除；
+- 棋缘·棋力档案新增「成长时间线」（最近解锁 + 最近对局含难度票）、难度票统计、「导出对局数据」JSON（本地下载、无个人信息）。
+
+### 二、悔棋之约
+
+- 达成成就「一子定乾坤」（无提示、无悔棋赢下第 5 阶）后，对局内「悔棋」按钮变为「重开」：
+  点击直接重开本局，不判负、不进入战绩；达成前保持普通悔棋。
+- 达成当局会在收获弹层里出现「棋士之约」说明，玩法说明同步披露。
+
+### 三、AI 强化（让梯子更诚实）
+
+- 引擎评估/搜索增强（同思考时间下更强）；十阶参数重调（configVersion=3）：L4-L7 明显增强，
+  让接近真实水平的玩家在第 5-6 阶感到阻力，而不是一路冲到第 8 阶；
+- 新增自对弈门禁 `npm run calibrate`（相邻阶胜率矩阵）与 `npm run aibench`（固定局面回归），
+  防止后续调参把高阶悄悄改弱。
+
+### 四、验证（v1.2.0）
+
+```bash
+npm test          # rules + AI + 应用（含收获弹层/一键装备/悔棋之约/未读/时间线）
+npm run verify    # 文件/导出面/测试/截图
+npm run calibrate # 相邻阶自对弈胜率门禁
+npm run aibench   # 固定局面回归
+node tools/browser-verify.mjs          # dev 5175
+node tools/browser-verify.mjs --url http://127.0.0.1:8080/  # 生产 dist
 ```

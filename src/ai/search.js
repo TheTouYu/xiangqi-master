@@ -228,8 +228,9 @@ function pvsBody(st, depth, alpha, beta, ply, canNull, ctx) {
       if (!checked && depth >= 3 && legal > 3 && moveCaptured(m) === 0
         && !inCheck(st, st.turn) && m !== (ctx.killers[ply] && ctx.killers[ply][0])) {
         reduction = 1;
-        if (depth >= 5 && legal > 6) reduction = 2;
-        if (depth >= 8 && legal > 12) reduction = 3;
+        if (legal > 6) reduction = 2;
+        if (depth >= 6 && legal > 10) reduction = 3;
+        if (depth >= 9 && legal > 14) reduction = 4;
       }
       if (reduction > 0) {
         sc = -pvs(st, depth - 1 - reduction, -alpha - 1, -alpha, ply + 1, true, ctx);
@@ -271,6 +272,8 @@ function rootIteration(st, moves, depth, ctx, exactScores, alpha0, beta0) {
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i];
     const ph = make(st, m);
+    // 注意：TIMEOUT 抛错时故意不 unmake —— 该搜索状态随后整体丢弃（searchPosition 重建），
+    // 在脏棋盘上 unmake 会二次破坏状态。任何新的 catch TIMEOUT 分支都必须丢弃当前 st。
     let sc;
     if (exactScores) {
       // 低等级需要每个根着法的真实分（用于失误/噪声选择），逐着法全窗口
@@ -321,7 +324,9 @@ export function searchPosition(pos, cfg) {
   const ctx = {
     nodes: 0,
     deadline: deterministic ? Infinity : start + timeMs,
-    nodeLimit: deterministic ? Math.max(20000, timeMs * 180) : Infinity,
+    nodeLimit: (cfg.nodeLimit !== undefined && cfg.nodeLimit !== null)
+      ? Math.max(1000, cfg.nodeLimit | 0)
+      : (deterministic ? Math.max(20000, timeMs * 180) : Infinity),
     tt: sharedTt ? sharedTT : new Map(),
     age: ++generation,
     killers: new Array(96),
@@ -356,15 +361,17 @@ export function searchPosition(pos, cfg) {
     try {
       results = rootIteration(st, m, d, ctx, exactScores, a0, b0);
     } catch (err) {
-      if (err === TIMEOUT) break;
+      if (err === TIMEOUT) { st = stateFromPos(pos); break; }
       throw err;
     }
-    // 窄窗口失败：全窗重搜（超时则保留窄窗口结果）
+    // 窄窗口失败：全窗重搜（超时则放弃本深度，保留上一深度完整结果）
     if (asp && results.length > 0 && (results[0].score <= a0 || results[0].score >= b0)) {
       try {
         results = rootIteration(st, m, d, ctx, exactScores, -INF, INF);
       } catch (err) {
         if (err !== TIMEOUT) throw err;
+        st = stateFromPos(pos);
+        break;
       }
     }
     ordered = results;
@@ -403,6 +410,7 @@ export function searchPosition(pos, cfg) {
   const best = ordered[0];
   const score = completed > 0 ? best.score : 0;
   const mate = completed > 0 ? computeMate(score) : null;
+  const rootInCheck = inCheck(stateFromPos(pos), pos.turn === 'black' ? -1 : 1);
   return {
     move: best.move,
     score,
@@ -412,7 +420,7 @@ export function searchPosition(pos, cfg) {
     timeMs: Math.round(elapsed * 100) / 100,
     mate,
     rootMoves: ordered,
-    inCheck: inCheck(st, st.turn),
+    inCheck: rootInCheck,
     completed,
   };
 }

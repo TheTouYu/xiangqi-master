@@ -124,6 +124,7 @@ async function main() {
   // 清空成就/收藏，让结算仪式里的「成就解锁 / 新外观」真实出现（也验证 reset('all')）
   await page.evaluate(() => window.__APP__.progress.reset('all'));
   await page.evaluate(() => window.__GAME__.scene.debug.finish('win'));
+  await page.evaluate(() => window.__GAME__.scene.debug.setAutoRewards(false)); // 手动控制收获弹层便于断言
   await page.waitForTimeout(1400);
   const winState = await page.evaluate(() => {
     const info = window.__GAME__.scene.debug.resultInfo();
@@ -158,6 +159,32 @@ async function main() {
     errors.push('结算缺少难度票按钮');
   }
 
+  // 本局收获弹层：自动弹出的等价路径（debug.openRewards），一键装备并验证未读清除
+  const rewardInfo = await page.evaluate(() => {
+    const scene = window.__GAME__.scene;
+    scene.debug.openRewards();
+    return scene.debug.rewardInfo();
+  });
+  console.log('本局收获:', JSON.stringify({ open: rewardInfo.open, items: rewardInfo.items.map((it) => it.type + ':' + it.id), tab: rewardInfo.collectionTab }));
+  if (!rewardInfo.items.length) errors.push('结算后应有本局收获');
+  const cosmeticReward = rewardInfo.items.find((it) => it.type === 'cosmetic');
+  if (cosmeticReward) {
+    const equipped = await page.evaluate((id) => {
+      const scene = window.__GAME__.scene;
+      const ok = scene.debug.equipReward(id);
+      return { ok, preview: scene.debug.rewardInfo().preview, board: window.__APP__.progress.cosmetics.equipped.board };
+    }, cosmeticReward.id);
+    console.log('一键装备:', JSON.stringify(equipped));
+    if (!equipped.ok || !equipped.preview) errors.push('一键装备奖励失败: ' + JSON.stringify(equipped));
+  } else {
+    errors.push('首胜结算应有可装备的新外观');
+  }
+  await shot('05c-result-rewards');
+  await page.evaluate(() => window.__GAME__.scene.debug.closeRewards());
+  const unseenAfter = await page.evaluate(() => window.__APP__.progress.unseen.total);
+  console.log('收获看过后未读:', unseenAfter);
+  if (unseenAfter !== 0) errors.push('收获看过后未读未清零: ' + unseenAfter);
+
   // 点「挑战第 N 阶」按钮（从结果弹层按钮矩形取坐标，布局无关）
   const nextBtn = winState.buttons.find((b) => b.id === 'next');
   if (!nextBtn) errors.push('结算缺少挑战下一阶按钮');
@@ -177,6 +204,14 @@ async function main() {
   await page.evaluate(() => window.__APP__.openCollection('profile'));
   await page.waitForTimeout(700);
   await shot('08-collection-profile');
+  // 导出本地对局数据（Blob 下载，验证真实浏览器可用）
+  const downloadPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+  await tap(180, 595, 400);
+  const download = await downloadPromise;
+  if (!download) errors.push('「导出对局数据」未触发下载');
+  else console.log('导出数据文件:', download.suggestedFilename());
+  const menuUnseen = await page.evaluate(() => window.__APP__.progress.unseen.total);
+  console.log('未读计数（棋缘入口红点）:', menuUnseen);
   for (const tab of ['skins', 'grove', 'honor']) {
     await page.evaluate((t) => {
       const app = window.__APP__;

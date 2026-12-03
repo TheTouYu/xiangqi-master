@@ -5,6 +5,7 @@ import {
   C, TAU, FONT, text, drawTopChrome, drawIcon, drawSeal, drawToast, fillRR, strokeRR, fillCircle, ring,
   goldRule, diamond, softGlow, clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, mulberry32,
 } from '../render/theme.js';
+import { drawNewDot } from '../render/badges.js';
 
 const LEVEL_NAMES = ['新手', '入门', '业余', '三级棋士', '二级棋士', '一级棋士', '棋协大师', '国家大师', '特级大师', '棋圣'];
 const LEVEL_TAGS = ['初识棋路', '略通攻守', '小有心得', '棋力初成', '攻守兼备', '算路渐深', '运筹帷幄', '国手风范', '登峰造极', '弈道无双'];
@@ -34,6 +35,7 @@ export function createLevelSelectScene(game) {
   let toastT = 0;
   let pressedRow = 0;
   let pressT = 0;
+  let unseenMasters = new Set(); // 未读的棋士画像（progress.unseen.masters）
 
   const bg = createCachedLayer(game, W, H, (ctx) => {
     paintSceneBackdrop(ctx, {
@@ -65,6 +67,20 @@ export function createLevelSelectScene(game) {
 
   function moodVisible() {
     try { return app.settings.mood !== false; } catch (err) { return true; }
+  }
+
+  /** 未读画像的阶数集合（旧档无 unseen 时为空）。 */
+  function unseenMasterLevels() {
+    const out = new Set();
+    try {
+      const u = app.progress && app.progress.unseen;
+      const list = u && Array.isArray(u.masters) ? u.masters : [];
+      for (const m of list) {
+        const n = Number(m && m.levelId);
+        if (Number.isFinite(n)) out.add(n);
+      }
+    } catch (err) { /* 降级 */ }
+    return out;
   }
 
   function measure(ctx, str, size, weight) {
@@ -266,6 +282,18 @@ export function createLevelSelectScene(game) {
       text(ctx, '未解锁', rx - 23, cy + 0.5, { size: 9, weight: 500, color: 'rgba(120,106,84,0.8)', align: 'right', spacing: 1 });
     }
 
+    // 已击败：棋士画像小标识（不动行高 / 点击区），未读时带红点
+    if (cleared && profile) {
+      const pcx = b.x + b.w - 12;
+      const pcy = b.y + 8.5;
+      fillCircle(ctx, pcx, pcy, 6, 'rgba(20,12,8,0.9)');
+      ring(ctx, pcx, pcy, 6, 'rgba(232,186,105,0.55)', 0.9);
+      text(ctx, Array.from(String(profile.master || '棋'))[0], pcx, pcy + 0.3, {
+        size: 8, weight: 700, color: '#f3dca6', spacing: 0,
+      });
+      if (unseenMasters.has(id)) drawNewDot(ctx, pcx + 5, pcy - 5, 2.6);
+    }
+
     ctx.restore();
   }
 
@@ -308,6 +336,7 @@ export function createLevelSelectScene(game) {
       drawProgress(ctx, intro);
 
       // 列表
+      unseenMasters = unseenMasterLevels();
       ctx.save();
       for (let i = 0; i < 10; i += 1) drawRow(ctx, i);
       ctx.restore();

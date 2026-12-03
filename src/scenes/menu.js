@@ -6,13 +6,14 @@ import {
   fillRR, strokeRR, fillCircle, ring, goldRule, diamond, softGlow,
   clamp, easeOutCubic, easeOutBack, pulse, createCachedLayer, paintSceneBackdrop, mulberry32,
 } from '../render/theme.js';
+import { drawCountBadge } from '../render/badges.js';
 
 const LEVEL_NAMES = ['新手', '入门', '业余', '三级棋士', '二级棋士', '一级棋士', '棋协大师', '国家大师', '特级大师', '棋圣'];
 
 const HELP_SECTIONS = [
   {
     title: '行棋',
-    body: '红先黑后。帅将九宫一步，仕士斜行，相象走田，马走日，车走直线，炮隔一子方可吃子，兵卒过河后可横行。',
+    body: '红先黑后。帅将九宫一步，仕士斜行，相象走田，马走日，车走直线，炮隔子吃，兵过河可横走。',
   },
   {
     title: '胜负',
@@ -20,15 +21,15 @@ const HELP_SECTIONS = [
   },
   {
     title: '操作',
-    body: '点选己方棋子，再点落点落子。金色光圈为选中，金色圆点为可走位，红环表示可吃子。',
+    body: '点选己方棋子，再点落点。金色光圈为选中，金色圆点为可走位，红环表示可吃子。',
   },
   {
-    title: '进阶',
-    body: '共十阶，从「新手」至「棋圣」。每胜一阶解锁下一阶；前三阶默认开放。',
+    title: '十阶 · 棋士',
+    body: '共十阶，每胜一阶解锁下一阶；前三阶默认开放。第 4 阶起棋士会复盘你的赢法，但不超过本阶水平；可在棋缘查看、设置关闭。',
   },
   {
-    title: '棋士',
-    body: '第 4 阶起，棋士会复盘你的赢法、换开局应对，但不会超过本阶水平。可在「棋缘」查看棋士录与今日手风；设置中可关闭 AI 复盘成长。',
+    title: '本局收获',
+    body: '结算后自动弹出本局解锁的皮肤/成就与棋力变化，点「一键装备」立即换装。「悔棋之约」：首次达成「一子定乾坤」后，悔棋按钮变为重开本局。',
   },
 ];
 
@@ -46,7 +47,7 @@ const LAYOUT_MENU = {
   collection: { x: 250, y: 24, w: 96, h: 32, r: 10 },
   quoteY: 574,
   footerY: 616,
-  helpPanel: { x: 30, y: 92, w: 300, h: 456 },
+  helpPanel: { x: 30, y: 84, w: 300, h: 470 },
   resetPanel: { x: 42, y: 200, w: 276, h: 238 },
 };
 
@@ -155,6 +156,15 @@ export function createMenuScene(game) {
     app.audio.play('click');
     if (typeof app.openCollection === 'function') app.openCollection('profile');
     else if (typeof app.go === 'function') app.go('collection');
+  }
+
+  /** 棋缘未读总数（progress v1.2 提供；旧档/未落地时 0，不阻塞菜单）。 */
+  function unseenTotal() {
+    try {
+      const u = app.progress && app.progress.unseen;
+      if (u && Number.isFinite(Number(u.total))) return Math.max(0, Math.floor(Number(u.total)));
+    } catch (err) { /* 降级 */ }
+    return 0;
   }
 
   /** 当前称号：progress v2 提供；旧档/单测缺失时用最低称号兜底（仅展示）。 */
@@ -437,6 +447,11 @@ export function createMenuScene(game) {
         size: 12, weight: 600, color: '#ecd9b2', align: 'left', spacing: 1.2,
       });
       drawIcon(ctx, 'chevron', col.x + col.w - 13, col.y + col.h / 2 + colPress * 1.6, 8, 'rgba(240,199,120,0.85)');
+      // 未读红点：棋缘里还有本局新解锁的皮肤/成就/画像没看
+      const unread = unseenTotal();
+      if (unread > 0) {
+        drawCountBadge(ctx, col.x + col.w - 3, col.y + 3 + colPress * 1.6, unread, { r: 6.4 });
+      }
 
       // 印章 Logo：金色细框 + 朱红印
       const sealK = clamp((t - 0.02) / 0.24);

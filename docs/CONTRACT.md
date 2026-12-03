@@ -248,3 +248,50 @@ npm run dev                    # 浏览器人工可玩
 - 版本：应用 `1.1.0`；存档 schema `2`（键 `progress.v2` / `settings.v2`）；AI `LEVELS_CONFIG_VERSION=2`。
 - 难度反馈 v1.1 只写本地 `matchHistory[].fb` + `feedbackStats`；局域网 `POST /api/feedback` 上传与 `tuning-report` 工具留给下一轮（P1 剩余项）。
 - 无头快照场景新增：`collection-profile / collection-skins / collection-grove / collection-honor / result-win（仪式） / board-skin-ink`。
+
+
+---
+
+## 12. v1.2 增量契约（「让收获被看见」+ AI 强化，向后兼容）
+
+> 主题：解锁/成就必须主动呈现给玩家（结算后自动弹「本局收获」+ 一键装备），
+> 收藏侧可回看成长；同时提升中段 AI 真实棋力（十阶重调与引擎强化）。
+
+### 12.1 progress v2.1（src/game/progress.js，Lead）
+
+- `unseen -> { achievements:[{id,name,icon,desc,at}], cosmetics:[{id,name,type,desc,at}], masters:[{id:'master.N',levelId,at}], total }`
+  - 默认外观（board.wood/piece.ivory）永远不算未读；
+  - 旧 v2 存档迁移时把「已解锁内容」视为已读，只有更新后新解锁的才计入未读。
+- `markSeen(type, id)` / `markAllSeen()`，type ∈ 'achievement'|'cosmetic'|'master'（master 接受 'master.N' 或 levelId）。
+- `timeline(limit=10) -> [{kind:'achievement'|'cosmetic'|'master'|'match', name, desc, at, levelId?, result?, feedback?}]`（时间倒序）。
+- `recentMatches(n=8) -> [{t,l,k,reason,p,s,u,h,fb,rt}]`（不含 restart 记录）。
+- `exportData() -> object`：本地数据快照（对局历史/成就/收藏/AI 记忆/棋力），无个人信息，供玩家备份或离线分析。
+- `hasHonor() -> boolean`：是否已达成「一子定乾坤」（clean5）；用于悔棋之约。
+- `recordRestart(levelId) -> count`：悔棋之约触发的重开计数（stats.restarts），不进入战绩/时间线。
+- `recordMatch()` 返回值新增 `firstClear:boolean`、`masters:[{id,levelId,at}]`（首次通关解锁棋士画像）。
+- 存储新增 `seen`（已读标记）、`cosmeticAt`（外观解锁时间）、`masterAt`（画像解锁时间）；stats 新增 `restarts`。
+
+### 12.2 play.js（Lead）
+
+- 结算后若有新收获，约 2.2s 自动弹出「本局收获」浮层：
+  外观卡片带「装备」按钮（调用 progress.equipCosmetic，立即显示新皮肤小样预览）；
+  棋士画像卡带「看看」直跳棋缘-棋士录；成就/称号卡展示；最多 3 张 + 「另 N 项已收入棋缘」。
+  关闭时对所有收获调用 markSeen 清未读；结算面板横幅变为「本局收获 N 项 · 点此查看并装备」可再次打开。
+- 悔棋之约：`progress.hasHonor()` 为 true 时，对局内「悔棋」按钮变为「重开」，点击立即重开本局
+  （记录 recordRestart，不判负、不进入战绩）；达成 clean5 的当局限时展示「棋士之约」说明。
+- 新增音效复用 stamp/chime/paper；不新增音频接口。
+- `play.debug` 新增：`rewardInfo()`（open/items/rect/button/preview/seen/honorEarned/collectionTab）、
+  `openRewards()/closeRewards()/equipReward(id)/setAutoRewards(on)`；`resultInfo()` 增加 rewards/rewardsOpen/honorActive/honorEarned。
+
+### 12.3 AI v1.2（src/ai，ai-dev）
+
+- `LEVELS_CONFIG_VERSION = 3`：L2-L9 真实棋力上移（L4-L7 明显），L1 保持新手友好，L10 单步仍 <3.5s。
+- 引擎评估/搜索强化（同时间预算更强），无 persona 时仍保持确定性；persona/成长/硬边界契约不变。
+- 新增 `tools/calibrate.mjs`（快速自对弈相邻阶胜率矩阵）与 `tools/aibench.mjs`（固定局面回归基线），
+  package.json 增加 `npm run calibrate` / `npm run aibench` 脚本（Lead）。
+- 评级表 `LEVELS[i].rating` 与 `src/game/player-model.js` 的 `OPPONENT_RATINGS` 严格同步；
+  band 仍满足 `band[i].hi < band[i+1].lo`。
+
+### 12.4 版本
+
+- 应用 `1.2.0`；存档 schema 仍为 2（v2.1 字段向后兼容，旧档自动补默认值）；无破坏性 API 变更。

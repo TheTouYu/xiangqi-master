@@ -68,6 +68,24 @@ function popcount(x) {
   return n;
 }
 
+// v1.2：敌方车/炮/马与己方将帅的接近度（越近越危险）；pieces 为 (sq<<3)|type 编码
+function kingPressure(kingSq, pieces) {
+  if (kingSq < 0) return 0;
+  const kx = kingSq % 9, ky = (kingSq / 9) | 0;
+  let pen = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const code = pieces[i];
+    const sq = code >> 3;
+    const type = code & 7;
+    const dx = Math.abs((sq % 9) - kx);
+    const dy = Math.abs(((sq / 9) | 0) - ky);
+    const d = dx > dy ? dx : dy;
+    if (d <= 2) pen += type === ROOK ? 14 : type === CANNON ? 9 : 7;
+    else if (d === 3) pen += type === ROOK ? 5 : 2;
+  }
+  return pen;
+}
+
 // 额外项（不含子力+相位表）
 function extraTerms(b) {
   let score = 0;
@@ -80,6 +98,7 @@ function extraTerms(b) {
   let redRookFile = 0, blackRookFile = 0;
   let redCannonFile = 0, blackCannonFile = 0;
   let redDev = 0, blackDev = 0;
+  const redAttackers = [], blackAttackers = [];
 
   for (let sq = 0; sq < 90; sq++) {
     const p = b[sq];
@@ -95,14 +114,17 @@ function extraTerms(b) {
         case PAWN: redPawnFiles[sq % 9]++; break;
         case ROOK:
           redRookFile |= 1 << (sq % 9);
+          redAttackers.push((sq << 3) | ROOK);
           score += MOBILITY_W * rookMobility(b, sq);
           break;
         case CANNON:
           redCannonFile |= 1 << (sq % 9);
+          redAttackers.push((sq << 3) | CANNON);
           score += MOBILITY_W * cannonMobility(b, sq);
           if (((sq / 9) | 0) < 9) redDev++;
           break;
         case HORSE:
+          redAttackers.push((sq << 3) | HORSE);
           score += MOBILITY_W * horseMobility(b, sq, true);
           if (((sq / 9) | 0) < 9) redDev++;
           break;
@@ -117,14 +139,17 @@ function extraTerms(b) {
         case PAWN: blackPawnFiles[sq % 9]++; break;
         case ROOK:
           blackRookFile |= 1 << (sq % 9);
+          blackAttackers.push((sq << 3) | ROOK);
           score -= MOBILITY_W * rookMobility(b, sq);
           break;
         case CANNON:
           blackCannonFile |= 1 << (sq % 9);
+          blackAttackers.push((sq << 3) | CANNON);
           score -= MOBILITY_W * cannonMobility(b, sq);
           if (((sq / 9) | 0) > 0) blackDev++;
           break;
         case HORSE:
+          blackAttackers.push((sq << 3) | HORSE);
           score -= MOBILITY_W * horseMobility(b, sq, false);
           if (((sq / 9) | 0) > 0) blackDev++;
           break;
@@ -147,6 +172,24 @@ function extraTerms(b) {
 
   const phase = Math.min(1, (redNonKing + blackNonKing) / INITIAL_NON_KING_MATERIAL);
   if (phase > 0.55) score += Math.round((redDev - blackDev) * 9 * phase);
+
+  // v1.2：开放线/半开放线上的车明显更值钱（配合车炮机动性，改善中局判断）
+  for (let x = 0; x < 9; x++) {
+    const anyPawn = redPawnFiles[x] + blackPawnFiles[x];
+    if (anyPawn === 0) {
+      if (redRookFile & (1 << x)) score += Math.round(18 * phase);
+      if (blackRookFile & (1 << x)) score -= Math.round(18 * phase);
+    } else {
+      if (redRookFile & (1 << x) && redPawnFiles[x] === 0) score += Math.round(8 * phase);
+      if (blackRookFile & (1 << x) && blackPawnFiles[x] === 0) score -= Math.round(8 * phase);
+    }
+  }
+
+  // v1.2：将帅受攻压力（车/炮/马离将帅越近威胁越大），替代完整攻击扫描的廉价近似
+  if (phase > 0.3) {
+    score -= Math.round(kingPressure(redKingSq, blackAttackers) * phase);
+    score += Math.round(kingPressure(blackKingSq, redAttackers) * phase);
+  }
 
   const safetyW = Math.round(22 + 20 * phase);
   score -= (2 - redAdvisors) * safetyW;

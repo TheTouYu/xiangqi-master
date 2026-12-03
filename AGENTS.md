@@ -35,7 +35,7 @@
   - 其余（`src/app.js`、`src/main.js`、`src/game/**`、`src/scenes/play.js`、`tools/**`、`docs/**`、`project/**`、`test/app.test.js`）：Lead
 - 同一写域一个队友；Lead 只改集成接口文件。用 `npm run forge -- task new/claim/close` 管理任务卡。
 
-## 3. 第二轮目标（v1.1）
+## 3. 第二轮目标（v1.1 → v1.2 已交付，v1.3 进行中）
 
 1. **P1 数据闭环**：每局记录 + 结算难度反馈（太难/刚好/太简单）+ 局域网 `POST /api/feedback` + 本地导出 + `tuning-report` 工具。
 2. **P1 校准门禁**：`calibrate`（目标胜率带 × bot 玩家模型）、`aibench`（局面基线）、levels `configVersion`。
@@ -43,18 +43,25 @@
    硬边界（第 N 阶任何状态 < 第 N+1 阶下界）、可关闭、玩法说明披露。
 4. **P2 公平收藏**：progress v2 + 称号 + 棋盘/棋子皮肤 + 印章 + 20 成就 + 装扮页 + AI 棋士录。
 5. **红线**：外观/称号/成就不得影响棋局与信息量；不做对局内动态放水/加难；不联网上传个人信息（仅局域网匿名）。
+6. **v1.2 已交付（v1.2.0 已上线 8080）**：结算后自动弹「本局收获」+ 一键装备、未读红点/成长时间线、
+   棋士画像首次击败解锁、导出对局数据 JSON；达成「一子定乾坤」后「悔棋」变「重开」（悔棋之约）；
+   AI 引擎评估/搜索增强 + 十阶重调（configVersion=3，L4-L7 明显变强），新增 `npm run calibrate` / `npm run aibench` 门禁。
+7. **v1.3 方向**：真实玩家样本校准（LAN /api/feedback + tuning-report + 导出数据回收）、对局中断恢复/离线缓存、
+   证书与收藏动画、L10 性能与耗电复核。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 54+ 项，全绿
-node tools/snapshot.mjs --scenario all --dpr 2 # 9 场景 → shots/contact.png，用 read_image 亲眼看
-node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；dist 用 --url）
-npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（当前 ~2.8ms/帧，>12ms 需解释）
+npm test                                      # 当前 82 项，全绿
+node tools/snapshot.mjs --scenario all --dpr 2 # 17 场景 → shots/contact.png，用 read_image 亲眼看
+node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
+npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（当前 ~3ms/帧，>12ms 需解释）
+npm run calibrate                              # 相邻阶自对弈门禁（PASS 49s；高阶小样本 WARN）
+npm run aibench                                # 32 固定局面回归（对比 project/metrics/aibench.json）
 npm run verify                                 # 文件/导出面/测试/截图 一键门禁
 ```
 
-- 改 AI 必须额外跑 `npm run calibrate` + `npm run aibench`（第二轮工具，未建前用 `node tools/simulate.mjs --red N --black M`）。
+- 改 AI 必须额外跑 `npm run calibrate` + `npm run aibench`（calibrate 快速限时口径下高阶近邻 WARN 只作观察；aibench 基线文件要随引擎改进 `--update` 并提交）。
 - 改 UI 必须贴截图路径；同 seed 可复现；棋子/棋盘可读性检查。
 - 小步 commit（`feat(scope): ...`），不提交 `node_modules/ dist/ shots/ .releases/`。
 

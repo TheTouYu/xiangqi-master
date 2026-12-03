@@ -334,26 +334,26 @@ function fenFromMap(map, turn) {
 }
 
 const STYLE_LABELS = { aggressive: '刚猛', solid: '沉稳', counter: '反击', tricky: '诡谲', chaotic: '狂放' };
-const LEVELS_V10 = [
+const LEVELS_V12 = [
   [1, '新手', '刚学会走子，常送大子', 1, 40, 0.35, 180],
-  [2, '入门', '懂基本杀法，仍会漏着', 2, 70, 0.24, 120],
-  [3, '业余', '常规套路熟练，偶有失误', 3, 140, 0.15, 75],
-  [4, '三级棋士', '算度四五步，攻守有度', 4, 260, 0.10, 45],
-  [5, '二级棋士', '中局缠斗不落下风', 5, 420, 0.07, 28],
-  [6, '一级棋士', '擅长得子与兑子转换', 6, 650, 0.045, 16],
-  [7, '棋协大师', '六步深算，少给机会', 7, 1000, 0.025, 9],
-  [8, '国家大师', '攻杀精准，残局老练', 8, 1800, 0.012, 4],
-  [9, '特级大师', '几乎不失误的强手', 9, 2400, 0.004, 2],
-  [10, '棋圣', '十步杀机，算无遗策', 10, 2900, 0, 0],
+  [2, '入门', '懂基本杀法，仍会漏着', 2, 90, 0.20, 90],
+  [3, '业余', '常规套路熟练，偶有失误', 3, 180, 0.13, 60],
+  [4, '三级棋士', '算度四五步，攻守有度', 5, 350, 0.06, 26],
+  [5, '二级棋士', '中局缠斗不落下风', 6, 550, 0.04, 14],
+  [6, '一级棋士', '擅长得子与兑子转换', 7, 800, 0.027, 9],
+  [7, '棋协大师', '六步深算，少给机会', 8, 1200, 0.012, 4],
+  [8, '国家大师', '攻杀精准，残局老练', 9, 1900, 0.008, 2],
+  [9, '特级大师', '几乎不失误的强手', 10, 2500, 0.004, 1],
+  [10, '棋圣', '十步杀机，算无遗策', 11, 2900, 0, 0],
 ];
 
-test('v1.1 levels：棋士身份 / 硬评分带 / learn 开关 / configVersion=2', () => {
-  assert.equal(LEVELS_CONFIG_VERSION, 2, 'configVersion 必须 bump 到 2');
-  // 1) 原 v1.0 数值一个不动（现有测试的基线）
-  assert.equal(LEVELS.length, LEVELS_V10.length);
-  for (let i = 0; i < LEVELS_V10.length; i++) {
+test('v1.2 levels：棋士身份 / 硬评分带 / learn 开关 / configVersion=3', () => {
+  assert.equal(LEVELS_CONFIG_VERSION, 3, 'configVersion 必须 bump 到 3');
+  // 1) 每阶数值（v1.2 梯子整体上移；L1 保持新手可赢，L10 仍受 <3.5s 时限约束）
+  assert.equal(LEVELS.length, LEVELS_V12.length);
+  for (let i = 0; i < LEVELS_V12.length; i++) {
     const l = LEVELS[i];
-    const row = LEVELS_V10[i];
+    const row = LEVELS_V12[i];
     assert.equal(l.id, row[0]);
     assert.equal(l.name, row[1]);
     assert.equal(l.subtitle, row[2]);
@@ -666,7 +666,9 @@ test('persona 坏着记忆：buildBadMoves 能被 findBestMove 真正避开', { 
   const lv = getLevel(8);
   const day = '2026-12-03';
   const prof0 = persona.buildProfile(lv, { day, deviceId: 'local', memory: null });
-  const personaBase = { ...prof0.params, seed: 4242, avoidBook: true, badMoves: [], motifKey: null };
+  // 测试只验证「记忆是否生效」，用快速参数（不跑满 L8 的 depth 9 / 1900ms）避免拖慢套件
+  const fastParams = { timeMs: 150, depth: 4, blunder: prof0.params.blunder, noise: prof0.params.noise };
+  const personaBase = { ...fastParams, seed: 4242, avoidBook: true, badMoves: [], motifKey: null };
   const wouldBe = findBestMove(clonePos(pos), 8, { persona: personaBase });
   assert.ok(wouldBe.move, '基线应有着法');
   assert.ok(isLegal(pos, wouldBe.move));
@@ -688,7 +690,7 @@ test('persona 坏着记忆：buildBadMoves 能被 findBestMove 真正避开', { 
   assert.equal(prof.avoidBook, true);
   assert.deepEqual(prof.badMoves, badMoves);
   const avoided = findBestMove(clonePos(pos), 8, {
-    persona: { ...prof.params, seed: 4242, avoidBook: true, badMoves: prof.badMoves, motifKey: prof.motifKey },
+    persona: { ...fastParams, seed: 4242, avoidBook: true, badMoves: prof.badMoves, motifKey: prof.motifKey },
   });
   assert.ok(avoided.move, '避开后仍须有着法');
   assert.notDeepEqual(avoided.move, wouldBe.move, '必须避开记忆中的坏着');

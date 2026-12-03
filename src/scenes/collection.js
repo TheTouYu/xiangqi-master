@@ -8,6 +8,7 @@ import {
   clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, mulberry32,
 } from '../render/theme.js';
 import { skinList, boardSkinById, pieceSkinById } from '../render/skins.js';
+import { drawNewDot, drawCountBadge, drawNewTag } from '../render/badges.js';
 import { cosmeticDef, ACHIEVEMENTS } from '../game/cosmetics.js';
 import { LEVELS } from '../ai/levels.js';
 import { pieceLabel } from '../rules/index.js';
@@ -186,6 +187,158 @@ export function createCollectionScene(game) {
   }
 
   // ------------------------------------------------------------------------
+  // v1.2 收藏感知：未读 / 成长时间线 / 难度票 / 本地导出
+  // ------------------------------------------------------------------------
+
+  function unseenInfo() {
+    const raw = safe(() => progress().unseen, null) || {};
+    const norm = (arr) => (Array.isArray(arr) ? arr : []);
+    const achievements = norm(raw.achievements);
+    const cosmetics = norm(raw.cosmetics);
+    const masters = norm(raw.masters);
+    const total = Number.isFinite(Number(raw.total))
+      ? Number(raw.total)
+      : achievements.length + cosmetics.length + masters.length;
+    return { achievements, cosmetics, masters, total };
+  }
+
+  function unseenSets() {
+    const u = unseenInfo();
+    return {
+      achievements: new Set(u.achievements.map((a) => a && a.id).filter(Boolean)),
+      cosmetics: new Set(u.cosmetics.map((c) => c && c.id).filter(Boolean)),
+      masterLevels: new Set(u.masters.map((m) => m && Number(m.levelId)).filter((n) => Number.isFinite(n))),
+      masterIds: new Set(u.masters.map((m) => m && m.id).filter(Boolean)),
+      total: u.total,
+      raw: u,
+    };
+  }
+
+  function isMasterUnseen(unseen, levelId) {
+    return !!unseen && (unseen.masterLevels.has(levelId) || unseen.masterIds.has('master.' + levelId));
+  }
+
+  function markSeen(type, id) {
+    if (!id) return;
+    try {
+      const fn = progress().markSeen;
+      if (typeof fn === 'function') fn.call(progress(), type, id);
+    } catch (err) { /* 旧档无此 API 时忽略 */ }
+  }
+
+  /** 离开某页签时把该页内容标记为已读：浏览时仍能看到「新」，离开后红点消失。 */
+  function markTabSeen(which) {
+    if (which !== 'skins' && which !== 'grove' && which !== 'honor') return;
+    const u = unseenInfo();
+    if (which === 'honor') for (const a of u.achievements) markSeen('achievement', a.id);
+    else if (which === 'skins') for (const c of u.cosmetics) markSeen('cosmetic', c.id);
+    else for (const m of u.masters) markSeen('master', m.id || ('master.' + m.levelId));
+  }
+
+  function recentMatches(n = 8) {
+    const api = safe(() => progress().recentMatches(n), null);
+    if (Array.isArray(api) && api.length) return api.slice(0, n);
+    const hist = safe(() => progress().matchHistory, []) || [];
+    return hist.slice(-n).reverse().map((m) => ({
+      t: m.t, l: m.l, k: m.k, reason: m.reason, p: m.p, s: m.s, u: m.u, h: m.h, fb: m.fb, rt: m.rt,
+    }));
+  }
+
+  function fmtDay(at) {
+    const n = Number(at);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const d = new Date(n);
+    return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  const FB_TEXT = { tooHard: '太难', justRight: '刚好', tooEasy: '太简单' };
+
+  /** 成长时间线：优先 progress.timeline()；新 API 未落地时用「成就解锁 + 最近对局」兜底。 */
+  function timelineRows(limit = 8) {
+    const api = safe(() => progress().timeline(limit), null);
+    if (Array.isArray(api) && api.length) return api.slice(0, limit);
+    const out = [];
+    const ach = safe(() => progress().achievementState(), []) || [];
+    for (const a of ach) {
+      if (a.unlocked) out.push({ kind: 'achievement', name: a.name, desc: a.desc || '', at: a.at || 0 });
+    }
+    for (const m of recentMatches(limit)) {
+      const lv = Number(m.l) || 1;
+      const k = m.k === 'win' ? '胜' : m.k === 'lose' ? '负' : '和';
+      out.push({
+        kind: 'match',
+        name: '第 ' + lv + ' 阶 · ' + k,
+        desc: (m.p ? m.p + ' 手' : (m.reason || '')) + (m.fb ? ' · ' + (FB_TEXT[m.fb] || m.fb) : ''),
+        at: m.t || 0,
+        levelId: lv,
+        result: m.k,
+      });
+    }
+    out.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    return out.slice(0, limit);
+  }
+
+  function feedbackInfo() {
+    const fb = safe(() => progress().feedbackStats, null) || {};
+    return {
+      tooHard: Number(fb.tooHard) || 0,
+      justRight: Number(fb.justRight) || 0,
+      tooEasy: Number(fb.tooEasy) || 0,
+    };
+  }
+
+  function buildExportData() {
+    const api = safe(() => progress().exportData, null);
+    if (typeof api === 'function') {
+      try { return api.call(progress()); } catch (err) { /* 走兜底 */ }
+    }
+    const prog = progress();
+    return {
+      app: '弈境·中国象棋',
+      version: '1.2.0',
+      exportedAt: new Date().toISOString(),
+      title: safe(() => prog.title, null),
+      player: safe(() => prog.player, null),
+      stats: safe(() => prog.stats, null),
+      plays: safe(() => prog.plays, 0),
+      cleared: safe(() => prog.clearedCount(), 0),
+      achievements: safe(() => prog.achievementState(), []),
+      cosmetics: safe(() => prog.cosmetics, null),
+      feedbackStats: feedbackInfo(),
+      matches: recentMatches(100),
+    };
+  }
+
+  /** 「导出对局数据」：浏览器 Blob 下载；Node/无 DOM 环境失败 toast，不阻塞场景。 */
+  function doExport() {
+    let data;
+    try {
+      data = buildExportData();
+    } catch (err) {
+      say('导出失败：无法读取本地数据');
+      return;
+    }
+    try {
+      const hasDom = typeof document !== 'undefined' && typeof Blob !== 'undefined'
+        && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+      if (!hasDom) throw new Error('no-dom');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'xiangqi-v1.2-数据.json';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (err) {} }, 1500);
+      say('已导出对局数据 JSON（仅本地下载）');
+    } catch (err) {
+      say('导出失败：当前环境不支持文件下载');
+    }
+  }
+
+  // ------------------------------------------------------------------------
   // 通用绘制
   // ------------------------------------------------------------------------
 
@@ -217,6 +370,7 @@ export function createCollectionScene(game) {
   }
 
   function drawTabs(ctx, intro) {
+    const unseen = unseenSets();
     ctx.save();
     ctx.globalAlpha *= intro;
     fillRR(ctx, TAB_X, TAB_Y, TAB_W, TAB_H, 9, 'rgba(10,7,5,0.5)');
@@ -235,6 +389,12 @@ export function createCollectionScene(game) {
         color: active ? '#f6e6c4' : 'rgba(178,158,124,0.82)',
         spacing: 0.6,
       });
+      // 未读红点：对应页签还有「新」内容（离开页签浏览后清除）
+      const id = TABS[i].id;
+      const count = id === 'honor' ? unseen.achievements.size
+        : id === 'skins' ? unseen.cosmetics.size
+          : id === 'grove' ? unseen.masterIds.size : 0;
+      if (count > 0) drawCountBadge(ctx, r.x + r.w - 9, r.y + 8, count, { r: 5.6 });
     }
     ctx.restore();
   }
@@ -243,8 +403,9 @@ export function createCollectionScene(game) {
   // Tab 1：棋力档案
   // ------------------------------------------------------------------------
 
-  const TOGGLE_LEARN = { x: 286, y: 352, w: 44, h: 24 };
-  const TOGGLE_MOOD = { x: 286, y: 394, w: 44, h: 24 };
+  const TOGGLE_LEARN = { x: 286, y: 502, w: 44, h: 24 };
+  const TOGGLE_MOOD = { x: 286, y: 536, w: 44, h: 24 };
+  const EXPORT_BTN = { x: 105, y: 580, w: 150, h: 30, r: 10 };
 
   function drawProfile(ctx, intro) {
     const prog = progress();
@@ -258,115 +419,145 @@ export function createCollectionScene(game) {
     const rdText = Number.isFinite(Number(player.rd)) ? '± ' + player.rd : '± —';
     const delta = Number(player.delta) || 0;
     const recommend = Number(player.recommendLevel) || 1;
+    const fb = feedbackInfo();
+    // 过滤 at=0 的默认收藏（默认拥有不算「解锁记录」），新玩家能看到空态引导
+    const timeline = timelineRows(10).filter((it) => Number(it.at) > 0 || it.kind === 'match').slice(0, 8);
+    const colW = 332 / 3;
 
     ctx.save();
     ctx.globalAlpha *= intro;
 
-    // 称号卡
-    panel(ctx, 14, CONTENT_Y, 332, 148, 14);
-    softGlow(ctx, 68, 174, 52, 'rgba(190,64,38,ALPHA)', 0.18);
-    drawSeal(ctx, 68, 172, 66, titleChar, { angle: -0.06, charSize: 39, glow: false });
-    text(ctx, '当前称号', 116, CONTENT_Y + 22, { size: 9, weight: 500, color: C.dim, align: 'left', spacing: 1.5 });
-    text(ctx, title.name || '初入弈境', 116, CONTENT_Y + 47, {
-      size: 22, weight: 700, color: '#f5e5c0', align: 'left', spacing: 2,
+    // 称号卡（压缩版，为成长时间线腾出空间）
+    panel(ctx, 14, 100, 332, 96, 13);
+    softGlow(ctx, 60, 148, 40, 'rgba(190,64,38,ALPHA)', 0.16);
+    drawSeal(ctx, 60, 148, 50, titleChar, { angle: -0.06, charSize: 30, glow: false });
+    text(ctx, '当前称号', 100, 117, { size: 8.5, weight: 500, color: C.dim, align: 'left', spacing: 1.2 });
+    text(ctx, title.name || '初入弈境', 100, 138, {
+      size: 19, weight: 700, color: '#f5e5c0', align: 'left', spacing: 2,
       shadow: { color: 'rgba(0,0,0,0.45)', blur: 2, y: 1 },
     });
-    text(ctx, '棋力 ' + ratingText + ' ' + rdText, 116, CONTENT_Y + 72, {
-      size: 12.5, weight: 600, color: C.gold, align: 'left', spacing: 0.6,
+    text(ctx, '棋力 ' + ratingText + ' ' + rdText, 100, 157, {
+      size: 11.5, weight: 600, color: C.gold, align: 'left', spacing: 0.6,
     });
     // 段位标签
     const labelStr = player.label || '初学棋童';
     ctx.save();
-    ctx.font = '600 9px ' + FONT;
-    const lw = ctx.measureText(labelStr).width + 18;
+    ctx.font = '600 8.5px ' + FONT;
+    const lw = ctx.measureText(labelStr).width + 16;
     ctx.restore();
-    fillRR(ctx, 116, CONTENT_Y + 84, lw, 17, 8.5, 'rgba(217,164,65,0.12)');
-    strokeRR(ctx, 116.5, CONTENT_Y + 84.5, lw - 1, 16, 8, 'rgba(217,164,65,0.34)', 1);
-    text(ctx, labelStr, 116 + lw / 2, CONTENT_Y + 93, { size: 9, weight: 600, color: '#e8cf9e', spacing: 0.8 });
-    // 棋力变化
+    fillRR(ctx, 100, 165, lw, 16, 8, 'rgba(217,164,65,0.12)');
+    strokeRR(ctx, 100.5, 165.5, lw - 1, 15, 7.5, 'rgba(217,164,65,0.34)', 1);
+    text(ctx, labelStr, 100 + lw / 2, 173, { size: 8.5, weight: 600, color: '#e8cf9e', spacing: 0.8 });
+    // 棋力变化 / 通关进度 / 推荐阶
     if (delta !== 0) {
-      text(ctx, (delta > 0 ? '+' : '') + delta, 328, CONTENT_Y + 72, {
+      text(ctx, (delta > 0 ? '+' : '') + delta, 328, 157, {
         size: 12, weight: 700, color: delta > 0 ? '#9fc47c' : 'rgba(214,116,88,0.95)', align: 'right', spacing: 0.4,
       });
     }
-    text(ctx, '已通关 ' + cleared + ' / 10 阶', 328, CONTENT_Y + 93, {
-      size: 9, weight: 500, color: C.dim, align: 'right', spacing: 0.8,
+    text(ctx, '通关 ' + cleared + '/10 · 推荐第 ' + recommend + ' 阶', 328, 174, {
+      size: 8.5, weight: 500, color: C.dim, align: 'right', spacing: 0.6,
     });
-    goldRule(ctx, 116, CONTENT_Y + 110, 328, CONTENT_Y + 110, 0.14, 1);
-    text(ctx, '推荐挑战 · 第 ' + recommend + ' 阶', 116, CONTENT_Y + 126, {
-      size: 10, weight: 600, color: C.muted, align: 'left', spacing: 0.8,
-    });
-    text(ctx, '仅建议 · 解锁仍须获胜', 328, CONTENT_Y + 126, {
-      size: 8.5, weight: 500, color: 'rgba(137,122,95,0.8)', align: 'right', spacing: 0.4,
+    text(ctx, '仅建议 · 解锁仍须获胜', 328, 186, {
+      size: 7.5, weight: 500, color: 'rgba(137,122,95,0.75)', align: 'right', spacing: 0.4,
     });
 
-    // 近期状态
-    panel(ctx, 14, 260, 332, 78, 13);
+    // 近况 + 难度票
+    panel(ctx, 14, 204, 332, 88, 13);
     const cols = [
       { label: '连胜', value: String(stats.winStreak || 0), sub: '最高 ' + (stats.maxWinStreak || 0) },
-      { label: '近 5 局', value: form.length > 8 ? form.slice(0, 8) : form, sub: player.games != null ? '累计 ' + player.games + ' 局' : '' },
-      { label: '推荐阶', value: '第 ' + recommend + ' 阶', sub: '量力而战' },
+      { label: '近 5 局', value: form.length > 8 ? form.slice(0, 8) : form, sub: '累计 ' + (safe(() => prog.plays, 0) || 0) + ' 局' },
+      { label: '无提示胜', value: String(stats.noHintWins || 0), sub: '无悔棋胜 ' + (stats.noUndoWins || 0) },
     ];
-    const colW = 332 / 3;
     for (let i = 0; i < 3; i += 1) {
       const cx = 14 + colW * (i + 0.5);
-      text(ctx, cols[i].label, cx, 276, { size: 8.5, weight: 500, color: C.dim, spacing: 1.6 });
-      text(ctx, cols[i].value, cx, 297, {
-        size: i === 2 ? 13 : 16, weight: 700,
-        color: i === 2 ? C.gold : (i === 0 ? '#f2ddb0' : C.text), spacing: 0.8,
+      text(ctx, cols[i].label, cx, 219, { size: 8.5, weight: 500, color: C.dim, spacing: 1.4 });
+      text(ctx, cols[i].value, cx, 239, {
+        size: i === 1 ? 13 : 16, weight: 700,
+        color: i === 1 ? C.text : '#f2ddb0', spacing: 0.8,
         shadow: { color: 'rgba(0,0,0,0.4)', blur: 2, y: 1 },
       });
-      text(ctx, cols[i].sub, cx, 316, { size: 8, weight: 500, color: 'rgba(150,132,102,0.85)', spacing: 0.5 });
-      if (i < 2) goldRule(ctx, 14 + colW * (i + 1), 270, 14 + colW * (i + 1), 326, 0.1, 1);
+      text(ctx, cols[i].sub, cx, 253, { size: 7.6, weight: 500, color: 'rgba(150,132,102,0.85)', spacing: 0.4 });
+      if (i < 2) goldRule(ctx, 14 + colW * (i + 1), 214, 14 + colW * (i + 1), 258, 0.1, 1);
+    }
+    goldRule(ctx, 30, 264, 330, 264, 0.1, 1);
+    text(ctx, '难度票', 30, 276, { size: 8, weight: 500, color: C.dim, align: 'left', spacing: 1.2 });
+    const chips = [
+      { label: '太难', v: fb.tooHard },
+      { label: '刚好', v: fb.justRight },
+      { label: '太简单', v: fb.tooEasy },
+    ];
+    for (let i = 0; i < chips.length; i += 1) {
+      const chipX = 92 + i * 76;
+      fillRR(ctx, chipX, 268, 70, 15, 7.5, 'rgba(244,230,200,0.06)');
+      strokeRR(ctx, chipX + 0.5, 268.5, 69, 14, 7, 'rgba(217,164,65,0.22)', 0.8);
+      text(ctx, chips[i].label + ' ' + chips[i].v, chipX + 35, 276, {
+        size: 8, weight: 600, color: chips[i].v > 0 ? '#e8cf9e' : 'rgba(137,122,95,0.8)', spacing: 0.5,
+      });
+    }
+
+    // 成长时间线（最近 8 条：解锁 + 对局）
+    panel(ctx, 14, 300, 332, 190, 13);
+    text(ctx, '成长时间线', 30, 317, { size: 10.5, weight: 700, color: C.gold, align: 'left', spacing: 1.5 });
+    text(ctx, '最近 ' + timeline.length + ' 条', 330, 317, {
+      size: 8, weight: 500, color: C.dim, align: 'right', spacing: 0.5,
+    });
+    goldRule(ctx, 30, 326, 330, 326, 0.1, 1);
+    if (!timeline.length) {
+      text(ctx, '还没有解锁记录', 180, 394, { size: 10.5, weight: 600, color: C.muted, spacing: 1 });
+      text(ctx, '赢下一局，皮肤 / 成就 / 棋士画像都会记在这里', 180, 414, {
+        size: 8, weight: 500, color: 'rgba(137,122,95,0.85)', spacing: 0.6,
+      });
+    } else {
+      const KIND_COLOR = {
+        achievement: 'rgba(217,164,65,0.95)',
+        cosmetic: 'rgba(217,116,88,0.95)',
+        master: 'rgba(159,196,124,0.95)',
+        match: 'rgba(170,150,118,0.9)',
+      };
+      for (let i = 0; i < timeline.length && i < 8; i += 1) {
+        const item = timeline[i] || {};
+        const y = 338 + i * 18;
+        const color = KIND_COLOR[item.kind] || KIND_COLOR.match;
+        fillCircle(ctx, 32, y, 2.3, color);
+        const name = (item.kind === 'match' ? '对局 · ' : '') + (item.name || '');
+        text(ctx, name, 41, y, {
+          size: 8.2, weight: 600, color: item.kind === 'match' ? 'rgba(196,176,142,0.92)' : '#ecdcb8',
+          align: 'left', spacing: 0.2, maxWidth: 168,
+        });
+        const right = [fmtDay(item.at), item.desc || ''].filter(Boolean).join(' · ');
+        if (right) {
+          text(ctx, right, 330, y, {
+            size: 7.2, weight: 500, color: 'rgba(150,132,102,0.85)', align: 'right', spacing: 0.1, maxWidth: 156,
+          });
+        }
+      }
     }
 
     // 设置（AI 复盘成长 / 今日手风显示）
-    panel(ctx, 14, 346, 332, 112, 13);
+    panel(ctx, 14, 496, 332, 76, 13);
     const settings = app.settings;
     const learnOn = safe(() => settings.aiLearn !== false, true);
     const moodOn = safe(() => settings.mood !== false, true);
-    text(ctx, 'AI 复盘成长', 30, 362, { size: 11.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
-    text(ctx, '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', 30, 378, {
-      size: 8, weight: 500, color: C.dim, align: 'left', spacing: 0.3,
+    text(ctx, 'AI 复盘成长', 30, 512, { size: 10.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
+    text(ctx, '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', 30, 526, {
+      size: 7.6, weight: 500, color: C.dim, align: 'left', spacing: 0.2,
     });
     drawToggle(ctx, TOGGLE_LEARN, learnOn, isDown('toggle-learn') ? 1 : 0);
-    text(ctx, '今日手风显示', 30, 404, { size: 11.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
-    text(ctx, '在棋士录/选关页显示棋士当日状态与台词', 30, 420, {
-      size: 8, weight: 500, color: C.dim, align: 'left', spacing: 0.3,
+    text(ctx, '今日手风显示', 30, 546, { size: 10.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
+    text(ctx, '在棋士录 / 选关页显示棋士当日状态与台词', 30, 560, {
+      size: 7.6, weight: 500, color: C.dim, align: 'left', spacing: 0.2,
     });
     drawToggle(ctx, TOGGLE_MOOD, moodOn, isDown('toggle-mood') ? 1 : 0);
-    goldRule(ctx, 30, 438, 330, 438, 0.1, 1);
 
-    // 数据统计 2×3
-    panel(ctx, 14, 466, 332, 108, 13);
-    const plays = safe(() => prog.plays, 0) || 0;
-    const wins = totalWins(prog);
-    const rate = plays > 0 ? Math.round((wins / plays) * 100) + '%' : '—';
-    const cells = [
-      { label: '累计对局', value: String(plays) },
-      { label: '胜率', value: rate },
-      { label: '无提示胜', value: String(stats.noHintWins || 0) },
-      { label: '无悔棋胜', value: String(stats.noUndoWins || 0) },
-      { label: '每日连胜', value: String(dailyStreak(stats)) },
-      { label: '悔棋 / 提示', value: (stats.totalUndo || 0) + ' / ' + (stats.totalHint || 0) },
-    ];
-    for (let i = 0; i < cells.length; i += 1) {
-      const cxi = 14 + colW * (i % 3 + 0.5);
-      const cyi = 466 + (i < 3 ? 30 : 80);
-      text(ctx, cells[i].value, cxi, cyi, {
-        size: 15, weight: 700, color: i % 3 === 1 ? C.gold : '#f0e0be', spacing: 0.5,
-        shadow: { color: 'rgba(0,0,0,0.4)', blur: 2, y: 1 },
-      });
-      text(ctx, cells[i].label, cxi, cyi + 17, { size: 8, weight: 500, color: C.dim, spacing: 1 });
-      if (i % 3 < 2) goldRule(ctx, 14 + colW * (i % 3 + 1), cyi - 10, 14 + colW * (i % 3 + 1), cyi + 18, 0.09, 1);
-    }
-
-    text(ctx, '称号 / 外观 / 成就只影响展示，不影响棋局与信息量', 180, 596, {
-      size: 8.5, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 1.2,
+    // 本地导出（收藏感知：玩家能把成长记录带走）
+    drawButton(ctx, Object.assign({}, EXPORT_BTN, {
+      variant: 'ghost', label: '导出对局数据', labelSize: 11, letterSpacing: 1.2,
+    }), { pressed: isDown('export') ? 0.6 : 0 });
+    text(ctx, '仅本地下载 JSON · 不上传', 180, 622, {
+      size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
     });
     ctx.restore();
   }
-
   // ------------------------------------------------------------------------
   // Tab 2：收藏（棋盘 / 棋子皮肤）
   // ------------------------------------------------------------------------
@@ -415,7 +606,7 @@ export function createCollectionScene(game) {
     });
   }
 
-  function drawSkinCard(ctx, row, r, type, stats) {
+  function drawSkinCard(ctx, row, r, type, stats, unseen) {
     const boardToken = boardSkinById(safe(() => progress().cosmetics.equipped.board, 'board.wood'));
     const pieceToken = pieceSkinById(safe(() => progress().cosmetics.equipped.pieces, 'piece.ivory'));
     const unlocked = !!row.unlocked;
@@ -432,6 +623,10 @@ export function createCollectionScene(game) {
       drawMiniBoard(ctx, r.x + 7, swY, 22, boardToken, pieceToken);
     } else {
       drawMiniPiece(ctx, r.x + 18, swY + 12, 10.5, pieceToken, 1);
+    }
+    // 未读红点：新解锁、还没看过的外观（离开收藏页后清除）
+    if (unlocked && unseen && unseen.cosmetics.has(row.id)) {
+      drawNewDot(ctx, r.x + (type === 'board' ? 31 : 28), r.y + 10, 3.1);
     }
     const tx = r.x + 37;
     text(ctx, row.name, tx, r.y + 14, {
@@ -460,6 +655,7 @@ export function createCollectionScene(game) {
   function drawSkins(ctx, intro) {
     const prog = progress();
     const stats = statsInfo();
+    const unseen = unseenSets();
     const boardRows = skinRows('board');
     const pieceRows = skinRows('pieces');
     const cos = safe(() => prog.cosmetics, { equipped: {} }) || { equipped: {} };
@@ -502,7 +698,7 @@ export function createCollectionScene(game) {
         w: cardW, h: cardH,
       };
       rr.row = boardRows[i];
-      drawSkinCard(ctx, boardRows[i], rr, 'board', stats);
+      drawSkinCard(ctx, boardRows[i], rr, 'board', stats, unseen);
     }
 
     // 棋子网格
@@ -519,7 +715,7 @@ export function createCollectionScene(game) {
         w: cardW, h: cardH,
       };
       rr.row = pieceRows[i];
-      drawSkinCard(ctx, pieceRows[i], rr, 'pieces', stats);
+      drawSkinCard(ctx, pieceRows[i], rr, 'pieces', stats, unseen);
     }
 
     // 当前棋子大样
@@ -542,14 +738,14 @@ export function createCollectionScene(game) {
   function groveCardRect(i) {
     const gap = 6;
     const w = (332 - gap) / 2;
-    return { x: 14 + (i % 2) * (w + gap), y: CONTENT_Y + 4 + Math.floor(i / 2) * (88 + gap), w, h: 88, index: i };
+    return { x: 14 + (i % 2) * (w + gap), y: CONTENT_Y + 18 + Math.floor(i / 2) * (88 + gap), w, h: 88, index: i };
   }
 
   function moodOn() {
     return safe(() => app.settings.mood !== false, true);
   }
 
-  function drawGroveCard(ctx, entry, r) {
+  function drawGroveCard(ctx, entry, r, unseen) {
     const p = entry.profile;
     const level = entry.level;
     fillRR(ctx, r.x, r.y + 1.4, r.w, r.h, 11, 'rgba(0,0,0,0.24)');
@@ -613,29 +809,46 @@ export function createCollectionScene(game) {
         size: 7.5, weight: 600, color: moodColor, align: 'left', spacing: 0.3, maxWidth: 44,
       });
     }
+    // 已击败：画像印章（收藏感知高亮）+ 未读红点
+    if (cleared) {
+      const pcx = r.x + r.w - 20;
+      const pcy = r.y + 17;
+      fillCircle(ctx, pcx, pcy, 10, 'rgba(20,12,8,0.85)');
+      ring(ctx, pcx, pcy, 10, 'rgba(232,186,105,0.55)', 1);
+      text(ctx, Array.from(String(p.master || level.master || '棋'))[0], pcx, pcy + 0.5, {
+        size: 11, weight: 700, color: '#f3dca6', spacing: 0,
+      });
+      if (isMasterUnseen(unseen, level.id)) drawNewDot(ctx, pcx + 8, pcy - 8, 3.1);
+    }
     // 已复盘 / 成长
     const growth = p.growth || {};
     text(ctx, growth.label || ('已复盘 ' + (growth.reviews || 0) + ' 次'), r.x + 11, r.y + 67, {
       size: 7.3, weight: 500, color: cleared ? 'rgba(214,186,138,0.85)' : 'rgba(170,150,118,0.85)',
       align: 'left', spacing: 0.2, maxWidth: r.w - 22,
     });
-    text(ctx, '评分带 ' + ((p.band && p.band[0]) || '—') + '–' + ((p.band && p.band[1]) || '—'), r.x + 11, r.y + 79, {
-      size: 7.2, weight: 500, color: 'rgba(137,122,95,0.9)', align: 'left', spacing: 0.2,
+    const bandText = '评分带 ' + ((p.band && p.band[0]) || '—') + '–' + ((p.band && p.band[1]) || '—');
+    text(ctx, cleared ? '已解锁画像 · ' + bandText : bandText, r.x + 11, r.y + 79, {
+      size: 7.2, weight: cleared ? 600 : 500,
+      color: cleared ? 'rgba(232,196,132,0.95)' : 'rgba(137,122,95,0.9)',
+      align: 'left', spacing: 0.2, maxWidth: r.w - 22,
     });
     drawIcon(ctx, 'chevron', r.x + r.w - 9, r.y + r.h - 10, 7, 'rgba(217,164,65,0.45)');
   }
 
   function drawGrove(ctx, intro) {
     const list = groveProfiles();
+    const unseen = unseenSets();
     const known = list.filter((e) => e.visible).length;
+    const portraits = list.filter((e) => e.cleared).length;
     ctx.save();
     ctx.globalAlpha *= intro;
-    text(ctx, '棋士录', 18, CONTENT_Y + 8, { size: 11, weight: 700, color: C.gold, align: 'left', spacing: 2 });
-    text(ctx, '已交手 ' + known + ' / 10 · 点卡查看详情', 344, CONTENT_Y + 8, {
-      size: 8.5, weight: 500, color: C.dim, align: 'right', spacing: 0.4,
+    text(ctx, '棋士录', 18, CONTENT_Y + 1, { size: 11, weight: 700, color: C.gold, align: 'left', spacing: 2 });
+    const groveNew = list.filter((e) => e.cleared && isMasterUnseen(unseen, e.level.id)).length;
+    text(ctx, '画像 ' + portraits + '/10' + (groveNew ? ' · 新 ' + groveNew : '') + ' · 点卡查看', 344, CONTENT_Y + 1, {
+      size: 8.5, weight: 500, color: groveNew ? C.gold : C.dim, align: 'right', spacing: 0.4,
     });
-    goldRule(ctx, 18, CONTENT_Y + 16, 344, CONTENT_Y + 16, 0.12, 1);
-    for (let i = 0; i < list.length; i += 1) drawGroveCard(ctx, list[i], groveCardRect(i));
+    goldRule(ctx, 18, CONTENT_Y + 10, 344, CONTENT_Y + 10, 0.12, 1);
+    for (let i = 0; i < list.length; i += 1) drawGroveCard(ctx, list[i], groveCardRect(i), unseen);
     text(ctx, '第 4 阶起，棋士会复盘你的赢法但不会超过本阶水平 · 可关', 180, 596, {
       size: 8.2, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
     });
@@ -702,6 +915,7 @@ export function createCollectionScene(game) {
     // 数据行
     cy = Math.max(cy + 8, r.y + 232);
     const rows = [
+      ['棋士画像', entry.cleared ? '已解锁 · 已收录棋士录' : '击败后解锁（当前剪影）'],
       ['评分带', (p.band ? p.band[0] + ' – ' + p.band[1] : '—') + (p.rating ? '（当前 ' + p.rating + '）' : '')],
       ['已复盘', (p.growth && p.growth.reviews ? p.growth.reviews : entry.wins) + ' 次' + (p.growth && p.growth.hasLine ? ' · 已记住你的开局线' : '')],
       ['记住的杀型', (p.growth && p.growth.motif && p.growth.motif.label) || '尚未学到'],
@@ -750,6 +964,7 @@ export function createCollectionScene(game) {
 
   function drawHonor(ctx, intro) {
     const rows = achievementRows();
+    const unseen = unseenSets();
     const unlocked = rows.filter((a) => a.unlocked).length;
     ctx.save();
     ctx.globalAlpha *= intro;
@@ -779,6 +994,7 @@ export function createCollectionScene(game) {
       if (a.unlocked) {
         softGlow(ctx, cx, cy, 17, 'rgba(190,64,38,ALPHA)', 0.2);
         drawSeal(ctx, cx, cy, 24, a.icon || '荣', { angle: -0.05, glow: false, shadow: false, charSize: 14, textColor: '#f8ecd3' });
+        if (unseen.achievements.has(a.id)) drawNewDot(ctx, cx + 12, cy - 11, 3.1);
       } else {
         fillCircle(ctx, cx, cy, 12, 'rgba(28,21,14,0.9)');
         ring(ctx, cx, cy, 12, 'rgba(217,164,65,0.16)', 1);
@@ -811,6 +1027,8 @@ export function createCollectionScene(game) {
   function setTab(name) {
     const found = TABS.some((x) => x.id === name);
     if (!found) return false;
+    // 离开旧页签时把该页「新」内容标记已读（浏览期间仍可见 NEW/红点）
+    if (tab !== name) markTabSeen(tab);
     tab = name;
     app.collectionTab = name;
     detailLevel = 0;
@@ -888,6 +1106,7 @@ export function createCollectionScene(game) {
     if (tab === 'profile') {
       if (hit(TOGGLE_LEARN, x, y)) { press('toggle-learn'); toggleLearn(); return; }
       if (hit(TOGGLE_MOOD, x, y)) { press('toggle-mood'); toggleMood(); return; }
+      if (hit(EXPORT_BTN, x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
     } else if (tab === 'skins') {
       for (const c of skinCardRects()) {
         if (!hit(c, x, y)) continue;
@@ -941,6 +1160,7 @@ export function createCollectionScene(game) {
       if (TABS.some((x) => x.id === wanted)) tab = wanted;
     },
     exit() {
+      markTabSeen(tab);
       detailLevel = 0;
     },
     update(dt) {

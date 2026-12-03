@@ -4,7 +4,7 @@
   "title": "P1 AI 校准与回归工具（calibrate/aibench）",
   "role": "lead",
   "goal": "新增 tools/calibrate.mjs：三种 bot 玩家模型（新手/普通/高手）对 1-10 级各 N 局（压缩时限、固定 seed），输出胜率+Wilson 区间并对照目标带（越界 exit 1）；tools/aibench.mjs：30+ 固定局面各级 depth/nodes/mate 命中基线；src/ai/levels.js 加 configVersion；补齐 npm scripts。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "tools/calibrate.mjs",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-03T13:43:25+08:00",
-  "updatedAt": "2026-12-03T13:43:25+08:00",
-  "result": null
+  "updatedAt": "2026-12-03T16:15:14+08:00",
+  "result": "已完成：tools/calibrate.mjs（相邻阶快速自对弈/节点预算门禁，PASS 49.3s，硬门禁 L9→L10 不反转）+ tools/aibench.mjs（32 固定局面回归，PASS 2.5s，基线 project/metrics/aibench.json）；已接入 npm run calibrate/aibench。真实样本校准仍待 P1 数据闭环。"
 }

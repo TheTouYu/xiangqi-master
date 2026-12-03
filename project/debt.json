@@ -3,43 +3,43 @@
   "items": [
     {
       "id": "D-001",
-      "title": "真实玩家反馈尚未跨设备汇总，AI 难度无法按真实胜率校准（本地难度票已采集）",
+      "title": "真实玩家对局数据仍未汇总到服务器，AI 无法按真实胜率带做数据驱动校准（本地已可导出 JSON）",
       "severity": "P1",
       "area": "ai/data",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.2",
-      "note": "v1.1 已完成本地 matchHistory + 难度票 + feedbackStats；剩余 LAN /api/feedback、导出 JSON、tuning-report"
+      "planned": "v1.3",
+      "note": "v1.2 已本地记录/难度票/导出；剩余 LAN POST /api/feedback、tuning-report 与玩家导出引导"
     },
     {
-      "id": "D-008",
-      "title": "AI 人格/成长缺 calibrate、aibench 工具与真实样本门禁",
-      "severity": "P1",
+      "id": "D-010",
+      "title": "calibrate 在快速限时/小样本下高阶近邻（L7-L9）出现反转 WARN，绝对强度缺大样本佐证",
+      "severity": "P2",
       "area": "ai/calibration",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.2",
-      "note": "现有 strengthIndex 硬边界单元测试；缺目标胜率带 × bot 玩家模型矩阵与固定局面回归"
+      "planned": "v1.3",
+      "note": "可提高高阶对时限/节点预算或引入固定局面定深评分；真实样本优先级更高"
     },
     {
       "id": "D-004",
-      "title": "L10 单步约 2.9s，长局体感与耗电未真机复核",
+      "title": "L10 单步约 2.9s（configVersion=3 depth11），长局体感与耗电未真机复核",
       "severity": "P2",
       "area": "perf",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.2",
-      "note": "可做思考时间动态管理；棋士杀型防守已给少量预算加成，需复核上限"
+      "planned": "v1.3",
+      "note": "可做思考时间动态管理；本轮 L10 实测 2901ms/depth7-9，测试 <3.5s 通过"
     },
     {
       "id": "D-005",
-      "title": "开局库为启发式生成（L5-L7 使用），个别分支质量一般",
+      "title": "开局库为启发式生成（L5-L7 使用），个别分支质量一般；换谱=跳过开局库",
       "severity": "P2",
       "area": "ai",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.2",
-      "note": "L8-L10 未启用；结合真实对局补线；换谱=跳过开局库，后续可做谱线级换谱"
+      "planned": "v1.3",
+      "note": "L8-L10 未启用开局库；结合真实对局补线"
     },
     {
       "id": "D-006",
@@ -48,18 +48,18 @@
       "area": "ux",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.2",
+      "planned": "v1.3",
       "note": "保存 FEN+历史+计时即可恢复"
     },
     {
       "id": "D-009",
-      "title": "收藏扩展未做：通关证书 PNG、换肤过渡、收藏页滚动、皮肤可读性自动门禁",
+      "title": "收藏扩展未做：通关证书 PNG、NEW 入场动画/音效、更多皮肤、皮肤可读性自动门禁",
       "severity": "P2",
       "area": "ui/cosmetics",
       "owner": "ui-dev",
       "since": "2026-12-03",
-      "planned": "v1.2",
-      "note": "默认皮肤与 v1.0 像素 0 差；其他皮肤靠截图人工检查"
+      "planned": "v1.3",
+      "note": "v1.2 已做未读红点/成长时间线/导出；证书与动画未做"
     },
     {
       "id": "D-007",
@@ -68,7 +68,7 @@
       "area": "pwa",
       "owner": "ui-dev",
       "since": "2026-12-03",
-      "planned": "v1.2",
+      "planned": "v1.3",
       "note": "静态构建已支持，加 SW 需缓存策略"
     }
   ]
