@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-03T13:43:48+08:00",
+  "generatedAt": "2026-12-03T13:43:54+08:00",
   "git": {
-    "head": "fb7c744",
+    "head": "6607bb0",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "6607bb0 chore(v1.1): 第二轮开工包 — AGENTS/任务卡8张/ADR-0002/TUNING/health/handoff",
       "fb7c744 docs: v1.1 增补 AI 人格化与受限成长设计（状态波动/复盘学习/评分带）",
       "06335c3 docs: v1.1 路线图草案（AI 数据校准闭环 + 公平仪式感留存体系）",
       "afe628e feat(deploy): 原子版本发布 npm run deploy + ETag/no-cache 缓存策略 + 发布隔离文档",
-      "ca1b875 feat(deploy): 局域网生产服务器 serve:lan (0.0.0.0:8080) + README/二维码",
-      "4cf92dd feat: 弈境·中国象棋 v1.0.0"
+      "ca1b875 feat(deploy): 局域网生产服务器 serve:lan (0.0.0.0:8080) + README/二维码"
     ]
   },
   "phase": "v1.0 已上线（局域网 8080 冻结生产版）；第二轮 v1.1 启动：AI 数据校准 + 人格化受限成长 + 公平收藏",
@@ -184,8 +184,8 @@
       "count": 9,
       "contact": "shots/contact.png"
     },
-    "gitHead": "afe628e",
-    "generatedAt": "2026-12-03T05:42:36.510Z"
+    "gitHead": "6607bb0",
+    "generatedAt": "2026-12-03T05:43:54.267Z"
   },
   "versions": {
     "xiangqi-master": "1.0.0",
@@ -237,6 +237,6 @@
   ],
   "stats": {
     "lines": 100,
-    "tokenEstimate": 2270
+    "tokenEstimate": 2257
   }
 }

@@ -9,7 +9,7 @@
 
 xiangqi-master v1.0.0（game）· v1.0 已上线（局域网 8080 冻结生产版）；第二轮 v1.1 启动：AI 数据校准 + 人格化受限成长 + 公平收藏
 - 目标：active 4 个 · 开放 P0/P1 债务 3 个 · 健康数据 ok
-- 交接：branch master · head fb7c744 · 工作区 有未提交改动
+- 交接：branch master · head 6607bb0 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -67,7 +67,7 @@ xiangqi-master v1.0.0（game）· v1.0 已上线（局域网 8080 冻结生产�
 
 - 检查：bench ok · 无头软件 canvas dpr2；browser ok · dev(5175)+dist(8080) 双通道 E2E · worker=true · 零 console 错误；build ok · dist v1.0.0 · 51 文件 · 1.6MB；snapshot ok · 9 场景 + contact.png；test ok · 54/54（rules 30 · ai 12 · app 12）；verify ok · 文件/导出面/测试/截图 全绿
 - 快照：9 个 · shots/contact.png
-- 健康数据 gitHead：afe628e（当前 HEAD fb7c744，已过期：重新验证并更新 health.json）
+- 健康数据 gitHead：6607bb0（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -92,9 +92,9 @@ xiangqi-master v1.0.0（game）· v1.0 已上线（局域网 8080 冻结生产�
 
 ## 9. 交接元数据
 
-- git：branch master · head fb7c744 · dirty true
+- git：branch master · head 6607bb0 · dirty true
 - versions：xiangqi-master 1.0.0 · node 24
 - toolkit：game-forge 0.2.0
-- generatedAt：2026-12-03T13:43:48+08:00
-- stats：lines 100 · tokenEstimate 2270
+- generatedAt：2026-12-03T13:43:54+08:00
+- stats：lines 100 · tokenEstimate 2257
 
