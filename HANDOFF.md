@@ -9,7 +9,7 @@
 
 xiangqi-master v1.2.0（game）· v1.2.0 已发布（局域网 8080）：收获被看见（自动弹层/一键装备/未读/悔棋之约）+ AI 引擎与十阶强化
 - 目标：active 2 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 8129d12 · 工作区 有未提交改动
+- 交接：branch master · head 1e79277 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -66,7 +66,7 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布（局域网 8080）：收获�
 
 - 检查：aiBench ok · npm run aibench PASS 32 局面 2456ms · move 变化 0；aiCalibrate ok · npm run calibrate PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）；bench ok · 无头软件 canvas dpr2；browser ok · dev(5175)+生产(8080) v1.2 E2E · worker=true · 收获弹层/一键装备/未读/导出下载 · 零 console 错误；build ok · dist v1.2.0 · .releases 原子发布（保留 v1.1.0 可回滚）；snapshot ok · 17 场景 + contact.png（含本局收获/一键装备）；test ok · 82/82（rules 30 · ai 24 · app 28）；verify ok · 文件/导出面/测试/截图 全绿
 - 快照：17 个 · shots/contact.png
-- 健康数据 gitHead：8129d12（与当前 HEAD 一致）
+- 健康数据 gitHead：1e79277（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.2.0（game）· v1.2.0 已发布（局域网 8080）：收获�
 
 ## 9. 交接元数据
 
-- git：branch master · head 8129d12 · dirty true
+- git：branch master · head 1e79277 · dirty true
 - versions：xiangqi-master 1.2.0 · node 24
 - toolkit：game-forge 0.2.0
-- generatedAt：2026-12-03T16:15:21+08:00
+- generatedAt：2026-12-03T16:15:29+08:00
 - stats：lines 103 · tokenEstimate 2679
 

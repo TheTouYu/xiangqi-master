@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-03T16:15:21+08:00",
+  "generatedAt": "2026-12-03T16:15:29+08:00",
   "git": {
-    "head": "8129d12",
+    "head": "1e79277",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "1e79277 feat(v1.2): 让收获被看见 + 悔棋之约 + AI 引擎与十阶强化（v1.2.0）",
       "8129d12 docs(v1.1): 复盘/交接包同步 v1.1.0 提交范围与健康数据",
       "c65aad3 chore(handoff): v1.1.0 健康数据与交接同步（8080 生产 v1.1.0）",
       "2eb96fe feat(v1.1): 弈境·棋缘 — AI 棋士人格与受限成长 + 公平收藏与落印仪式（v1.1.0）",
-      "1e4d321 chore: 忽略生成的任务上下文包（*.context.md）",
-      "80444fa chore(handoff): 同步 health.gitHead 并重建 HANDOFF"
+      "1e4d321 chore: 忽略生成的任务上下文包（*.context.md）"
     ]
   },
   "phase": "v1.2.0 已发布（局域网 8080）：收获被看见（自动弹层/一键装备/未读/悔棋之约）+ AI 引擎与十阶强化",
@@ -202,8 +202,8 @@
       "count": 17,
       "contact": "shots/contact.png"
     },
-    "gitHead": "8129d12",
-    "generatedAt": "2026-12-03T08:15:14.564Z"
+    "gitHead": "1e79277",
+    "generatedAt": "2026-12-03T08:15:28.781Z"
   },
   "versions": {
     "xiangqi-master": "1.2.0",
