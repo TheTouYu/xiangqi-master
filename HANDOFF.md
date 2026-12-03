@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.3.0 已构建、全门禁通过（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道），待用户确认后发布 8080
+# HANDOFF · xiangqi-master · v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）
 
 ## 0. 新会话开场白
 
@@ -7,9 +7,9 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道），待用户确认后发布 8080
+xiangqi-master v1.3.0（game）· v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）
 - 目标：active 1 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 037959d · 工作区 有未提交改动
+- 交接：branch master · head 6d5e9e6 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -24,12 +24,12 @@ xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强
 
 ### 下一步
 
-1. 经用户确认后发布 v1.3.0：npm run deploy，再用 browser-verify --url 8080 复核
-2. 让玩家用 v1.3.0 认真玩 L6-L9（每手≥3s），用棋缘「上传对局数据」或固定导出名 xiangqi-数据.json，npm run tuning-report 汇总
-3. 拿到 ≥20 局新认真局后再做 L6-L10 校准（一次一档；L8 对拍扩到每阶≥20 局再下结论），记录 docs/TUNING.md
-4. 观察成长可视化是否缓解 L8/L9 挫败：tooHard 占比、换低一阶建议使用率、复盘反馈感知
-5. 核对 LAN 数据通道数据质量（data/feedback.jsonl 去重/匿名），必要时给上传加最近上传时间提示
-6. 下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、成长可视化二期
+1. 线上观察 v1.3.0：8080 已生效（/__health + build.json 1.3.0 + 浏览器 E2E 零错误）；玩家刷新后进入新版本，旧页面不受影响；有异常按 dist 回滚到 v1.2.0
+2. 引导玩家在局域网版认真打 L6-L9（每手≥3s）并点棋缘「上传对局数据」；npm run tuning-report 汇总 data/feedback.jsonl（认真局分阶/难度票/AI 复盘），目标 ≥20 局认真局
+3. 拿到足够新数据后做 L6-L10 数据驱动校准：一次只动一档，记录 docs/TUNING.md；L8 新旧对拍扩到每阶 ≥20 局再下结论
+4. 观察成长可视化与「换低一阶建议」对 L8/L9 挫败的缓解：tooHard 占比、重开/降阶行为、玩家对话反馈；必要时只调文案不改棋局
+5. 线上问题窗口：proot 热限速对 L10 长局体感/耗电、存档 v2 迁移、LAN 数据通道去重与匿名复核
+6. 下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、成长可视化二期（成长时间线/棋士关系）
 
 ## 3. 最近迭代
 
@@ -52,10 +52,10 @@ xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强
 
 ## 4. 风险与技术债
 
-- P1 D-001：真实玩家对局数据仍未汇总到服务器，AI 无法按真实胜率带做数据驱动校准（本地已可导出 JSON）（ai/data，lead，计划 v1.3）
-- 风险：v1.3 让 L6-L10 更强（blunder/noise 降、L8-L10 加深），而玩家认真数据仅 14 局且正卡在 L8/L9：有可能加剧本轮挫败。已有「换低一阶建议」+「棋士已复盘X」可视化缓解，仍需真实反馈验证
-- 风险：playoff 30 局整体 65% PASS，但分阶样本小（每阶 6 局）：L7/L8 单次可能 <50%（L8 追加 12 局后约 50%），勿据小样本单独调低 L7/L8
-- 风险：playoff 的 L10 全胜部分来自「短时限根着法全窗」修复（<=400ms 的工具/快棋路径）；真实对局 L9/L10（2500-2900ms）搜索路径不变，对外口径是「同时间更强 + 快棋更稳」，不宣称全局翻倍
+- P1 D-001：真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）（ai/data，lead，计划 v1.4）
+- 风险：v1.3 让 L6-L10 更强而玩家正卡 L8/L9：已用「换低一阶建议 + 棋士复盘解释」缓解，仍需真实反馈验证；若 L8/L9 挫败明显，优先调文案/推荐而非偷偷调弱
+- 风险：playoff 每阶仅 6 局：L8 单次可能 <50%（追加 12 局后约 50%），勿据小样本单独调 L7/L8；下轮扩样本
+- 风险：L10 playoff 全胜部分来自「短时限根全窗」修复（仅 ≤400ms 工具/快棋路径），真实对局 L9/L10 搜索路径不变；对外口径「同时间更强 + 快棋更稳」
 
 ## 5. 关键决策
 
@@ -64,9 +64,9 @@ xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · npm run aibench PASS 32 局面 2738ms · move 变化 0/32；aiCalibrate ok · npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）；aiPlayoff ok · npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175) v1.3 E2E：成长热区→面板→关闭、锁阶面板、换低一阶建议、数据通道降级、Worker=true、导出 xiangqi-数据.json、零 console 错误；build ok · v1.3.0 deploy --dry-run 构建+校验通过（.releases/v-2026-12-03T09-31-50-731），dist 仍指向 v1.2.0；lanFeedback ok · verify 内自检：POST 落盘 + 非法 400 + tuning-report ok；data/feedback.jsonl 尚无真实上传；snapshot ok · 18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）；test ok · 94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）；verify ok · 文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）
+- 检查：aiBench ok · npm run aibench PASS 32 局面 2738ms · move 变化 0/32；aiCalibrate ok · npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）；aiPlayoff ok · npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175)+生产(8080) v1.3.0 E2E：成长面板/锁阶/换低一阶建议/上传成功 count=1/Worker=true/导出 xiangqi-数据.json · 零 console 错误；build ok · v1.3.0 已发布 8080：.releases/v-2026-12-03T09-41-53-608 原子切换；回滚 v1.2.0（v-2026-12-03T08-14-13-605）；lanFeedback ok · 线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过；release ok · 2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验；snapshot ok · 18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）；test ok · 94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）；verify ok · 文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）
 - 快照：18 个 · shots/contact.png
-- 健康数据 gitHead：f78d01f（当前 HEAD 037959d，已过期：重新验证并更新 health.json）
+- 健康数据 gitHead：6d5e9e6（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.3.0（game）· v1.3.0 已构建、全门禁通过（AI 再强
 
 ## 9. 交接元数据
 
-- git：branch master · head 037959d · dirty true
+- git：branch master · head 6d5e9e6 · dirty true
 - versions：xiangqi-master 1.3.0 · node 24
-- toolkit：game-forge 0.3.0
-- generatedAt：2026-12-03T17:33:17+08:00
-- stats：lines 103 · tokenEstimate 3209
+- toolkit：game-forge 0.3.1
+- generatedAt：2026-12-03T17:44:21+08:00
+- stats：lines 103 · tokenEstimate 3283
 

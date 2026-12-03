@@ -2,7 +2,7 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> v1.3 已交付（v1.3.0，待发布）；后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0002-v1.1-direction.md`。
+> v1.3 已交付并上线 8080（v1.3.0，2026-12-03）；后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0002-v1.1-direction.md`。
 
 ## 0. 会话开局（必做）
 
@@ -15,11 +15,12 @@
 
 ## 1. 生产与开发隔离（红线）
 
-- **生产：`http://192.168.5.6:8080/`**，由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前 v1.0.0）。
+- **生产：`http://192.168.5.6:8080/`**，由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前 v1.3.0，release `v-2026-12-03T09-41-53-608`；回滚 `v1.2.0`）。
   正在玩的玩家不受源码修改影响；但**不要**在 8080 上直接 `npm run build`（会原地重建 dist，短暂 404 + 版本错配风险）。
 - **发新版本只允许**：`npm run deploy` → 构建到 `.releases/<版本>` → 原子切换 `dist` 符号链接（保留最近 2 版，可回滚）。
   首次迁移（dist 真实目录 → 符号链接）有毫秒级窗口，建议玩家少时执行；之后零窗口。发布需用户确认。
 - **开发服务器 5175**（`npm run dev`，源码实时热更新）只给开发者用，不要发给玩家。
+- **改了 `tools/lan-server.mjs` 必须重启 8080 进程才生效**（dist 内容切换不需要重启；v1.3 发布时踩过：新数据通道需重启后才有）。
 - 服务/后台任务随 DSH 会话生命周期；新会话开场先探活：
   `node -e "fetch('http://127.0.0.1:8080/__health').then(r=>r.json()).then(console.log)"`；
   未存活则 `cd /root/workspace/xiangqi-master && npm run serve:lan`（需要 dist 已存在）。
@@ -46,7 +47,7 @@
 6. **v1.2 已交付（v1.2.0 已上线 8080）**：结算后自动弹「本局收获」+ 一键装备、未读红点/成长时间线、
    棋士画像首次击败解锁、导出对局数据 JSON；达成「一子定乾坤」后「悔棋」变「重开」（悔棋之约）；
    AI 引擎评估/搜索增强 + 十阶重调（configVersion=3，L4-L7 明显变强），新增 `npm run calibrate` / `npm run aibench` 门禁。
-7. **v1.3 已交付（v1.3.0，全门禁通过；发布待用户确认）**：
+7. **v1.3 已交付并上线 8080（v1.3.0，2026-12-03）**：
    1) **AI 再强化**：configVersion=4；eval 热路径重写（评估语义不变、同节点更快）、`exactRoot` 短时限全窗（≤400ms）、
       L6-L10 减失误/加深/评分带上移（L1-L3 不动）；新增 `npm run playoff`（新 vs v1.2.0 快照同时间自对弈，30 局得分率 65% PASS）；
       calibrate/aibench/L10 时限全过，详见 docs/TUNING.md「v1.3 实测数据」。
@@ -101,7 +102,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：发布 v1.3.0（待用户确认）→ 收集新认真局 → 下一轮校准」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：收集 v1.3.0 新认真局（LAN 上传/tuning-report）→ 下一轮数据驱动校准」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

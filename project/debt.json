@@ -3,33 +3,33 @@
   "items": [
     {
       "id": "D-001",
-      "title": "真实玩家对局数据仍未汇总到服务器，AI 无法按真实胜率带做数据驱动校准（本地已可导出 JSON）",
+      "title": "真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）",
       "severity": "P1",
       "area": "ai/data",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.3",
-      "note": "v1.2 已本地记录/难度票/导出；剩余 LAN POST /api/feedback、tuning-report 与玩家导出引导"
+      "planned": "v1.4",
+      "note": "v1.3.0 已上线数据通道（8080 服务器已重启加载新代码，feedbackCount=0，E2E 测试数据已清理）；等待玩家用局域网版认真打并点「上传对局数据」，收到 ≥20 局认真局后关闭本债并进入数据驱动校准"
     },
     {
       "id": "D-010",
-      "title": "calibrate 在快速限时/小样本下高阶近邻（L7-L9）出现反转 WARN，绝对强度缺大样本佐证",
+      "title": "calibrate 快速限时/小样本下高阶近邻仍 WARN；playoff 每阶仅 6 局，L8 小样本噪声大",
       "severity": "P2",
       "area": "ai/calibration",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.3",
-      "note": "可提高高阶对时限/节点预算或引入固定局面定深评分；真实样本优先级更高"
+      "planned": "v1.4",
+      "note": "v1.3 新增 playoff（新 vs v1.2.0 快照同时间对拍，30 局 65% PASS）；下轮扩到每阶 ≥20 局或加长时限再下结论"
     },
     {
       "id": "D-004",
-      "title": "L10 单步约 2.9s（configVersion=3 depth11），长局体感与耗电未真机复核",
+      "title": "L10 单步约 2.9s（configVersion=4 depth12/time 2900ms），长局体感与耗电未真机复核",
       "severity": "P2",
       "area": "perf",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.3",
-      "note": "可做思考时间动态管理；本轮 L10 实测 2901ms/depth7-9，测试 <3.5s 通过"
+      "planned": "v1.4",
+      "note": "v1.3 实测 2900ms/depth7（热限速时 depth6-8）；长局耗电与思考时间动态管理留待下一轮"
     },
     {
       "id": "D-005",
@@ -38,7 +38,7 @@
       "area": "ai",
       "owner": "ai-dev",
       "since": "2026-12-03",
-      "planned": "v1.3",
+      "planned": "v1.4",
       "note": "L8-L10 未启用开局库；结合真实对局补线"
     },
     {
@@ -48,8 +48,8 @@
       "area": "ux",
       "owner": "lead",
       "since": "2026-12-03",
-      "planned": "v1.3",
-      "note": "保存 FEN+历史+计时即可恢复"
+      "planned": "v1.4",
+      "note": "v1.4 候选第一项：保存 FEN+历史+计时即可恢复"
     },
     {
       "id": "D-009",
@@ -58,8 +58,8 @@
       "area": "ui/cosmetics",
       "owner": "ui-dev",
       "since": "2026-12-03",
-      "planned": "v1.3",
-      "note": "v1.2 已做未读红点/成长时间线/导出；证书与动画未做"
+      "planned": "v1.4",
+      "note": "v1.3 已做成长可视化二期基础（view-model/详情面板）；证书与动画未做"
     },
     {
       "id": "D-007",
@@ -68,7 +68,7 @@
       "area": "pwa",
       "owner": "ui-dev",
       "since": "2026-12-03",
-      "planned": "v1.3",
+      "planned": "v1.4",
       "note": "静态构建已支持，加 SW 需缓存策略"
     }
   ]
