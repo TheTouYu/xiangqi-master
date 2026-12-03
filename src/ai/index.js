@@ -188,9 +188,11 @@ export function findBestMove(pos, levelId, options = {}) {
     maxDepth,
     minDepth: 1,
     timeMs: searchTimeMs,
-    // 短时限（≤120ms，校准/超快棋）时根着法全窗口评分，避免浅层窄窗排序误差；
-    // 正常对局（L3 起 timeMs ≥180）不受影响，基线行为不变。
-    exactRoot: eff.noise > 0 || maxDepth <= 2 || timeMs <= 120,
+    // v1.3：短时限（≤400ms，校准/新旧对拍/超快棋）根着法一律全窗口评分。
+    // v1.2 只在 ≤120ms 时全窗；但 L9/L10 的 noise=0 会让 121-400ms 区间退化为窄窗根评分，
+    // 低深度下根着法只有上界、pickRoot 排序错选（实测同时间对拍 L10 1-11）。全窗后 11-1。
+    // 正常对局（L4 起 noise>0 本就全窗；L9/L10 timeMs 2500+ > 400）行为不变。
+    exactRoot: eff.noise > 0 || maxDepth <= 2 || timeMs <= 400,
     deterministic,
     // 校准工具用：固定节点预算（不传则按时间/确定性规则）
     nodeLimit: opts.nodeLimit,

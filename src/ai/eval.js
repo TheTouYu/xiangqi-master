@@ -13,50 +13,90 @@ const ROOK_CANNON_W = 14;
 const CONNECTED_PAWN = 7;
 const DOUBLED_PAWN = 10;
 
+const RAYS = new Array(90);
+{
+  const DX = [1, -1, 0, 0];
+  const DY = [0, 0, 1, -1];
+  for (let sq = 0; sq < 90; sq++) {
+    const x = sq % 9;
+    const y = (sq / 9) | 0;
+    const list = new Array(4);
+    for (let d = 0; d < 4; d++) {
+      const ray = [];
+      let nx = x + DX[d];
+      let ny = y + DY[d];
+      while (nx >= 0 && nx <= 8 && ny >= 0 && ny <= 9) {
+        ray.push(ny * 9 + nx);
+        nx += DX[d];
+        ny += DY[d];
+      }
+      list[d] = ray;
+    }
+    RAYS[sq] = list;
+  }
+}
+const HORSE_STEPS = new Array(90);
+{
+  const HD = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
+  for (let sq = 0; sq < 90; sq++) {
+    const x = sq % 9;
+    const y = (sq / 9) | 0;
+    const hs = [];
+    for (let i = 0; i < 8; i++) {
+      const dx = HD[i][0];
+      const dy = HD[i][1];
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || nx > 8 || ny < 0 || ny > 9) continue;
+      const lx = dx === 2 ? 1 : dx === -2 ? -1 : 0;
+      const ly = dy === 2 ? 1 : dy === -2 ? -1 : 0;
+      hs.push(ny * 9 + nx, (y + ly) * 9 + (x + lx));
+    }
+    HORSE_STEPS[sq] = hs;
+  }
+}
+
 function rookMobility(b, sq) {
-  const y = (sq / 9) | 0, x = sq - y * 9;
+  const rays = RAYS[sq];
   let n = 0;
   for (let d = 0; d < 4; d++) {
-    let nx = x + ROOK_D[d][0], ny = y + ROOK_D[d][1];
-    while (nx >= 0 && nx <= 8 && ny >= 0 && ny <= 9) {
-      const q = b[ny * 9 + nx];
+    const ray = rays[d];
+    for (let i = 0; i < ray.length; i++) {
+      const q = b[ray[i]];
       n++;
       if (q !== 0) break;
-      nx += ROOK_D[d][0]; ny += ROOK_D[d][1];
     }
   }
   return n;
 }
 
 function cannonMobility(b, sq) {
-  const y = (sq / 9) | 0, x = sq - y * 9;
+  const rays = RAYS[sq];
   let n = 0;
   for (let d = 0; d < 4; d++) {
-    let nx = x + ROOK_D[d][0], ny = y + ROOK_D[d][1];
+    const ray = rays[d];
     let screen = false;
-    while (nx >= 0 && nx <= 8 && ny >= 0 && ny <= 9) {
-      const q = b[ny * 9 + nx];
+    for (let i = 0; i < ray.length; i++) {
+      const q = b[ray[i]];
       if (!screen) {
         if (q === 0) n++;
         else screen = true;
-      } else if (q !== 0) { n++; break; }
-      nx += ROOK_D[d][0]; ny += ROOK_D[d][1];
+      } else if (q !== 0) {
+        n++;
+        break;
+      }
     }
   }
   return n;
 }
 
 function horseMobility(b, sq, red) {
-  const y = (sq / 9) | 0, x = sq - y * 9;
+  const steps = HORSE_STEPS[sq];
   let n = 0;
-  for (let i = 0; i < 8; i++) {
-    const dx = HORSE_D[i][0], dy = HORSE_D[i][1];
-    const nx = x + dx, ny = y + dy;
-    if (nx < 0 || nx > 8 || ny < 0 || ny > 9) continue;
-    const lx = dx === 2 ? 1 : dx === -2 ? -1 : 0;
-    const ly = dy === 2 ? 1 : dy === -2 ? -1 : 0;
-    if (b[(y + ly) * 9 + (x + lx)] !== 0) continue;
-    const q = b[ny * 9 + nx];
+  for (let i = 0; i < steps.length; i += 2) {
+    const to = steps[i];
+    if (b[steps[i + 1]] !== 0) continue;
+    const q = b[to];
     if (q === 0 || (q > 0) !== red) n++;
   }
   return n;

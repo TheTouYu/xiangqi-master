@@ -6,7 +6,7 @@
   "timeMs": 100,
   "positions": 32
  },
- "generatedAt": "2026-12-03T08:09:38.554Z",
+ "generatedAt": "2026-12-03T09:23:48.463Z",
  "runs": [
   {
    "id": "p01",
@@ -18,7 +18,7 @@
    "score": 29999,
    "depth": 1,
    "nodes": 2,
-   "timeMs": 4.06,
+   "timeMs": 1.49,
    "mate": 1
   },
   {
@@ -31,7 +31,7 @@
    "score": 29997,
    "depth": 1,
    "nodes": 31,
-   "timeMs": 4.92,
+   "timeMs": 14.3,
    "mate": 3
   },
   {
@@ -44,7 +44,7 @@
    "score": 39,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 210.61,
+   "timeMs": 249.28,
    "mate": null
   },
   {
@@ -57,7 +57,7 @@
    "score": 84,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 145.88,
+   "timeMs": 140.6,
    "mate": null
   },
   {
@@ -70,7 +70,7 @@
    "score": 29997,
    "depth": 2,
    "nodes": 144,
-   "timeMs": 3.28,
+   "timeMs": 2.93,
    "mate": 3
   },
   {
@@ -83,7 +83,7 @@
    "score": 592,
    "depth": 8,
    "nodes": 20480,
-   "timeMs": 55.89,
+   "timeMs": 84.76,
    "mate": null
   },
   {
@@ -96,7 +96,7 @@
    "score": 29999,
    "depth": 2,
    "nodes": 35,
-   "timeMs": 0.6,
+   "timeMs": 0.8,
    "mate": 1
   },
   {
@@ -109,7 +109,7 @@
    "score": 29999,
    "depth": 1,
    "nodes": 20,
-   "timeMs": 0.16,
+   "timeMs": 0.25,
    "mate": 1
   },
   {
@@ -122,7 +122,7 @@
    "score": 29997,
    "depth": 4,
    "nodes": 1664,
-   "timeMs": 2.77,
+   "timeMs": 4.56,
    "mate": 3
   },
   {
@@ -135,7 +135,7 @@
    "score": 29997,
    "depth": 4,
    "nodes": 650,
-   "timeMs": 2.96,
+   "timeMs": 5.16,
    "mate": 3
   },
   {
@@ -148,7 +148,7 @@
    "score": 29997,
    "depth": 3,
    "nodes": 25,
-   "timeMs": 0.35,
+   "timeMs": 0.43,
    "mate": 3
   },
   {
@@ -161,7 +161,7 @@
    "score": 29997,
    "depth": 4,
    "nodes": 3086,
-   "timeMs": 11.75,
+   "timeMs": 20.08,
    "mate": 3
   },
   {
@@ -174,7 +174,7 @@
    "score": -48,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 60.32,
+   "timeMs": 83.43,
    "mate": null
   },
   {
@@ -187,7 +187,7 @@
    "score": 311,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 65.71,
+   "timeMs": 96.84,
    "mate": null
   },
   {
@@ -200,7 +200,7 @@
    "score": 522,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 89.7,
+   "timeMs": 93.44,
    "mate": null
   },
   {
@@ -213,7 +213,7 @@
    "score": -10,
    "depth": 4,
    "nodes": 20480,
-   "timeMs": 59.06,
+   "timeMs": 80.51,
    "mate": null
   },
   {
@@ -226,7 +226,7 @@
    "score": 258,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 54.7,
+   "timeMs": 98.62,
    "mate": null
   },
   {
@@ -239,7 +239,7 @@
    "score": 79,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 47.09,
+   "timeMs": 65.07,
    "mate": null
   },
   {
@@ -252,7 +252,7 @@
    "score": 202,
    "depth": 4,
    "nodes": 20480,
-   "timeMs": 52.62,
+   "timeMs": 65.27,
    "mate": null
   },
   {
@@ -265,7 +265,7 @@
    "score": 572,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 117.96,
+   "timeMs": 100.42,
    "mate": null
   },
   {
@@ -278,7 +278,7 @@
    "score": 76,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 176.33,
+   "timeMs": 148.76,
    "mate": null
   },
   {
@@ -291,7 +291,7 @@
    "score": 1511,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 167.58,
+   "timeMs": 78.22,
    "mate": null
   },
   {
@@ -304,7 +304,7 @@
    "score": 989,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 50.4,
+   "timeMs": 73.97,
    "mate": null
   },
   {
@@ -317,7 +317,7 @@
    "score": 382,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 47.06,
+   "timeMs": 69.61,
    "mate": null
   },
   {
@@ -330,7 +330,7 @@
    "score": -255,
    "depth": 7,
    "nodes": 20480,
-   "timeMs": 56.38,
+   "timeMs": 106.49,
    "mate": null
   },
   {
@@ -343,7 +343,7 @@
    "score": -392,
    "depth": 2,
    "nodes": 20480,
-   "timeMs": 78.98,
+   "timeMs": 75.68,
    "mate": null
   },
   {
@@ -356,7 +356,7 @@
    "score": 495,
    "depth": 1,
    "nodes": 175535,
-   "timeMs": 535.47,
+   "timeMs": 774.73,
    "mate": null
   },
   {
@@ -369,7 +369,7 @@
    "score": 1028,
    "depth": 4,
    "nodes": 20480,
-   "timeMs": 52.6,
+   "timeMs": 90,
    "mate": null
   },
   {
@@ -382,7 +382,7 @@
    "score": 549,
    "depth": 1,
    "nodes": 49254,
-   "timeMs": 183.19,
+   "timeMs": 199.64,
    "mate": null
   },
   {
@@ -395,7 +395,7 @@
    "score": 1040,
    "depth": 3,
    "nodes": 20480,
-   "timeMs": 43.12,
+   "timeMs": 98.02,
    "mate": null
   },
   {
@@ -408,7 +408,7 @@
    "score": -177,
    "depth": 1,
    "nodes": 20480,
-   "timeMs": 58.68,
+   "timeMs": 91.71,
    "mate": null
   },
   {
@@ -421,7 +421,7 @@
    "score": -136,
    "depth": 1,
    "nodes": 72868,
-   "timeMs": 185.86,
+   "timeMs": 284.12,
    "mate": null
   }
  ]

@@ -1,8 +1,8 @@
 // src/game/player-model.js — 本地棋力评估（Elo-lite + 不确定度 RD），只用于展示与推荐，不参与任何棋局判定。
 // 红线：不联网、不上传个人身份；推荐挑战阶只是建议，解锁仍必须赢。
 
-/** 各阶对手基准分（与 src/ai/levels.js 的 rating 同步，测试会核对）。 */
-export const OPPONENT_RATINGS = [1285, 1420, 1550, 1690, 1830, 1960, 2085, 2200, 2310, 2430];
+/** 各阶对手基准分（与 src/ai/levels.js 的 rating 同步，测试会核对；v1.3 configVersion=4 起 L4-L10 上移）。 */
+export const OPPONENT_RATINGS = [1285, 1420, 1550, 1700, 1845, 1985, 2120, 2250, 2355, 2455];
 
 /** 推荐挑战阶：棋力分达到对手基准分即建议挑战下一阶（只是建议，不影响解锁）。 */
 

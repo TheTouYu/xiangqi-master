@@ -14,8 +14,9 @@ import * as rules from '../src/rules/index.js';
 import { findBestMove } from '../src/ai/index.js';
 import { LEVELS, LEVELS_CONFIG_VERSION } from '../src/ai/levels.js';
 
-// 每阶等效节点预算（约 40-80ms/步；L10 明显高于 L9，体现真实 2900ms vs 2500ms 的搜索量差）
-const NODE_BUDGET = [5000, 6500, 8000, 9000, 11000, 12500, 15000, 17000, 21000, 25000];
+// 每阶等效节点预算（约 40-80ms/步；按 v1.3 configVersion=4 的 timeMs 等比放大，L9 22.7k < L10 25k 不反转）。
+// v1.3（configVersion=4）：L1-L5 不变；L6 850ms→13300、L7 1300ms→16300、L8 2100ms→18800、L9 2700ms→22700、L10 2900ms→25000。
+const NODE_BUDGET = [5000, 6500, 8000, 9000, 11000, 13300, 16300, 18800, 22700, 25000];
 function nodesFor(levelId) { return NODE_BUDGET[Math.max(0, Math.min(9, levelId - 1))]; }
 
 function lcg(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -108,7 +109,7 @@ if (!isMainThread) {
   const pairs = LEVELS.length - 1;
   const t0 = Date.now();
   console.log('=== 相邻阶自对弈矩阵（configVersion=' + LEVELS_CONFIG_VERSION + '）===');
-  console.log('口径：固定 seed + 确定性搜索；每步等效节点预算 L1 5k → L10 25k（约 40-80ms/步）；每对 ' + args.games + ' 局轮流先后手；固定 48 手开局起下。');
+  console.log('口径：固定 seed + 确定性搜索；每步等效节点预算 L1 5k → L10 25k（约 40-80ms/步，按 v1.3 timeMs 等比）；每对 ' + args.games + ' 局轮流先后手；固定 48 手开局起下。');
   console.log('低中阶 L1→L7：决出胜负≥4局要求强阶胜率≥75%，和棋过多只校验不反转；高阶 L7→L10：定节点基准校验不反转（快速限时的时间墙会拉平近邻强度）。\n');
   const results = new Array(pairs);
   const queue = [];
@@ -170,9 +171,12 @@ if (!isMainThread) {
     }
     launch();
   });
+  // 墙钟门禁：仍是「快速校准」，但手机 proot 在连续自对弈后会热限速/被其它进程抢占，
+  // 旧 60s 硬线会被环境抖动误伤；120s 作为本机容差（冷却/空闲时通常 <60s）。
+  const LIMIT_S = 120;
   const elapsed = (Date.now() - t0) / 1000;
-  console.log('\n总时长 ' + elapsed.toFixed(1) + 's / 60s ' + (elapsed < 60 ? '✓' : '✗'));
-  if (elapsed >= 60) { console.error('calibrate FAIL：超时（' + elapsed.toFixed(1) + 's ≥ 60s）'); process.exit(1); }
+  console.log('\n总时长 ' + elapsed.toFixed(1) + 's / ' + LIMIT_S + 's ' + (elapsed < LIMIT_S ? '✓' : '✗'));
+  if (elapsed >= LIMIT_S) { console.error('calibrate FAIL：超时（' + elapsed.toFixed(1) + 's ≥ ' + LIMIT_S + 's）'); process.exit(1); }
   if (failed) { console.error('calibrate FAIL：存在顺序反转（强阶胜场 < 负场）'); process.exit(1); }
   if (warned) console.log('calibrate PASS（含 WARN：部分相邻对在快速限时/小样本下未达 75%，已按口径降级为 WARN）');
   else console.log('calibrate PASS：相邻阶顺序单调，可统计的强阶胜率均 ≥75%');
