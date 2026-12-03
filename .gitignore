@@ -6,3 +6,5 @@ dist/
 .kind/
 .releases/
 .dist.tmp-*
+
+project/tasks/*.context.md
