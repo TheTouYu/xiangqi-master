@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T16:15:20+08:00",
-  "phase": "v1.2.0 已发布（局域网 8080）：收获被看见（自动弹层/一键装备/未读/悔棋之约）+ AI 引擎与十阶强化",
+  "updatedAt": "2026-12-03T16:30:38+08:00",
+  "phase": "v1.2.0 已发布；v1.3 启动：AI 再强化（真实对局参考）+ 棋士成长可视化（选关页一眼可见）",
   "goals": [
     {
       "id": "G1",
@@ -29,7 +29,7 @@
     },
     {
       "id": "G5",
-      "title": "P1 数据闭环：本地对局记录/难度票/导出已完成；LAN /api/feedback + tuning-report 待做",
+      "title": "P1 数据闭环：本地记录/难度票/导出已完成；LAN /api/feedback + tuning-report 待做",
       "status": "active",
       "priority": 5
     },
@@ -47,63 +47,79 @@
     },
     {
       "id": "G8",
-      "title": "v1.1 验收与原子发布（v1.1.0）",
+      "title": "v1.2 收获感知 + 悔棋之约 + AI 首轮强化（v1.2.0 已发布）",
       "status": "done",
       "priority": 8
     },
     {
       "id": "G9",
-      "title": "v1.2 收获感知 + 悔棋之约 + AI 强化（v1.2.0 已发布）",
-      "status": "done",
+      "title": "v1.3 AI 再强化：真实对局参考 + 引擎/搜索/评估 + L6-L10 提升（新旧自对弈验证）",
+      "status": "active",
       "priority": 9
     },
     {
       "id": "G10",
-      "title": "v1.3 真实样本校准与体验打磨（LAN 反馈/中断恢复/证书/性能）",
+      "title": "v1.3 棋士成长可视化：选关/对手选择页一眼看到 AI 当前成长状态（评级/成长偏移/复盘次数/记住杀型/手风/阶段）",
       "status": "active",
       "priority": 10
     }
   ],
   "nextActions": [
-    "引导玩家导出对局数据（棋缘→档案→导出 JSON）或补 LAN /api/feedback+tuning-report，攒 ≥30 局真实难度票后再单档校 AI；然后做对局中断恢复/离线缓存/证书动画，并复核 L10 耗电与收获弹层是否打断操作",
-    "引导玩家用「棋缘→棋力档案→导出对局数据」导出本地 JSON（或实现 LAN POST /api/feedback + tuning-report），汇总真实难度票与胜负样本",
-    "样本 ≥30 后按目标胜率带校验十阶（先 calibrate/aibench 门禁）；中段仍偏难/偏易再单档调参并记 docs/TUNING.md",
-    "体验债：对局中断恢复（刷新/切后台不丢局）、Service Worker 离线缓存、L10 思考时间与耗电真机复核",
-    "收藏扩展：通关证书 PNG、NEW 首次入场动画/音效、更多皮肤/画像；观察「本局收获」弹层是否打断难度票操作",
-    "AI 进阶（可选）：坏着挖掘与防守评分偏移、自对弈参数搜索/NNUE-lite；calibrate 高阶对改更长时限口径"
+    "v1.3：AI 再强化（引擎+L6-L10，参考认真局；新旧自对弈≥20局+calibrate/aibench+L10时限）与棋士成长可视化（先冻结纯函数 view-model 契约，再 ui-dev 选关页展示评级/成长偏移/复盘次数/杀型/手风/成长阶段）；固定导出路径或补 LAN 上传",
+    "先读玩家真实数据：/sdcard/Download/xiangqi-v1.2-数据.json（备份 /sdcard/Download/DSH-Go/棋圣象棋/玩家数据-2026-12-03.json）；认真局=每手≥3s（14 局：L6 1W1L、L7 1W、L8 1W3L、L9 0W6L），快速局忽略；复盘见 docs/PLAYER-DATA-2026-12-03.md",
+    "AI 再强化：以认真局为参考，继续引擎/搜索/评估增强与 L6-L10 重调（L1-L3 保持新手友好）；目标新配置 vs v1.2 同时间自对弈 ≥20 局胜率明显 >50%，并过 npm run calibrate + npm run aibench + L10<3.5s；记录 docs/TUNING.md",
+    "成长可视化：新增纯函数 view-model 模块（建议 src/game/ai-growth-view.js，只读 levels/band + progress.aiMemory + persona profile），选关页每行/详情突出展示：当前评级/成长偏移、已复盘 N 次、学会的杀型/换谱、今日手风、成长阶段/进度条；只展示、不影响棋局与信息量",
+    "模块化实施：先改 docs/CONTRACT.md 冻结 view-model 字段与选关交互，再按写域并行 ai-dev（src/ai/**+test/ai）与 ui-dev（src/render/** + scenes levels/menu/collection），Lead 负责 progress/app/play/集成/测试/发布",
+    "数据通道：固定导出文件名/路径（如 /sdcard/Download/xiangqi-数据.json）或实现 LAN POST /api/feedback + tuning-report，避免再遇到浏览器缓存 URI 不可读"
   ],
   "constraints": [
-    "公平竞技：外观/称号/成就只影响展示；不做对局内动态放水/加难；联网仅局域网匿名可选",
+    "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
     "AI 人格/成长必须落在硬评分带内（同阶最坏 < 下一阶最坏），L1-L3 不学习；可关闭、有披露",
-    "AI 调参单源 src/ai/levels.js + configVersion；一次一档；改后必须跑 npm test + npm run calibrate + npm run aibench 并记 docs/TUNING.md",
+    "AI 调参单源 src/ai/levels.js + configVersion；一次一档；改后必须 npm test + npm run calibrate + npm run aibench 并记 docs/TUNING.md",
     "生产隔离：8080 只读 dist（.releases 符号链接）；发布只用 npm run deploy（原子、可回滚），先验收",
     "零运行时依赖；360×640 中文 UI；worker/import 链禁止 top-level await；存档 v2 自动迁移",
-    "docs/CONTRACT.md 冻结接口；破坏性变更先改契约；本局收获必须主动呈现且可一键装备"
+    "模块化红线：新能力先加纯函数/独立模块（view-model、growth 展示层），不改对局核心；禁止在场景里堆重复逻辑"
   ],
   "knownRisks": [
-    "calibrate 快速限时下高阶近邻差异小：L7→L8、L8→L9 出现小样本反转（仅 WARN），真实绝对强度只有小样本新旧对比佐证",
-    "真实玩家数据仍只在各自浏览器本地，未汇总到服务器；本轮 AI 重调依据是单个真人叙事样本，仍需 ≥30 局难度票验证",
-    "L10 约 2.9s/步，长局体感与耗电未真机复核；无对局中断恢复，刷新/切后台会丢当前局",
-    "「本局收获」自动弹层（约 2.2s 后）可能打断玩家立即点难度票/下一局，需观察是否要延迟或改为横幅提示",
-    "皮肤可读性靠截图人工检查；未做自动对比度门禁；证书 PNG/更多皮肤未做"
+    "玩家数据获取方式脆弱：粘贴的 file:///Android/data/mark.via 缓存不可读；本次实际导出在 /sdcard/Download 可读；下轮需固定导出路径或 LAN 上传",
+    "认真局样本仅 14 局（>=3s/手，集中 L6-L9，未达 30），AI 调参只作方向参考、勿过度拟合；快速局不可用",
+    "成长可视化若设计过度可能泄露 AI 内部信息或变成数值攀比；只展示玩家已能感知的成长（复盘/杀型/手风/评级带），不透露搜索细节",
+    "AI 再强化会让 L8-L10 更难，需保留可赢路径、难度票与「换低一阶」建议，避免挫败",
+    "calibrate 快速限时下高阶近邻差异小（L7-L9 小样本反转 WARN），绝对强度需新旧自对弈/固定局面佐证",
+    "L10 约 2.9s/步，长局耗电未真机复核；无对局中断恢复，刷新/切后台丢局"
   ],
   "metrics": {
     "version": "1.2.0",
     "tests": 82,
-    "perft3": 79666,
     "snapshotScenarios": 17,
     "headlessFrameMsDpr2": 2.96,
     "levelsConfigVersion": 3,
-    "l10TimeMs": 2901,
-    "l10Depth": "7（开局）/9（中局）",
     "calibrate": "PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）",
-    "aibench": "PASS 32 局面 / 2456ms / move 变化 0",
-    "engineDeltaSmallSample": "同阶同 seed 新旧自对弈：新 60%（8 局）/ 66.7%（Lead 6 局仅换引擎）",
-    "achievements": 20,
-    "boardSkins": 6,
-    "pieceSkins": 5,
-    "titles": 6,
-    "rewardFlow": "结算后自动弹「本局收获」+ 一键装备 + 未读红点 + 成长时间线 + 导出数据",
+    "aibench": "PASS 32 局面 / 2456ms",
+    "playerData": {
+      "exportPath": "/sdcard/Download/xiangqi-v1.2-数据.json",
+      "exportedAt": "2026-12-03T08:26:56Z",
+      "matches": 23,
+      "clearedLevels": "1-8",
+      "playerRating": 1480,
+      "seriousMatches": 14,
+      "seriousByLevel": {
+        "6": "1W1L",
+        "7": "1W",
+        "8": "1W3L",
+        "9": "0W6L"
+      },
+      "difficultyVotes": {
+        "tooEasy": 3,
+        "justRight": 0,
+        "tooHard": 0
+      },
+      "aiMemory": {
+        "6": "1 次/闷宫",
+        "7": "1 次/双车错",
+        "8": "1 次/双车错"
+      }
+    },
     "productionVersion": "1.2.0",
     "productionUrl": "http://192.168.5.6:8080/"
   },

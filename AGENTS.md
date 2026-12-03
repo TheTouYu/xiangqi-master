@@ -46,8 +46,13 @@
 6. **v1.2 已交付（v1.2.0 已上线 8080）**：结算后自动弹「本局收获」+ 一键装备、未读红点/成长时间线、
    棋士画像首次击败解锁、导出对局数据 JSON；达成「一子定乾坤」后「悔棋」变「重开」（悔棋之约）；
    AI 引擎评估/搜索增强 + 十阶重调（configVersion=3，L4-L7 明显变强），新增 `npm run calibrate` / `npm run aibench` 门禁。
-7. **v1.3 方向**：真实玩家样本校准（LAN /api/feedback + tuning-report + 导出数据回收）、对局中断恢复/离线缓存、
-   证书与收藏动画、L10 性能与耗电复核。
+7. **v1.3 方向（下一轮只做两件事）**：
+   1) **AI 再强化**：以玩家真实对局数据为参考（可读 `/sdcard/Download/xiangqi-v1.2-数据.json`，复盘见 docs/PLAYER-DATA-2026-12-03.md；
+      认真局=每手≥3s：L6 1W1L、L7 1W、L8 1W3L、L9 0W6L），继续引擎/搜索/评估增强与 L6-L10 重调；
+      要求新旧自对弈（同时间、≥20 局）明显 >50%，并过 calibrate/aibench/L10 时限。
+   2) **棋士成长可视化**：选关/选择对手时一眼看到该棋士当前成长状态（评级、成长偏移、已复盘次数、学会的杀型/换谱、
+      今日手风、成长阶段/进度条），视觉上突出「AI 会长大」；先冻结纯函数 view-model 契约再并行 UI。
+   数据通道：固定导出名/路径或补 LAN `POST /api/feedback`，避免浏览器缓存 URI 不可读的问题。
 
 ## 4. 验收（每次提交前）
 
@@ -88,7 +93,7 @@ npm run verify                                 # 文件/导出面/测试/截图 
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 开始第二轮迭代（v1.1）」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §3（第 7 条）继续 v1.3 迭代：AI 再强化 + 棋士成长可视化」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 
