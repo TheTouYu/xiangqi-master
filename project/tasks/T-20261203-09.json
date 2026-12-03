@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-09",
+  "title": "v1.3 AI 再强化：引擎/搜索/评估增强 + L6-L10 重调（configVersion=4）",
+  "role": "ai-dev",
+  "goal": "以玩家认真局数据为参考（L8/L9 是玩家卡点、中段偏弱），继续增强 src/ai 引擎（eval/search/时间管理）并重调 L6-L10；要求同时间预算下新引擎明显强于 v1.2（新旧自对弈 >=20 局胜率明显 >50%），通过 calibrate/aibench/L10<3.5s 门禁，bump LEVELS_CONFIG_VERSION=4，同步 rating/band 与 player-model OPPONENT_RATINGS，记录 docs/TUNING.md。L1-L3 保持新手友好。",
+  "status": "done",
+  "owner": "ai-dev",
+  "scope": [
+    "src/ai/**",
+    "test/ai*.test.js",
+    "docs/TUNING.md"
+  ],
+  "acceptance": [
+    "npm test 全绿；node tools/playoff.mjs --games 24（新 vs v1.2 同时间）胜率明显 >50%；npm run calibrate PASS；npm run aibench PASS（--update 重建基线并提交 project/metrics/aibench.json）；L10 单步 <3.5s 测试通过；docs/TUNING.md 记录改前/改后数据；无破坏性契约变更"
+  ],
+  "depends": [],
+  "branch": "feat/ai-v1.3",
+  "worktree": "/root/workspace/xiangqi-master",
+  "createdAt": "2026-12-03T16:33:48+08:00",
+  "updatedAt": "2026-12-03T17:24:46+08:00",
+  "result": null
+}

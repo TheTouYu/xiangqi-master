@@ -4,7 +4,7 @@
   "title": "P1 对局数据采集与难度反馈闭环",
   "role": "lead",
   "goal": "每局结束记录 match（等级/版本/胜负/手数/用时/悔棋/提示/难度票/匿名设备id）；结算浮层加 太难了/刚好/太简单；设置可开关上传；LAN 服务器新增 POST /api/feedback 写 data/feedback/YYYY-MM.jsonl（4KB 校验、匿名、仅局域网）；提供本地导出 JSON；新增 tools/tuning-report.mjs 汇总 Markdown。不改规则、不碰生产 dist（上线走 npm run deploy）。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/game/telemetry.js",
@@ -26,6 +26,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-03T13:43:25+08:00",
-  "updatedAt": "2026-12-03T13:43:25+08:00",
-  "result": null
+  "updatedAt": "2026-12-03T17:32:16+08:00",
+  "result": "v1.3 完成：导出文件名固定 xiangqi-数据.json；tools/lan-server.mjs 新增 POST /api/feedback（匿名 JSONL 落本机 data/feedback.jsonl，/__health feedbackCount）；棋缘页新增「上传对局数据」；tools/tuning-report.mjs（npm run tuning-report）汇总认真局分阶/难度票/AI 复盘/快照对比；tools/verify.mjs 增加数据通道自检。未联网外发、无个人信息。"
 }

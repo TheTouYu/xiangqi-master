@@ -35,7 +35,7 @@
   - 其余（`src/app.js`、`src/main.js`、`src/game/**`、`src/scenes/play.js`、`tools/**`、`docs/**`、`project/**`、`test/app.test.js`）：Lead
 - 同一写域一个队友；Lead 只改集成接口文件。用 `npm run forge -- task new/claim/close` 管理任务卡。
 
-## 3. 第二轮目标（v1.1 → v1.2 已交付，v1.3 进行中）
+## 3. 第二轮目标（v1.1 → v1.3 已交付，v1.4 待定）
 
 1. **P1 数据闭环**：每局记录 + 结算难度反馈（太难/刚好/太简单）+ 局域网 `POST /api/feedback` + 本地导出 + `tuning-report` 工具。
 2. **P1 校准门禁**：`calibrate`（目标胜率带 × bot 玩家模型）、`aibench`（局面基线）、levels `configVersion`。
@@ -46,27 +46,33 @@
 6. **v1.2 已交付（v1.2.0 已上线 8080）**：结算后自动弹「本局收获」+ 一键装备、未读红点/成长时间线、
    棋士画像首次击败解锁、导出对局数据 JSON；达成「一子定乾坤」后「悔棋」变「重开」（悔棋之约）；
    AI 引擎评估/搜索增强 + 十阶重调（configVersion=3，L4-L7 明显变强），新增 `npm run calibrate` / `npm run aibench` 门禁。
-7. **v1.3 方向（下一轮只做两件事）**：
-   1) **AI 再强化**：以玩家真实对局数据为参考（可读 `/sdcard/Download/xiangqi-v1.2-数据.json`，复盘见 docs/PLAYER-DATA-2026-12-03.md；
-      认真局=每手≥3s：L6 1W1L、L7 1W、L8 1W3L、L9 0W6L），继续引擎/搜索/评估增强与 L6-L10 重调；
-      要求新旧自对弈（同时间、≥20 局）明显 >50%，并过 calibrate/aibench/L10 时限。
-   2) **棋士成长可视化**：选关/选择对手时一眼看到该棋士当前成长状态（评级、成长偏移、已复盘次数、学会的杀型/换谱、
-      今日手风、成长阶段/进度条），视觉上突出「AI 会长大」；先冻结纯函数 view-model 契约再并行 UI。
-   数据通道：固定导出名/路径或补 LAN `POST /api/feedback`，避免浏览器缓存 URI 不可读的问题。
+7. **v1.3 已交付（v1.3.0，全门禁通过；发布待用户确认）**：
+   1) **AI 再强化**：configVersion=4；eval 热路径重写（评估语义不变、同节点更快）、`exactRoot` 短时限全窗（≤400ms）、
+      L6-L10 减失误/加深/评分带上移（L1-L3 不动）；新增 `npm run playoff`（新 vs v1.2.0 快照同时间自对弈，30 局得分率 65% PASS）；
+      calibrate/aibench/L10 时限全过，详见 docs/TUNING.md「v1.3 实测数据」。
+   2) **棋士成长可视化**：纯函数 view-model `src/game/ai-growth-view.js`（契约 §13）+ 选关页行内成长胶囊/阶段进度条/
+      独立「成长」热区 + 成长详情面板 + 顶部成长总览横幅；结算同阶连败 ≥2 给「换低一阶建议」。
+   3) **数据通道（P1 收尾）**：导出名固定 `xiangqi-数据.json`；`tools/lan-server.mjs` 新增 `POST /api/feedback`
+      （匿名快照 → data/feedback.jsonl，仅局域网）+ 棋缘「上传对局数据」按钮 + `npm run tuning-report` 汇总。
+8. **v1.4 候选（待用户确认后立项）**：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、
+   拿到 ≥20 局新认真局后 L6-L10 再校准、成长可视化二期（成长时间线/棋士关系）。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 82 项，全绿
-node tools/snapshot.mjs --scenario all --dpr 2 # 17 场景 → shots/contact.png，用 read_image 亲眼看
+npm test                                      # 当前 94 项，全绿
+node tools/snapshot.mjs --scenario all --dpr 2 # 18 场景 → shots/contact.png，用 read_image 亲眼看
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
-npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（当前 ~3ms/帧，>12ms 需解释）
-npm run calibrate                              # 相邻阶自对弈门禁（PASS 49s；高阶小样本 WARN）
+npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
+npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
 npm run aibench                                # 32 固定局面回归（对比 project/metrics/aibench.json）
-npm run verify                                 # 文件/导出面/测试/截图 一键门禁
+npm run playoff                                # 新 vs v1.2.0 快照同时间自对弈（≥20 局、得分率 ≥55% 才 PASS）
+npm run tuning-report                          # 汇总 LAN 上传的匿名对局快照（认真局分阶/难度票/复盘记忆）
+npm run verify                                 # 文件/导出面/测试/截图/LAN 数据通道 一键门禁
 ```
 
-- 改 AI 必须额外跑 `npm run calibrate` + `npm run aibench`（calibrate 快速限时口径下高阶近邻 WARN 只作观察；aibench 基线文件要随引擎改进 `--update` 并提交）。
+- 改 AI 必须额外跑 `npm run calibrate` + `npm run aibench` + `npm run playoff`（calibrate 快速限时口径下高阶近邻 WARN 只作观察；
+  aibench 基线文件要随引擎改进 `--update` 并提交；playoff 用 v1.2.0 快照做同时间对拍，新版变强才允许发布）。
 - 改 UI 必须贴截图路径；同 seed 可复现；棋子/棋盘可读性检查。
 - 小步 commit（`feat(scope): ...`），不提交 `node_modules/ dist/ shots/ .releases/`。
 
@@ -75,7 +81,9 @@ npm run verify                                 # 文件/导出面/测试/截图 
 - `src/ai/levels.js` 是唯一难度源，改参数必须 bump `configVersion`；
 - 每次调整记录到 `docs/TUNING.md`（改前/后胜率、样本量、原因、发布版本）；
 - 一次只动一档（顺序：blunder/noise → timeMs → book → depth → 引擎代码）；
-- 样本 <30 的等级只观察，不据此调参；高阶（L8-L10）强度不得因调低阶而下降（aibench 门禁）；
+- 样本 <30 的等级只观察，不据此调参；高阶（L8-L10）强度不得因调低阶而下降（aibench + playoff 门禁）；
+- 手机 proot 会热限速（nps 可掉 3-5 倍）：calibrate 墙钟门禁 120s、L10 测试 timeMs<3500 硬 + depth>=5 下限，
+  深度回归以 aibench 固定节点基线为准；终验要串行跑、避免并发抢 CPU；
 - 规则争议以权威 perft/棋理为准，测试预期错就改测试，不改规则。
 
 ## 6. 工程与环境

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-10",
+  "title": "v1.3 棋士成长可视化：选关页成长状态一眼可见 + 成长详情面板",
+  "role": "ui-dev",
+  "goal": "按 docs/CONTRACT.md §13 与 src/game/ai-growth-view.js 的 GrowthView，改造 src/scenes/levels.js：行内一眼展示评级/成长偏移/复盘次数/学会杀型或换谱/今日手风/阶段进度条；独立热区打开成长详情面板（detailRows+开始对弈+hint）；顶部成长总览横幅突出 AI 会长大；levels.debug 暴露 openGrowth/closeGrowth/growthInfo 供快照。顺带把棋缘导出文件名改为固定 xiangqi-数据.json。只展示不影响棋局。",
+  "status": "done",
+  "owner": "ui-dev",
+  "scope": [
+    "src/render/**",
+    "src/scenes/levels.js",
+    "src/scenes/menu.js",
+    "src/scenes/collection.js"
+  ],
+  "acceptance": [
+    "node tools/snapshot.mjs --scenario levels,levels-growth --dpr 2 截图肉眼通过（成长状态一眼可见、不溢出、中文清晰）；npm test 全绿；--scenario all 不崩；levels.debug.openGrowth/growthInfo 可用；截图路径回传 Lead"
+  ],
+  "depends": [],
+  "branch": "feat/ui-growth",
+  "worktree": "/root/workspace/xiangqi-master",
+  "createdAt": "2026-12-03T16:36:52+08:00",
+  "updatedAt": "2026-12-03T16:46:25+08:00",
+  "result": "levels 成长可视化 + collection 数据通道完成；npm test 94/94；snapshot all 18 场景通过；截图 shots/levels.png shots/levels-growth.png；debug growthInfo/growthButtonRect 已实现并通过无头 tap 自测"
+}

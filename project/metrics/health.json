@@ -1,45 +1,53 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T08:30:38.381Z",
-  "gitHead": "aceedf7",
+  "generatedAt": "2026-12-03T09:33:00.467Z",
+  "gitHead": "f78d01f",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "82/82（rules 30 · ai 24 · app 28）"
+      "detail": "94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）"
     },
     "verify": {
       "ok": true,
-      "detail": "文件/导出面/测试/截图 全绿"
+      "detail": "文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）"
     },
     "snapshot": {
       "ok": true,
-      "detail": "17 场景 + contact.png（含本局收获/一键装备）"
+      "detail": "18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）"
     },
     "browser": {
       "ok": true,
-      "detail": "dev(5175)+生产(8080) v1.2 E2E · worker=true · 收获弹层/一键装备/未读/导出下载 · 零 console 错误"
+      "detail": "dev(5175) v1.3 E2E：成长热区→面板→关闭、锁阶面板、换低一阶建议、数据通道降级、Worker=true、导出 xiangqi-数据.json、零 console 错误"
     },
     "bench": {
       "ok": true,
-      "avgMs": 2.96,
-      "detail": "无头软件 canvas dpr2"
+      "avgMs": 7.3,
+      "detail": "无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测"
     },
     "build": {
       "ok": true,
-      "detail": "dist v1.2.0 · .releases 原子发布（保留 v1.1.0 可回滚）"
+      "detail": "v1.3.0 deploy --dry-run 构建+校验通过（.releases/v-2026-12-03T09-31-50-731），dist 仍指向 v1.2.0"
     },
     "aiCalibrate": {
       "ok": true,
-      "detail": "npm run calibrate PASS 49.3s（硬门禁 L10 3:1 L9；高阶小样本 WARN）"
+      "detail": "npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）"
     },
     "aiBench": {
       "ok": true,
-      "detail": "npm run aibench PASS 32 局面 2456ms · move 变化 0"
+      "detail": "npm run aibench PASS 32 局面 2738ms · move 变化 0/32"
+    },
+    "aiPlayoff": {
+      "ok": true,
+      "detail": "npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%"
+    },
+    "lanFeedback": {
+      "ok": true,
+      "detail": "verify 内自检：POST 落盘 + 非法 400 + tuning-report ok；data/feedback.jsonl 尚无真实上传"
     }
   },
   "snapshots": {
-    "count": 17,
+    "count": 18,
     "contact": "shots/contact.png"
   },
   "production": {
