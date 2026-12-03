@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:08:56+08:00",
+  "updatedAt": "2026-12-03T14:10:24+08:00",
   "phase": "v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长",
   "goals": [
     {
@@ -53,12 +53,12 @@
     }
   ],
   "nextActions": [
+    "玩家试玩收集难度票；补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench 后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展",
     "玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展",
     "玩家试玩 v1.1：用结算三档难度票与 matchHistory/feedbackStats 收集真实手感；先观察样本 ≥30 再调 AI",
     "补完 P1 剩余：局域网 POST /api/feedback（匿名、4KB 校验）+ 本地导出 JSON + tools/tuning-report；calibrate/aibench 门禁",
     "有真实反馈后按目标胜率带调参：一次一档（blunder/noise → timeMs → 开局库 → depth），记录 docs/TUNING.md",
-    "收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）",
-    "体验债：对局中断恢复（刷新/切后台不丢局）、Service Worker 离线缓存；L10 思考时间管理"
+    "收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）"
   ],
   "constraints": [
     "公平竞技：外观/称号/成就不得影响棋局与信息量；不做对局内动态放水/加难",

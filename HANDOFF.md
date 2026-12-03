@@ -9,7 +9,7 @@
 
 xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长
 - 目标：active 1 个 · 开放 P0/P1 债务 2 个 · 健康数据 ok
-- 交接：branch master · head 2eb96fe · 工作区 有未提交改动
+- 交接：branch master · head c65aad3 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -24,22 +24,22 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 
 ### 下一步
 
-1. 玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展
-2. 玩家试玩 v1.1：用结算三档难度票与 matchHistory/feedbackStats 收集真实手感；先观察样本 ≥30 再调 AI
-3. 补完 P1 剩余：局域网 POST /api/feedback（匿名、4KB 校验）+ 本地导出 JSON + tools/tuning-report；calibrate/aibench 门禁
-4. 有真实反馈后按目标胜率带调参：一次一档（blunder/noise → timeMs → 开局库 → depth），记录 docs/TUNING.md
-5. 收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）
-6. 体验债：对局中断恢复（刷新/切后台不丢局）、Service Worker 离线缓存；L10 思考时间管理
+1. 玩家试玩收集难度票；补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench 后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展
+2. 玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展
+3. 玩家试玩 v1.1：用结算三档难度票与 matchHistory/feedbackStats 收集真实手感；先观察样本 ≥30 再调 AI
+4. 补完 P1 剩余：局域网 POST /api/feedback（匿名、4KB 校验）+ 本地导出 JSON + tools/tuning-report；calibrate/aibench 门禁
+5. 有真实反馈后按目标胜率带调参：一次一档（blunder/noise → timeMs → 开局库 → depth），记录 docs/TUNING.md
+6. 收藏扩展：通关证书 PNG、换肤过渡、棋缘页滚动与更多皮肤；复盘回放（P3）
 
 ## 3. 最近迭代
 
-### 2026-12-03 · retro R-20261203-02
-- 摘要：v1.1.0「弈境·棋缘」交付并原子发布：AI 棋士人格（10 阶道号/风格/棋训/今日手风/硬评分带）+ 受限成长（L4+ 复盘换谱/坏着记忆/杀型防守，可关有披露）；公平收藏（称号/6 棋盘/5 棋子/20 成就/棋缘四页/AI 棋士录）+ 结算落印仪式与难度票；存档 v2 自动迁移。验证：npm test 79/79、snapshot 15 场景、browser E2E 通过、bench 3.67ms/帧、verify 全绿；8080 已原子切到 v1.1.0（首次迁移完成，旧 dist 保留可回滚）。
-- 提交：3 个（fb7c744..HEAD）
-- 完成：chore: 忽略生成的任务上下文包（*.context.md）；chore(handoff): 同步 health.gitHead 并重建 HANDOFF；chore(v1.1): 第二轮开工包 — AGENTS/任务卡8张/ADR-0002/TUNING/health/handoff
-- 摩擦：[tooling/med] npm test 与 bench/snapshot 并行时旧 L10 时限用例偶发 depth=6，验收需单跑；[team/med] skins.js 启动期按数组顺序校验 id 曾导致启动失败，跨域静态 id 契约应只约束集合
+### 2026-12-03 · retro R-20261203-03
+- 摘要：v1.1.0「弈境·棋缘」交付并原子发布：AI 棋士人格（10 阶道号/风格/棋训/今日手风/硬评分带，configVersion=2）+ 受限成长（L4+ 复盘换谱/坏着记忆/杀型防守，可关有披露）+ 公平收藏（6 棋盘/5 棋子/6 称号/20 成就/棋缘四页/AI 棋士录）+ 结算落印仪式与难度票 + 存档 v2 自动迁移。验证：npm test 79/79、verify 全绿、snapshot 15 场景、browser E2E 通过、bench 3.67ms/帧；8080 原子发布 v1.1.0（首次 dist→releases 迁移完成，可回滚）。
+- 提交：2 个（1e4d321..HEAD）
+- 完成：chore(handoff): v1.1.0 健康数据与交接同步（8080 生产 v1.1.0）；feat(v1.1): 弈境·棋缘 — AI 棋士人格与受限成长 + 公平收藏与落印仪式（v1.1.0）
+- 摩擦：[tooling/med] npm test 与 bench/snapshot 并行时旧 L10 时限用例偶发 depth=6，验收需单跑；[team/med] 跨域静态 id 契约只应约束集合，不能按数组顺序校验（skins.js 曾因此启动失败）
 - 决策：ADR-0001、ADR-0002
-- 下一步：玩家试玩 v1.1 收集难度票；下一轮补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench，然后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展
+- 下一步：玩家试玩收集难度票；补 LAN /api/feedback + 导出 + tuning-report + calibrate/aibench 后按目标胜率带调一档；再做中断恢复/离线缓存与收藏扩展
 
 ### 2026-12-03 · v1.0 首轮交付（中国象棋 + 10 级 AI + 解锁进度）
 - 规则引擎 src/rules/index.js：FEN、伪合法/合法着法、make/unmake、将军/照面/将死/困毙、重复局面/长将/60 回合、中文记谱、isSquareAttacked。
@@ -67,7 +67,7 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 
 - 检查：bench ok · 无头软件 canvas dpr2；browser ok · dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误；build ok · dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）；snapshot ok · 15 场景 + contact.png；test ok · 79/79（rules 30 · ai 24 · app 25）；verify ok · 文件/导出面/测试/截图 全绿
 - 快照：15 个 · shots/contact.png
-- 健康数据 gitHead：2eb96fe（与当前 HEAD 一致）
+- 健康数据 gitHead：2eb96fe（当前 HEAD c65aad3，已过期：重新验证并更新 health.json）
 
 ## 7. 仓库地图
 
@@ -96,9 +96,9 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 
 ## 9. 交接元数据
 
-- git：branch master · head 2eb96fe · dirty true
+- git：branch master · head c65aad3 · dirty true
 - versions：xiangqi-master 1.1.0 · node 24
 - toolkit：game-forge 0.2.0
-- generatedAt：2026-12-03T14:09:58+08:00
-- stats：lines 104 · tokenEstimate 2544
+- generatedAt：2026-12-03T14:10:25+08:00
+- stats：lines 104 · tokenEstimate 2567
 
