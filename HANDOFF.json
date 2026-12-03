@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-03T14:08:57+08:00",
+  "generatedAt": "2026-12-03T14:09:58+08:00",
   "git": {
-    "head": "1e4d321",
+    "head": "2eb96fe",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "2eb96fe feat(v1.1): 弈境·棋缘 — AI 棋士人格与受限成长 + 公平收藏与落印仪式（v1.1.0）",
       "1e4d321 chore: 忽略生成的任务上下文包（*.context.md）",
       "80444fa chore(handoff): 同步 health.gitHead 并重建 HANDOFF",
       "6607bb0 chore(v1.1): 第二轮开工包 — AGENTS/任务卡8张/ADR-0002/TUNING/health/handoff",
-      "fb7c744 docs: v1.1 增补 AI 人格化与受限成长设计（状态波动/复盘学习/评分带）",
-      "06335c3 docs: v1.1 路线图草案（AI 数据校准闭环 + 公平仪式感留存体系）"
+      "fb7c744 docs: v1.1 增补 AI 人格化与受限成长设计（状态波动/复盘学习/评分带）"
     ]
   },
   "phase": "v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长",
@@ -116,37 +116,37 @@
     {
       "id": "T-20261203-03",
       "title": "P1.5 AI 人格化：评分带/风格/开局池/状态波动",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261203-04",
       "title": "P1.5 受限成长：局后复盘/换谱/坏着记忆/杀法防守",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261203-05",
       "title": "P1.5 玩家棋力评估与棋力档案页",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261203-06",
       "title": "P2 收藏基础设施：progress v2/cosmetics 引擎/皮肤 token/装扮页骨架",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261203-07",
       "title": "P2 收藏内容：皮肤/称号/20 成就/通关证书",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261203-08",
       "title": "P2.5 AI 棋士录与收藏打通",
-      "status": "open",
+      "status": "done",
       "owner": null
     }
   ],
@@ -155,7 +155,7 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "54/54（rules 30 · ai 12 · app 12）"
+        "detail": "79/79（rules 30 · ai 24 · app 25）"
       },
       "verify": {
         "ok": true,
@@ -163,28 +163,28 @@
       },
       "snapshot": {
         "ok": true,
-        "detail": "9 场景 + contact.png"
+        "detail": "15 场景 + contact.png"
       },
       "browser": {
         "ok": true,
-        "detail": "dev(5175)+dist(8080) 双通道 E2E · worker=true · 零 console 错误"
+        "detail": "dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误"
       },
       "bench": {
         "ok": true,
-        "avgMs": 2.76,
+        "avgMs": 3.67,
         "detail": "无头软件 canvas dpr2"
       },
       "build": {
         "ok": true,
-        "detail": "dist v1.0.0 · 51 文件 · 1.6MB"
+        "detail": "dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）"
       }
     },
     "snapshots": {
-      "count": 9,
+      "count": 15,
       "contact": "shots/contact.png"
     },
-    "gitHead": "6607bb0",
-    "generatedAt": "2026-12-03T05:43:54.267Z"
+    "gitHead": "2eb96fe",
+    "generatedAt": "2026-12-03T06:09:57.750Z"
   },
   "versions": {
     "xiangqi-master": "1.1.0",
@@ -237,10 +237,6 @@
       "role": "棋盘/棋子皮肤 token（离屏缓存按 token.id 失效）"
     },
     {
-      "path": "src/app.js",
-      "role": "应用总装：场景导航/aiProfile/reviewLoss/设备与每日种子"
-    },
-    {
       "path": "tools/deploy.mjs",
       "role": "原子发布：npm run deploy（构建 .releases + 原子切 dist）"
     }
@@ -256,6 +252,6 @@
   ],
   "stats": {
     "lines": 104,
-    "tokenEstimate": 2533
+    "tokenEstimate": 2544
   }
 }

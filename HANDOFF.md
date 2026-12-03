@@ -9,7 +9,7 @@
 
 xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式感/公平收藏/AI 棋士人格与受限成长
 - 目标：active 1 个 · 开放 P0/P1 债务 2 个 · 健康数据 ok
-- 交接：branch master · head 1e4d321 · 工作区 有未提交改动
+- 交接：branch master · head 2eb96fe · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -65,9 +65,9 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 
 ## 6. 验证与健康
 
-- 检查：bench ok · 无头软件 canvas dpr2；browser ok · dev(5175)+dist(8080) 双通道 E2E · worker=true · 零 console 错误；build ok · dist v1.0.0 · 51 文件 · 1.6MB；snapshot ok · 9 场景 + contact.png；test ok · 54/54（rules 30 · ai 12 · app 12）；verify ok · 文件/导出面/测试/截图 全绿
-- 快照：9 个 · shots/contact.png
-- 健康数据 gitHead：6607bb0（当前 HEAD 1e4d321，已过期：重新验证并更新 health.json）
+- 检查：bench ok · 无头软件 canvas dpr2；browser ok · dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误；build ok · dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）；snapshot ok · 15 场景 + contact.png；test ok · 79/79（rules 30 · ai 24 · app 25）；verify ok · 文件/导出面/测试/截图 全绿
+- 快照：15 个 · shots/contact.png
+- 健康数据 gitHead：2eb96fe（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -82,7 +82,7 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 - src/game/cosmetics.js — 公平收藏定义：6 棋盘/5 棋子/6 称号/20 成就 + 解锁判定
 - src/scenes/collection.js — 棋缘页：棋力档案/收藏/棋士录/荣誉四 Tab
 - src/render/skins.js — 棋盘/棋子皮肤 token（离屏缓存按 token.id 失效）
-- src/app.js — 应用总装：场景导航/aiProfile/reviewLoss/设备与每日种子
+- tools/deploy.mjs — 原子发布：npm run deploy（构建 .releases + 原子切 dist）
 
 ## 8. 协作约束摘要
 
@@ -96,9 +96,9 @@ xiangqi-master v1.1.0（game）· v1.1.0 已发布（局域网 8080）：仪式�
 
 ## 9. 交接元数据
 
-- git：branch master · head 1e4d321 · dirty true
+- git：branch master · head 2eb96fe · dirty true
 - versions：xiangqi-master 1.1.0 · node 24
 - toolkit：game-forge 0.2.0
-- generatedAt：2026-12-03T14:08:57+08:00
-- stats：lines 104 · tokenEstimate 2533
+- generatedAt：2026-12-03T14:09:58+08:00
+- stats：lines 104 · tokenEstimate 2544
 

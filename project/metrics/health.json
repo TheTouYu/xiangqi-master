@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T05:43:54.267Z",
-  "gitHead": "6607bb0",
+  "generatedAt": "2026-12-03T06:09:57.750Z",
+  "gitHead": "2eb96fe",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "54/54（rules 30 · ai 12 · app 12）"
+      "detail": "79/79（rules 30 · ai 24 · app 25）"
     },
     "verify": {
       "ok": true,
@@ -14,29 +14,29 @@
     },
     "snapshot": {
       "ok": true,
-      "detail": "9 场景 + contact.png"
+      "detail": "15 场景 + contact.png"
     },
     "browser": {
       "ok": true,
-      "detail": "dev(5175)+dist(8080) 双通道 E2E · worker=true · 零 console 错误"
+      "detail": "dev(5175) E2E · worker=true · 结算仪式+难度票+棋缘四 Tab · 零 console 错误"
     },
     "bench": {
       "ok": true,
-      "avgMs": 2.76,
+      "avgMs": 3.67,
       "detail": "无头软件 canvas dpr2"
     },
     "build": {
       "ok": true,
-      "detail": "dist v1.0.0 · 51 文件 · 1.6MB"
+      "detail": "dist v1.1.0 · .releases 原子发布 · 首次迁移完成（旧 dist 保留可回滚）"
     }
   },
   "snapshots": {
-    "count": 9,
+    "count": 15,
     "contact": "shots/contact.png"
   },
   "production": {
     "url": "http://192.168.5.6:8080/",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "server": "tools/lan-server.mjs"
   }
 }
