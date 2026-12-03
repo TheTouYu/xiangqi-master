@@ -88,12 +88,21 @@ const server = createServer((req, res) => {
   }
   const ext = extname(filePath).toLowerCase();
   const isHtml = ext === '.html';
+  // 应用代码不做强缓存（文件名无内容哈希），用 ETag 低成本重验证；图片/字体可长缓存。
+  const revalidate = isHtml || ext === '.js' || ext === '.mjs' || ext === '.css' || ext === '.webmanifest' || ext === '.json';
+  const etag = 'W/"' + info.size.toString(16) + '-' + Math.floor(info.mtimeMs).toString(16) + '"';
   const headers = {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Content-Length': info.size,
-    'Cache-Control': isHtml ? 'no-store' : 'public, max-age=600',
+    'Cache-Control': revalidate ? 'no-cache' : 'public, max-age=86400',
+    'ETag': etag,
     'X-Content-Type-Options': 'nosniff',
   };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { 'Cache-Control': headers['Cache-Control'], 'ETag': etag });
+    res.end();
+    return;
+  }
   if (ext === '.html') headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'";
   res.writeHead(200, headers);
   if (req.method === 'HEAD') { res.end(); return; }

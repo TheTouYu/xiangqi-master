@@ -14,7 +14,8 @@
     "browser:verify": "node tools/browser-verify.mjs",
     "bench": "node tools/bench.mjs",
     "gen:icons": "node tools/gen-icons.mjs",
-    "serve:lan": "node tools/lan-server.mjs"
+    "serve:lan": "node tools/lan-server.mjs",
+    "deploy": "node tools/deploy.mjs"
   },
   "dependencies": {
     "game-forge": "file:../game-forge"

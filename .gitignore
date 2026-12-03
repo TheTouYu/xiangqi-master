@@ -4,3 +4,5 @@ examples/tmp/
 *.log
 dist/
 .kind/
+.releases/
+.dist.tmp-*

@@ -56,6 +56,27 @@ npm run serve:lan    # 0.0.0.0:8080，启动时会打印所有可用的局域网
 - 停止：在启动的终端 Ctrl+C；后台运行时可 `pkill -f lan-server.mjs`。
 
 
+## 更新发布（不影响正在游玩的玩家）
+
+- **日常开发完全隔离**：修改 `src/`、跑 `npm test` / `snapshot` / `bench` / `simulate` 都不会碰 `dist/`，
+  已部署的 8080 继续服务冻结版本；正在对局的页面用已加载资源，不受任何影响。
+- **发新版本用原子发布**：
+
+```bash
+npm run deploy              # 构建到 .releases/<版本> → 原子切换 dist 符号链接
+npm run deploy -- --dry-run # 只构建+校验，不上线
+npm run deploy -- --keep=3  # 保留最近 3 个版本（默认 2）
+```
+
+  - 正在对局的页面不中断，新页面/刷新才进入新版本；默认保留旧版本，可回滚：
+    `ln -sfn .releases/<旧版本> .dist.tmp && mv -T .dist.tmp dist`
+  - 首次从真实目录迁移为符号链接有毫秒级窗口（建议玩家少时执行一次），之后切换零窗口。
+  - 发布后**无需重启** 8080 服务器（每请求按路径读取 dist）。
+- **缓存策略**：HTML/JS/CSS/manifest 使用 `no-cache` + ETag 重验证（304），图片/字体长缓存；
+  避免「新 index + 旧脚本」的版本错配。
+- **开发服务器 5175 会实时反映源码并自动刷新**，只用于开发调试，不要发给玩家。
+- 存档在玩家设备的 localStorage（key: `xiangqi:*`），版本更新不影响已有进度。
+
 ## 架构
 
 | 路径 | 职责 |
