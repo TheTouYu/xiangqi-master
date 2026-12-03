@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T21:45:06.265Z",
-  "phase": "v1.0 首轮交付完成：中国象棋 + 10 级 AI + 解锁进度 + 双通道验收",
+  "updatedAt": "2026-12-03T13:43:31+08:00",
+  "phase": "v1.0 已上线（局域网 8080 冻结生产版）；第二轮 v1.1 启动：AI 数据校准 + 人格化受限成长 + 公平收藏",
   "goals": [
     {
       "id": "G1",
@@ -11,46 +11,81 @@
     },
     {
       "id": "G2",
-      "title": "10 级强力 AI（Worker 非阻塞）",
+      "title": "10 级 AI（Worker 非阻塞）",
       "status": "done",
       "priority": 2
     },
     {
       "id": "G3",
-      "title": "生产级 UI：菜单/选关/对局/结算/解锁",
+      "title": "生产级 UI + 解锁 + 局域网部署",
       "status": "done",
       "priority": 3
     },
     {
       "id": "G4",
-      "title": "无头截图 + 测试 + 真浏览器 E2E + 构建",
+      "title": "双通道验收 + 原子发布工具链",
       "status": "done",
       "priority": 4
+    },
+    {
+      "id": "G5",
+      "title": "v1.1 P1：AI 数据采集与校准闭环（反馈/目标带/calibrate）",
+      "status": "active",
+      "priority": 5
+    },
+    {
+      "id": "G6",
+      "title": "v1.1 P1.5：AI 人格化与受限成长（评分带/波动/复盘学习）",
+      "status": "active",
+      "priority": 6
+    },
+    {
+      "id": "G7",
+      "title": "v1.1 P2：公平收藏（progress v2/称号/皮肤/成就/棋士录）",
+      "status": "active",
+      "priority": 7
+    },
+    {
+      "id": "G8",
+      "title": "v1.1 验收与原子发布",
+      "status": "active",
+      "priority": 8
     }
+  ],
+  "nextActions": [
+    "1. 开场确认生产 8080 存活（未存活则 npm run serve:lan）；取任务包 npm run forge -- task pack T-20261203-01（数据闭环），UI 并行取 T-20261203-06；开发用 npm run dev（5175），绝不直接动 dist",
+    "2. P1 数据闭环：对局记录 + 结算难度票 + LAN POST /api/feedback + 本地导出 + tuning-report（越早越好）",
+    "3. P1 校准门禁：calibrate/aibench 升级 + levels configVersion + docs/TUNING.md",
+    "4. P1.5 人格化：levels 评分带/风格/开局池 + src/ai/persona.js + worker 协议 + calibrate 方差矩阵",
+    "5. 并行 P2 收藏底座：progress v2 + cosmetics 引擎 + 称号 + render/skins.js + 装扮页骨架（写域分离）",
+    "6. 每步 npm test/snapshot/browser E2E 后 commit；v1.1 完成经用户确认再用 npm run deploy 原子上线"
+  ],
+  "constraints": [
+    "公平竞技：外观/称号/成就不得影响棋局与信息量；不做对局内动态放水/加难",
+    "AI 调参单源 src/ai/levels.js + configVersion；一次一档；写 docs/TUNING.md；calibrate/aibench 门禁",
+    "生产隔离：8080 只读 dist 快照；发布只用 npm run deploy（原子版本化），需用户确认",
+    "零运行时依赖；360×640 竖屏；中文 UI；worker/import 链禁止 top-level await",
+    "docs/CONTRACT.md 冻结接口；破坏性变更先改契约并通知 Lead"
+  ],
+  "knownRisks": [
+    "真实玩家反馈数据尚未采集，目标胜率带只能先用 bot 模型校准",
+    "AI 自适应/成长可能引发“被针对”观感：必须披露 + 开关 + 评分带硬边界",
+    "L10 约 2.9s/步，长局体感与耗电未真机复核",
+    "无对局中断恢复，刷新/切后台丢当前局；Service Worker 离线缓存未做",
+    "背景服务随 DSH 会话生命周期，新会话可能需重启 8080/LAN 服务器"
   ],
   "metrics": {
     "tests": 54,
     "perft3": 79666,
     "l10DepthInitial": 7,
     "l10TimeMs": 2901,
-    "headlessFrameMsDpr2": 2.78,
-    "snapshotScenarios": 9
+    "headlessFrameMsDpr2": 2.76,
+    "snapshotScenarios": 9,
+    "productionVersion": "1.0.0",
+    "productionUrl": "http://192.168.5.6:8080/"
   },
-  "nextActions": [
-    "1. 对局中断恢复（save/restore 局面/计时/悔棋栈）",
-    "2. L8-L9 开局库或前 4 手选点收紧",
-    "3. Service Worker 离线缓存 + 安装引导",
-    "4. 真机长局内存/耗电与 2900ms 思考体感复核"
-  ],
-  "constraints": [
-    "零运行时依赖",
-    "360×640 竖屏",
-    "中文 UI",
-    "默认解锁 1-3 级，赢棋解锁"
-  ],
-  "knownRisks": [
-    "L10 每步最长 ~2.9s，长局体感待真机复核",
-    "开局库为启发式生成（仅 L5-L7 使用），个别分支质量一般",
-    "Playwright 仅开发期依赖，CI/新机器需重新安装浏览器"
-  ]
+  "owner": {
+    "lead": "lead",
+    "teammates": []
+  }
 }

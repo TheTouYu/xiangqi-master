@@ -15,7 +15,13 @@
     "bench": "node tools/bench.mjs",
     "gen:icons": "node tools/gen-icons.mjs",
     "serve:lan": "node tools/lan-server.mjs",
-    "deploy": "node tools/deploy.mjs"
+    "deploy": "node tools/deploy.mjs",
+    "forge": "node node_modules/game-forge/bin/forge.mjs",
+    "forge:status": "node node_modules/game-forge/bin/forge.mjs status",
+    "forge:handoff": "node node_modules/game-forge/bin/forge.mjs handoff",
+    "forge:retro": "node node_modules/game-forge/bin/forge.mjs retro",
+    "forge:task": "node node_modules/game-forge/bin/forge.mjs task",
+    "forge:check": "node node_modules/game-forge/bin/forge.mjs check"
   },
   "dependencies": {
     "game-forge": "file:../game-forge"

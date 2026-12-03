@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-03",
+  "title": "P1.5 AI 人格化：评分带/风格/开局池/状态波动",
+  "role": "ai-dev",
+  "goal": "按 docs/ROADMAP-v1.1.md 五：levels.js 增 rating/band/style/repertoire/learn（configVersion++）；新增 src/ai/persona.js 状态波动纯函数（seed=hash(device,level,day)，思考时间×0.85-1.15/失误率×0.7-1.3/局内稳定跨天变化）；worker 协议增量 persona 字段且向后兼容；calibrate 升级覆盖 手顺/中性/手冷 × 玩家模型，验证第 N 阶任何状态严格弱于第 N+1 阶；棋士名/风格/头像占位。不做对局内 DDA。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/ai/levels.js",
+    "src/ai/persona.js",
+    "src/ai/index.js",
+    "src/ai/worker.js",
+    "test/ai-persona.test.js",
+    "tools/calibrate.mjs"
+  ],
+  "acceptance": [
+    "同一 seed 人格可复现；跨天变化",
+    "calibrate 方差矩阵通过（含跨阶下界约束）",
+    "AI 原有测试全绿；worker E2E 仍非阻塞"
+  ],
+  "depends": [
+    "T-20261203-02"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:25+08:00",
+  "updatedAt": "2026-12-03T13:43:25+08:00",
+  "result": null
+}

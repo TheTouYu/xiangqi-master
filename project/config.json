@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "name": "xiangqi-master",
+  "kind": "game",
+  "toolkit": "game-forge",
+  "keyFiles": [
+    {
+      "path": "docs/CONTRACT.md",
+      "role": "冻结接口契约（规则/AI/渲染/调试钩子）"
+    },
+    {
+      "path": "docs/ROADMAP-v1.1.md",
+      "role": "第二轮路线图：AI 数据校准 + 人格化受限成长 + 公平收藏"
+    },
+    {
+      "path": "src/rules/index.js",
+      "role": "规则引擎（perft 44/1920/79666 对拍；改前必须跑全测试）"
+    },
+    {
+      "path": "src/ai/levels.js",
+      "role": "10 级难度唯一调参源（configVersion；改后必跑 calibrate/aibench）"
+    },
+    {
+      "path": "src/scenes/play.js",
+      "role": "对局场景：AI 回合/计时/悔棋/提示/结算/解锁/难度反馈（将加）"
+    },
+    {
+      "path": "src/game/progress.js",
+      "role": "进度/解锁存档（将升 v2：成就/收藏/对局历史）"
+    },
+    {
+      "path": "src/app.js",
+      "role": "应用总装与场景导航"
+    },
+    {
+      "path": "tools/deploy.mjs",
+      "role": "原子发布：npm run deploy（构建 .releases + 原子切 dist）"
+    }
+  ],
+  "handoff": {
+    "maxLines": 160,
+    "journalTail": 2,
+    "nextActions": 6,
+    "includeRetro": true
+  },
+  "health": {
+    "test": "npm test",
+    "verify": "npm run verify",
+    "snapshot": "npm run snapshot",
+    "bench": "npm run bench",
+    "browser": "npm run browser:verify",
+    "build": "npm run build",
+    "deploy": "npm run deploy"
+  },
+  "lab": {
+    "toolkitPath": "../game-forge",
+    "shareRetro": true
+  },
+  "allowedRuntimeDeps": [
+    "game-forge"
+  ]
+}

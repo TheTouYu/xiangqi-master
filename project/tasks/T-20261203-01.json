@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-01",
+  "title": "P1 对局数据采集与难度反馈闭环",
+  "role": "lead",
+  "goal": "每局结束记录 match（等级/版本/胜负/手数/用时/悔棋/提示/难度票/匿名设备id）；结算浮层加 太难了/刚好/太简单；设置可开关上传；LAN 服务器新增 POST /api/feedback 写 data/feedback/YYYY-MM.jsonl（4KB 校验、匿名、仅局域网）；提供本地导出 JSON；新增 tools/tuning-report.mjs 汇总 Markdown。不改规则、不碰生产 dist（上线走 npm run deploy）。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/game/telemetry.js",
+    "src/scenes/play.js",
+    "src/game/settings.js",
+    "tools/lan-server.mjs",
+    "tools/tuning-report.mjs",
+    "test/telemetry.test.js",
+    "docs/TUNING.md"
+  ],
+  "acceptance": [
+    "npm test 新增测试全绿",
+    "结算难度票可点并落盘；关闭上传后不发请求",
+    "POST /api/feedback 做 4KB/字段校验并追加 jsonl",
+    "tuning-report 能读样本输出胜率/难度票表格",
+    "browser E2E 覆盖难度反馈按钮"
+  ],
+  "depends": [],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:25+08:00",
+  "updatedAt": "2026-12-03T13:43:25+08:00",
+  "result": null
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-06",
+  "title": "P2 收藏基础设施：progress v2/cosmetics 引擎/皮肤 token/装扮页骨架",
+  "role": "ui-dev",
+  "goal": "progress v2 向后兼容迁移（matchHistory/achievements/cosmetics/stats，旧档不丢）；新增 cosmetics.js 定义/解锁引擎/装备；render/skins.js 主题 token（board/piece/seal/title），默认视觉与现状 1:1，离屏缓存按 skin key 失效；新增 collection 页骨架（Tab 称号/棋盘/棋子/印章/成就 + 试穿/装备/解锁进度）；称号按通关阶数。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/game/progress.js",
+    "src/game/cosmetics.js",
+    "src/game/cosmetics-data.js",
+    "src/render/skins.js",
+    "src/render/theme.js",
+    "src/render/board.js",
+    "src/render/pieces.js",
+    "src/scenes/collection.js",
+    "src/scenes/menu.js",
+    "test/cosmetics.test.js"
+  ],
+  "acceptance": [
+    "旧存档迁移不丢进度（单元+E2E）",
+    "默认皮肤截图与 v1.0 一致",
+    "2 套棋盘+1 套棋子可切换、切换立即生效",
+    "成就条件单测；装扮页 E2E 通过"
+  ],
+  "depends": [],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:26+08:00",
+  "updatedAt": "2026-12-03T13:43:26+08:00",
+  "result": null
+}

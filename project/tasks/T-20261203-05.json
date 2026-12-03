@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-05",
+  "title": "P1.5 玩家棋力评估与棋力档案页",
+  "role": "lead",
+  "goal": "新增 src/game/player-model.js：Elo/Glicko-lite 评估（初始1200 RD350，按各阶 rating 更新，带不确定度），纯函数可测；新增棋力档案场景 src/scenes/profile.js（评估段位/近期战绩/推荐挑战阶，推荐仅建议、解锁仍必须赢）；菜单入口；持久化到 progress v2 或独立 key。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/game/player-model.js",
+    "src/scenes/profile.js",
+    "src/scenes/menu.js",
+    "src/app.js",
+    "src/game/progress.js",
+    "test/player-model.test.js"
+  ],
+  "acceptance": [
+    "模型单测：胜增负减、RD 递减、不越上下界",
+    "档案页可进出且数据持久化",
+    "推荐阶与评估一致；E2E 覆盖"
+  ],
+  "depends": [
+    "T-20261203-03"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:26+08:00",
+  "updatedAt": "2026-12-03T13:43:26+08:00",
+  "result": null
+}

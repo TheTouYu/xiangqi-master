@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-07",
+  "title": "P2 收藏内容：皮肤/称号/20 成就/通关证书",
+  "role": "ui-dev",
+  "goal": "3+ 棋盘皮肤、2+ 棋子皮肤、20 个成就、称号阶段、通关证书生成（Canvas PNG 可保存）；所有解锁条件透明展示进度；可读性对比度检查 + 每套皮肤截图回归；snapshot 增装扮/证书场景。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/render/",
+    "src/game/cosmetics-data.js",
+    "tools/certificate.mjs",
+    "test/cosmetics-content.test.js",
+    "tools/snapshot.mjs",
+    "shots/"
+  ],
+  "acceptance": [
+    "每套皮肤截图中文/线条可读",
+    "20 成就均可判定且条件展示",
+    "证书可生成本地 PNG"
+  ],
+  "depends": [
+    "T-20261203-06"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:26+08:00",
+  "updatedAt": "2026-12-03T13:43:26+08:00",
+  "result": null
+}

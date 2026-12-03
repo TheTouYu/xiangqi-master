@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-02",
+  "title": "P1 AI 校准与回归工具（calibrate/aibench）",
+  "role": "lead",
+  "goal": "新增 tools/calibrate.mjs：三种 bot 玩家模型（新手/普通/高手）对 1-10 级各 N 局（压缩时限、固定 seed），输出胜率+Wilson 区间并对照目标带（越界 exit 1）；tools/aibench.mjs：30+ 固定局面各级 depth/nodes/mate 命中基线；src/ai/levels.js 加 configVersion；补齐 npm scripts。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "tools/calibrate.mjs",
+    "tools/aibench.mjs",
+    "src/ai/levels.js",
+    "test/levels.test.js",
+    "docs/TUNING.md",
+    "package.json"
+  ],
+  "acceptance": [
+    "calibrate --quick 3 分钟内输出目标带表，越界退出码 1",
+    "aibench 同 seed 可复现且覆盖杀法/中局/残局",
+    "levels.configVersion 存在且 AI 测试全绿"
+  ],
+  "depends": [
+    "T-20261203-01"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:25+08:00",
+  "updatedAt": "2026-12-03T13:43:25+08:00",
+  "result": null
+}

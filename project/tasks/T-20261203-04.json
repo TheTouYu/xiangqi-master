@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261203-04",
+  "title": "P1.5 受限成长：局后复盘/换谱/坏着记忆/杀法防守",
+  "role": "ai-dev",
+  "goal": "输局后 worker 空闲复盘找坏着（评分骤降>150cp，最多2条）存 ai-memory；同局面惩罚该坏着；记录让你赢的开局前10-12手，下局从曲库换不重合主线；识别被将死杀型给防守小权重+多20%思考时间；每阶上限20条、12局未触发衰减、换阶清空；设置开关（L4+默认开、L1-L3关）；玩法说明披露；选关页显示已复盘次数。每局最多学1-2条。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/ai/review.js",
+    "src/game/ai-memory.js",
+    "src/game/settings.js",
+    "src/scenes/play.js",
+    "src/scenes/levels.js",
+    "test/ai-memory.test.js"
+  ],
+  "acceptance": [
+    "构造局面：同坏着下次被惩罚/避免",
+    "换谱生效且不越评分带",
+    "开关关闭时行为回到基线；披露 UI 可见",
+    "浏览器 E2E 通过"
+  ],
+  "depends": [
+    "T-20261203-03"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-03T13:43:25+08:00",
+  "updatedAt": "2026-12-03T13:43:25+08:00",
+  "result": null
+}
