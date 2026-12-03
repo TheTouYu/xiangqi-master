@@ -41,6 +41,21 @@ npm run browser:verify # 真浏览器端到端（需 playwright + npx playwright
 依赖：Node ≥ 20，运行时零依赖、无构建步骤；开发期用 `@napi-rs/canvas`（无头截图）、`playwright`（真浏览器验收）。
 引擎以 `game-forge` 仓库提供。`dist/` 是独立静态产物，可放到任意静态服务器（如 `python3 -m http.server`）。
 
+## 局域网部署（手机当服务器，多设备对战）
+
+```bash
+npm run build        # 生成 dist/ 生产产物
+npm run serve:lan    # 0.0.0.0:8080，启动时会打印所有可用的局域网地址
+# 换端口：PORT=8090 npm run serve:lan
+```
+
+- 手机与平板/电脑连同一个 Wi-Fi，打开启动日志里的 **http://<手机IP>:8080/** 即可游玩。
+- 服务器零依赖、只读 `dist/`，带安全路径校验、MIME、HTML no-store / 静态资源缓存、CSP、`/__health` 探活。
+- 支持多台设备同时打开（各自存档保存在各设备的 localStorage）。
+- 若其他设备打不开：确认同一 Wi-Fi、路由器未开启 AP 隔离；也可用手机热点让其他设备连接。
+- 停止：在启动的终端 Ctrl+C；后台运行时可 `pkill -f lan-server.mjs`。
+
+
 ## 架构
 
 | 路径 | 职责 |

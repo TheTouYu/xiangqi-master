@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// 局域网部署服务器：把 dist/（生产构建）提供给同一 Wi-Fi 下的手机/平板/电脑。
+//
+//   node tools/lan-server.mjs              # 默认 0.0.0.0:8080，root=dist/
+//   PORT=8090 ROOT=dist node tools/lan-server.mjs
+//
+// 特性：安全路径拼接、正确 MIME、index 目录、HTML no-store / 静态资源缓存、
+//       IPv4 局域网地址自动打印、/__health 探活。零依赖。
+import { createServer } from 'node:http';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { networkInterfaces } from 'node:os';
+
+const ROOT = resolve(process.env.ROOT || 'dist');
+const HOST = process.env.HOST || '0.0.0.0';
+const PORT = Number(process.env.PORT || 8080);
+const STARTED = Date.now();
+const NAME = 'xiangqi-lan-server';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+function safeJoin(base, urlPath) {
+  if (typeof urlPath !== 'string' || urlPath.includes('\0')) return null;
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath.split('?')[0].split('#')[0]); } catch (err) { return null; }
+  if (!decoded.startsWith('/')) decoded = '/' + decoded;
+  const target = normalize(join(base, decoded));
+  if (target === base || target.startsWith(base + sep)) return target;
+  return null;
+}
+
+function lanUrls(port) {
+  const urls = [];
+  const nets = networkInterfaces();
+  for (const [name, list] of Object.entries(nets)) {
+    for (const info of list || []) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      if (/^169\.254\./.test(info.address)) continue;
+      urls.push({ name, address: info.address, url: 'http://' + info.address + ':' + port + '/' });
+    }
+  }
+  // 常见家用网段优先展示
+  urls.sort((a, b) => {
+    const rank = (u) => (/^192\.168\./.test(u.address) ? 0 : /^10\./.test(u.address) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(u.address) ? 2 : 3);
+    return rank(a) - rank(b);
+  });
+  return urls;
+}
+
+const server = createServer((req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
+  }
+  const pathname = (req.url || '/').split('?')[0];
+  if (pathname === '/__health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, name: NAME, root: ROOT, port: PORT, uptimeMs: Date.now() - STARTED, now: new Date().toISOString() }, null, 2));
+    return;
+  }
+  let filePath = safeJoin(ROOT, pathname);
+  if (!filePath) { res.writeHead(403).end('Forbidden'); return; }
+  let info = null;
+  try { info = statSync(filePath); } catch (err) { info = null; }
+  if (info && info.isDirectory()) {
+    filePath = join(filePath, 'index.html');
+    try { info = statSync(filePath); } catch (err) { info = null; }
+  }
+  if (!info || !info.isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('404 Not Found: ' + pathname + '\n提示: 确保已 npm run build 生成 dist/');
+    return;
+  }
+  const ext = extname(filePath).toLowerCase();
+  const isHtml = ext === '.html';
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Content-Length': info.size,
+    'Cache-Control': isHtml ? 'no-store' : 'public, max-age=600',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (ext === '.html') headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'";
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') { res.end(); return; }
+  const stream = createReadStream(filePath);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+});
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error('端口 ' + PORT + ' 已被占用，换一个：PORT=' + (PORT + 1) + ' node tools/lan-server.mjs');
+  } else {
+    console.error('服务器错误:', err && err.message || err);
+  }
+  process.exit(1);
+});
+
+if (!existsSync(join(ROOT, 'index.html'))) {
+  console.error('找不到 ' + join(ROOT, 'index.html') + '，请先运行 npm run build');
+  process.exit(1);
+}
+
+server.listen(PORT, HOST, () => {
+  const urls = lanUrls(PORT);
+  console.log('弈境·中国象棋 · 局域网部署已启动');
+  console.log('  本机:   http://127.0.0.1:' + PORT + '/');
+  for (const u of urls) console.log('  局域网: ' + u.url + '  (' + u.name + ')');
+  console.log('  根目录: ' + ROOT);
+  console.log('  探活:   http://127.0.0.1:' + PORT + '/__health');
+  console.log('  同一 Wi-Fi 下的设备打开上面的局域网地址即可对战；Ctrl+C 停止。');
+});
