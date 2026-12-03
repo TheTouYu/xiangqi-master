@@ -5,9 +5,11 @@
 //   PORT=8090 ROOT=dist node tools/lan-server.mjs
 //
 // 特性：安全路径拼接、正确 MIME、index 目录、HTML no-store / 静态资源缓存、
-//       IPv4 局域网地址自动打印、/__health 探活。零依赖。
+//       IPv4 局域网地址自动打印、/__health 探活。
+// v1.3 数据通道：POST /api/feedback 接收匿名对局快照（JSON Lines 追加落盘），
+//       供 tools/tuning-report.mjs 汇总玩家真实数据；只在本机局域网服务上可用，不联网。
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 
@@ -16,6 +18,33 @@ const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 8080);
 const STARTED = Date.now();
 const NAME = 'xiangqi-lan-server';
+// 玩家导出的匿名对局快照落盘位置（JSON Lines，一行一份快照）；只写本地文件，绝不外发。
+const FEEDBACK_FILE = resolve(process.env.FEEDBACK_FILE || 'data/feedback.jsonl');
+const FEEDBACK_MAX_BYTES = 512 * 1024;
+let feedbackCount = 0;
+try {
+  if (existsSync(FEEDBACK_FILE)) {
+    feedbackCount = readFileSync(FEEDBACK_FILE, 'utf8').split('\n').filter((line) => line.trim()).length;
+  }
+} catch (err) { feedbackCount = 0; }
+
+/** 校验匿名对局快照（progress.exportData() 的字段面）；返回错误文案或 null。 */
+function validateFeedback(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return 'payload 必须是 JSON 对象';
+  if (payload.app !== 'xiangqi-master') return 'app 字段必须为 "xiangqi-master"';
+  if (!Number.isFinite(Number(payload.schemaVersion))) return '缺少 schemaVersion';
+  if (typeof payload.exportedAt !== 'string' || !payload.exportedAt) return '缺少 exportedAt';
+  if (!Array.isArray(payload.matchHistory)) return '缺少 matchHistory 数组';
+  return null;
+}
+
+function storeFeedback(payload) {
+  mkdirSync(resolve(FEEDBACK_FILE, '..'), { recursive: true });
+  const line = JSON.stringify({ receivedAt: new Date().toISOString(), payload }) + '\n';
+  appendFileSync(FEEDBACK_FILE, line, 'utf8');
+  feedbackCount += 1;
+}
+
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -62,15 +91,59 @@ function lanUrls(port) {
 }
 
 const server = createServer((req, res) => {
+  const pathname = (req.url || '/').split('?')[0];
+  // ---- v1.3 数据通道：匿名对局快照上传（仅 POST /api/feedback） ----
+  if (pathname === '/api/feedback' && req.method === 'POST') {
+    const chunks = [];
+    let size = 0;
+    let oversize = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > FEEDBACK_MAX_BYTES) {
+        if (!oversize) {
+          oversize = true;
+          res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ ok: false, error: '快照过大（上限 ' + FEEDBACK_MAX_BYTES + ' 字节）' }));
+        }
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (oversize) return;
+      let payload = null;
+      try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+      catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'JSON 解析失败' }));
+        return;
+      }
+      const invalid = validateFeedback(payload);
+      if (invalid) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: invalid }));
+        return;
+      }
+      try { storeFeedback(payload); }
+      catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: '落盘失败' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, stored: true, count: feedbackCount }));
+    });
+    req.on('error', () => { try { res.destroy(); } catch (err) {} });
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');
     return;
   }
-  const pathname = (req.url || '/').split('?')[0];
   if (pathname === '/__health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, name: NAME, root: ROOT, port: PORT, uptimeMs: Date.now() - STARTED, now: new Date().toISOString() }, null, 2));
+    res.end(JSON.stringify({ ok: true, name: NAME, root: ROOT, port: PORT, uptimeMs: Date.now() - STARTED, now: new Date().toISOString(), feedbackCount }, null, 2));
     return;
   }
   let filePath = safeJoin(ROOT, pathname);
@@ -132,5 +205,6 @@ server.listen(PORT, HOST, () => {
   for (const u of urls) console.log('  局域网: ' + u.url + '  (' + u.name + ')');
   console.log('  根目录: ' + ROOT);
   console.log('  探活:   http://127.0.0.1:' + PORT + '/__health');
+  console.log('  数据通道: POST /api/feedback（匿名对局快照 → ' + FEEDBACK_FILE + '，已有 ' + feedbackCount + ' 份）');
   console.log('  同一 Wi-Fi 下的设备打开上面的局域网地址即可对战；Ctrl+C 停止。');
 });

@@ -7,8 +7,9 @@ import { createProgress } from './game/progress.js';
 import { createSettings } from './game/settings.js';
 import { createChessAudio } from './game/audio.js';
 import { createAiController } from './game/ai-controller.js';
-import { getLevel } from './ai/index.js';
+import { getLevel, LEVELS } from './ai/index.js';
 import { buildProfile } from './ai/persona.js';
+import { buildGrowthView, summarizeGrowth } from './game/ai-growth-view.js';
 import { learnFromLoss, mergeInsight, summary } from './ai/growth.js';
 import { VIEW } from './config.js';
 
@@ -91,6 +92,37 @@ export async function createApp({
     }
   };
 
+  // 棋士成长可视化视图（契约 §13）：只展示，不参与棋局判定、不改变 AI 参数。
+  app.growthView = (levelId) => {
+    try {
+      const level = getLevel(levelId) || getLevel(1);
+      if (!level) return null;
+      let memory = null;
+      try { memory = app.progress.aiMemory(level.id); } catch (err) { memory = null; }
+      return buildGrowthView({
+        levelId: level.id,
+        day: app.today(),
+        deviceId: app.deviceId,
+        memory,
+        learningEnabled: app.settings.aiLearn,
+        record: {
+          wins: app.progress.winCount(level.id),
+          losses: app.progress.lossCount(level.id),
+          cleared: app.progress.isCleared(level.id),
+          bestMoves: app.progress.bestMoves(level.id),
+        },
+      });
+    } catch (err) {
+      console.warn('[app] growthView failed', err);
+      return null;
+    }
+  };
+  // 选关页顶部成长总览：把十阶棋士的成长聚合成一句「AI 会长大」的叙事。
+  app.growthOverview = () => {
+    try { return summarizeGrowth(LEVELS.map((lvl) => app.growthView(lvl.id))); }
+    catch (err) { console.warn('[app] growthOverview failed', err); return null; }
+  };
+
   // 局后复盘：玩家赢下「允许学习」的棋阶时，把本局赢法并入棋士记忆（纯本地、同步）。
   app.reviewLoss = ({ levelId, level, moves, finalPos, playerWon, memory } = {}) => {
     try {
@@ -109,6 +141,27 @@ export async function createApp({
     } catch (err) {
       console.warn('[app] reviewLoss failed', err);
       return null;
+    }
+  };
+
+  // 数据通道（v1.3）：把匿名本地对局快照上传到本机局域网服务器（POST /api/feedback）。
+  // 只在页面由 tools/lan-server.mjs 提供服务时可用（同源）；开发服务器/离线时优雅失败、不重试。
+  // 红线：只上传 progress.exportData() 的匿名统计（无个人信息、无身份标识），仅局域网。
+  app.uploadFeedback = async () => {
+    try {
+      if (typeof fetch !== 'function') return { ok: false, error: '当前环境不支持 fetch' };
+      const data = app.progress.exportData();
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) return { ok: false, status: res.status, error: 'HTTP ' + res.status };
+      let body = null;
+      try { body = await res.json(); } catch (err) { body = null; }
+      return { ok: true, count: body && body.count, exportedAt: data.exportedAt };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
     }
   };
 

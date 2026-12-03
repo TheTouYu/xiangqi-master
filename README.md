@@ -29,8 +29,8 @@
 
 ```bash
 npm run dev            # 开发服务器 http://127.0.0.1:5175/（手机同局域网可访问）
-npm test               # 规则 perft + AI 人格/成长/强化 + 应用仪式/收藏/收获测试（82 项）
-npm run snapshot       # 无头截图 17 场景 → shots/contact.png
+npm test               # 规则 perft + AI 人格/成长/强化 + 应用仪式/收藏/成长视图/数据通道测试（94 项）
+npm run snapshot       # 无头截图 18 场景 → shots/contact.png
 npm run verify         # 文件结构 + 导出面 + 测试 + 截图 一键自检
 npm run bench          # 无头渲染性能粗测（app 层）
 npm run simulate -- --red 3 --black 1   # AI 自对弈，验证强度序与对局流程
@@ -97,7 +97,7 @@ npm run deploy -- --keep=3  # 保留最近 3 个版本（默认 2）
 ## 验收标准
 
 - `npm test`：规则 perft(1)=44 / perft(2)=1920 / perft(3)=79666、规则与 AI 快路径 50 局面交叉验证、杀法/时限/可复现、应用触摸交互与解锁流程。
-- `node tools/snapshot.mjs`：菜单/选关/开局/将军/思考/提示/中局吃子/落印结算/本局收获弹层/棋缘四页/皮肤对局 17 张无头截图与联系表。
+- `node tools/snapshot.mjs`：菜单/选关（含棋士成长态）/棋士成长详情/开局/将军/思考/提示/中局吃子/落印结算/本局收获弹层/棋缘四页/皮肤对局 18 张无头截图与联系表。
 - `node tools/browser-verify.mjs`：Chromium 真浏览器启动、Worker 非阻塞回着、悔棋、胜利解锁、挑战下一阶、认输。
 - 性能：无头软件 canvas dpr2 平均 < 8ms/帧（缓存后）；真机 GPU 合成更稳。
 
@@ -186,4 +186,46 @@ npm run calibrate # 相邻阶自对弈胜率门禁
 npm run aibench   # 固定局面回归
 node tools/browser-verify.mjs          # dev 5175
 node tools/browser-verify.mjs --url http://127.0.0.1:8080/  # 生产 dist
+```
+
+
+## v1.3「AI 再强化 + 棋士成长可视化」（v1.3.0）
+
+> 起因：玩家真实对局数据复盘（`docs/PLAYER-DATA-2026-12-03.md`）显示中段偏弱、L8/L9 是卡点，
+> 且「AI 会成长」这件事玩家感知不到。本轮只做两件事：把引擎/搜索再做强，并让棋士的成长在选关页一眼可见。
+
+### 一、AI 再强化（configVersion=4）
+
+- 引擎增强（`src/ai/eval.js` / `search.js`）：评估热路径零分配重写（射线/马步预计算，同节点 nps +13%）、
+  将帅线威胁、LMR 削减表、razoring/futility 浅层裁剪；契约/worker 协议不变、无随机、无 top-level await。
+- 十阶重调：L6-L10 减失误/加深搜索/评分带上移（L1-L3 保持新手友好）；L10 单步仍 < 3.5s。
+- 新增门禁：`npm run playoff` —— 新引擎/新配置 vs v1.2.0 源码快照（`tools/baselines/ai-v1.2.0/`）同时间自对弈；
+  `npm run calibrate` / `npm run aibench` 继续跑（基线随引擎改进重建）。
+- 调参记录见 `docs/TUNING.md`（configVersion=4 小节：参数表 + 自对弈/校准/基线实测）。
+
+### 二、棋士成长可视化（选关页一眼看到 AI 会长大）
+
+- 新增纯函数 view-model `src/game/ai-growth-view.js`（契约 §13）：评级/成长偏移、复盘次数、学会的杀型、
+  开局换谱、今日手风、成长阶段 + 进度条，全部来自本阶配置/复盘记忆/手风，**只展示、不影响棋局**。
+- 选关页：每行行内成长胶囊 + 阶段进度条 + 独立「成长」热区；点开「棋士成长」详情面板（评级/阶段/杀型/换谱/
+  手风/成长边界/战绩 + 开始对弈）；顶部「棋士已复盘 N 次 · 学会 M 种杀型」成长总览横幅。
+- L1-L3 明确显示「新手期 · 不施压」；所有成长被锁在本阶评分带内（硬边界门禁）。
+- 结算面板：同阶连败 ≥2 时给出「先打第 N-1 阶找手感」的建议（只建议，不改解锁）。
+
+### 三、数据通道（P1 收尾）
+
+- `tools/lan-server.mjs` 新增 `POST /api/feedback`（匿名快照 → `data/feedback.jsonl`，仅局域网落本机）；
+- 棋缘页「导出对局数据」文件名固定为 `xiangqi-数据.json`，并新增「上传对局数据」按钮；
+- `npm run tuning-report` 汇总上传快照：认真局（每手≥3s）分阶胜负、难度票、AI 复盘记忆、快照对比，可 `--out` 生成报告。
+- 隐私红线不变：无账号、无个人信息、不联网外发；玩家可只导出不上传。
+
+### 四、验证（v1.3.0）
+
+```bash
+npm test                       # rules + AI + 应用（成长视图/数据通道/换低一阶建议）
+node tools/snapshot.mjs --scenario all --dpr 2   # 18 场景（含 levels-growth 成长面板）
+node tools/browser-verify.mjs  # 真浏览器：成长热区/面板、换低一阶建议、上传降级、Worker
+npm run playoff                # 新 vs v1.2.0 同时间自对弈门禁
+npm run calibrate && npm run aibench
+npm run verify                 # 文件/导出面/测试/截图/LAN 数据通道自检
 ```

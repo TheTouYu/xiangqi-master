@@ -29,6 +29,73 @@ function run(name, command, args = [], { timeout = 240000 } = {}) {
   return ok;
 }
 
+/** 起一个临时 lan-server，POST 匿名快照并核对落盘/校验，最后杀掉子进程。 */
+async function checkLanFeedback() {
+  const { spawn, spawnSync } = await import('node:child_process');
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const dir = mkdtempSync(join(os.tmpdir(), 'xiangqi-feedback-'));
+  const file = join(dir, 'feedback.jsonl');
+  let child = null;
+  let port = 0;
+  try {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const candidate = 18090 + attempt;
+      child = spawn(process.execPath, ['tools/lan-server.mjs'], {
+        cwd: ROOT,
+        env: { ...process.env, PORT: String(candidate), FEEDBACK_FILE: file },
+        stdio: 'ignore',
+      });
+      const ready = await waitFor(async () => {
+        try { const r = await fetch('http://127.0.0.1:' + candidate + '/__health'); return r.ok; }
+        catch (err) { return false; }
+      }, 5000);
+      if (ready) { port = candidate; break; }
+      try { child.kill(); } catch (err) {}
+      child = null;
+    }
+    if (!child || !port) return { ok: false, detail: '临时 lan-server 未能启动（端口被占用？）' };
+    const payload = {
+      app: 'xiangqi-master', schemaVersion: 2, exportedAt: new Date().toISOString(),
+      matchHistory: [{ t: Date.now(), l: 6, k: 'win', reason: 'checkmate', p: 40, s: 160, u: 0, h: 0, fb: 'justRight', rt: 0 }],
+      aiMemory: {},
+    };
+    const res = await fetch('http://127.0.0.1:' + port + '/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    const invalid = await fetch('http://127.0.0.1:' + port + '/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hello: 1 }),
+    });
+    const text = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+    const line = text ? JSON.parse(text.split('\n').pop()) : null;
+    const stored = !!(line && line.payload && Array.isArray(line.payload.matchHistory) && line.payload.matchHistory[0].l === 6);
+    const report = spawnSync(process.execPath, ['tools/tuning-report.mjs', '--file', file, '--json'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+    let tuningOk = false;
+    try {
+      const parsed = JSON.parse(String(report.stdout || '{}'));
+      tuningOk = parsed.snapshots === 1 && parsed.latest && parsed.latest.matches === 1;
+    } catch (err) { tuningOk = false; }
+    return {
+      ok: body.ok === true && body.stored === true && stored && invalid.status === 400 && tuningOk,
+      detail: 'POST ok=' + body.ok + ' count=' + body.count + ' · 落盘=' + (stored ? 'yes' : 'no')
+        + ' · 非法请求=' + invalid.status + ' · tuning-report=' + (tuningOk ? 'ok' : 'FAIL'),
+    };
+  } finally {
+    if (child) { try { child.kill(); } catch (err) {} }
+    try { rmSync(dir, { recursive: true, force: true }); } catch (err) {}
+  }
+}
+
+async function waitFor(fn, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await fn()) return true;
+    await new Promise((done) => setTimeout(done, 120));
+  }
+  return false;
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   console.log('弈境·中国象棋 verify');
@@ -40,12 +107,13 @@ async function main() {
     'src/rules/index.js', 'src/ai/index.js',
     'src/scenes/menu.js', 'src/scenes/levels.js', 'src/scenes/play.js', 'src/scenes/collection.js',
     'src/render/frame.js', 'src/render/skins.js',
-    'src/game/cosmetics.js', 'src/game/player-model.js',
+    'src/game/cosmetics.js', 'src/game/player-model.js', 'src/game/ai-growth-view.js',
     'src/ai/persona.js', 'src/ai/growth.js',
     'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
-    'tools/calibrate.mjs', 'tools/aibench.mjs',
-    'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js',
+    'tools/calibrate.mjs', 'tools/aibench.mjs', 'tools/playoff.mjs', 'tools/tuning-report.mjs',
+    'tools/baselines/ai-v1.2.0/index.js', 'tools/baselines/README.md',
+    'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js', 'test/growth-view.test.js',
   ];
   for (const file of required) check('文件 ' + file, existsSync(join(ROOT, file)));
 
@@ -69,7 +137,12 @@ async function main() {
     const growth = await import(join(ROOT, 'src/ai/growth.js'));
     check('ai.growth: learnFromLoss/summary', typeof growth.learnFromLoss === 'function' && typeof growth.summary === 'function');
     const aiLevels = await import(join(ROOT, 'src/ai/levels.js'));
-    check('ai.levels: configVersion ≥ 3（v1.2 重调）', aiLevels.LEVELS_CONFIG_VERSION >= 3, '实际 ' + aiLevels.LEVELS_CONFIG_VERSION);
+    check('ai.levels: configVersion ≥ 3（v1.2 起版本化调参）', aiLevels.LEVELS_CONFIG_VERSION >= 3, '实际 ' + aiLevels.LEVELS_CONFIG_VERSION);
+    const growthView = await import(join(ROOT, 'src/game/ai-growth-view.js'));
+    check('game.ai-growth-view: buildGrowthView/growthStage/summarizeGrowth',
+      typeof growthView.buildGrowthView === 'function' && typeof growthView.growthStage === 'function' && typeof growthView.summarizeGrowth === 'function');
+    const gv6 = growthView.buildGrowthView({ levelId: 6, day: '2026-12-03', deviceId: 'verify' });
+    check('成长视图: L6 评级不越过下一阶下界', gv6 && gv6.rating.current < gv6.rating.nextBandMin, JSON.stringify(gv6 && gv6.rating));
     const cosmetics = await import(join(ROOT, 'src/game/cosmetics.js'));
     check('game.cosmetics: 6 棋盘/5 棋子/20 成就/6 称号',
       cosmetics.BOARDS.length === 6 && cosmetics.PIECES.length === 5 && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
@@ -84,8 +157,16 @@ async function main() {
   console.log('[3/4] 测试套件');
   run('npm test', 'bash', ['-lc', 'node --test test/*.test.js'], { timeout: 300000 });
 
-  console.log('[4/4] 无头截图');
+  console.log('[4/5] 无头截图');
   run('node tools/snapshot.mjs --dpr 1', 'node', ['tools/snapshot.mjs', '--dpr', '1'], { timeout: 180000 });
+
+  console.log('[5/5] 数据通道（LAN POST /api/feedback）');
+  try {
+    const fb = await checkLanFeedback();
+    check('LAN 数据通道: POST /api/feedback 落盘 + 非法请求拒绝', fb.ok, fb.detail);
+  } catch (error) {
+    check('LAN 数据通道: POST /api/feedback', false, String(error && error.message || error));
+  }
 
   const ok = results.every((r) => r.ok) && checks.every((c) => c.ok);
   for (const c of checks) results.push({ name: c.name, ok: c.ok, detail: c.detail });

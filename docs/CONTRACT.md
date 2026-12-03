@@ -295,3 +295,94 @@ npm run dev                    # 浏览器人工可玩
 ### 12.4 版本
 
 - 应用 `1.2.0`；存档 schema 仍为 2（v2.1 字段向后兼容，旧档自动补默认值）；无破坏性 API 变更。
+
+---
+
+## 13. v1.3 增量契约：棋士成长可视化（向后兼容）
+
+> 主题：选关/选择对手时**一眼看到该棋士当前成长状态**（评级、成长偏移、已复盘次数、学会的杀型/换谱、
+> 今日手风、成长阶段 + 进度条），把「AI 会长大」变成可见的产品叙事。只展示，**不影响棋局与信息量**。
+> 本节全部是增量接口，§1-§12 不得改名/改语义。
+
+### 13.1 src/game/ai-growth-view.js（Lead 负责，纯函数）
+
+```js
+buildGrowthView({ levelId, day?, deviceId?, memory?, learningEnabled?, record? }) -> GrowthView
+growthStage(level, { ratingOffset, reviews, learnable, learningEnabled }) -> { key, label, nextLabel, progress, capped }
+summarizeGrowth(views) -> { masters, reviewedMasters, totalReviews, motifs:[{key,label,levelId}], headline, subline }
+```
+
+GrowthView 字段（冻结；新字段只能增量追加）：
+- `levelId, levelName, master, style, styleLabel, motto, disclosure`
+- `learnable:boolean`：levels[].learn != null（L1-L3 为 false）。
+- `enabled:boolean`：learnable && learningEnabled（设置里关掉 AI 复盘成长时为 false）。
+- `rating:{ base, current, offset, cap, band:[lo,hi], ceiling, nextBandMin, pct }`
+  - `current` = persona 夹带后的本阶有效评分；`ceiling` = 本阶成长硬上限（< 下一阶下界）；
+    `nextBandMin` = 下一阶 band 下界（L10 为 null）；`pct∈[0,1]` 为 current 在本阶 band 内位置。
+- `growth:{ reviews, memoryReviews, ratingOffset, cap, progress, hasLine, lines, badMoves,
+  motif:{key,label}|null, bookLabel, label, stage:{key,label,nextLabel,progress,capped} }`
+  - `stage.key ∈ 'off' | 'rookie' | 'meet' | 'observe' | 'grow' | 'sharp' | 'peak'`
+    （关闭 / 新手期不施压 / 尚未复盘 / 揣摩中 / 渐入佳境 / 锋芒渐露 / 本阶巅峰）。
+- `form:{ key:'good'|'normal'|'low', label, quote, qi }`：今日手风；是否展示由 UI 按 settings.mood 决定。
+- `record:{ wins, losses, cleared, bestMoves:number|null }`。
+- `chips:[{key,text,tone}]`：≤5 条、按优先级排列，**UI 每行最多取前 4 条**；tone ∈ 'good'|'normal'|'warn'|'dim'。
+- `detailRows:[{label,value,tone?}]`：6-8 行，成长详情面板直接渲染。
+- `hint:string`：一句公平披露 / 成长解释。
+
+约束：纯函数（不读 DOM/存档、不用 Math.random、不抛异常）；输入缺失/脏数据必须降级到安全值；
+`rating.current` 永远落在 `[band[0], ceiling]` 且严格小于下一阶 band 下界（硬边界）。
+
+### 13.2 app 增量（src/app.js，Lead）
+
+- `app.growthView(levelId) -> GrowthView`：内部读取 progress.aiMemory(levelId) / settings.aiLearn /
+  app.today() / app.deviceId / 胜负数与通关状态，再调用 buildGrowthView。
+- `app.growthOverview() -> summarizeGrowth(LEVELS.map(...))`：选关页顶部成长总览用。
+- 快照/测试允许直接覆写 `app.deviceId` 与 `app.today`（保证截图里今日手风确定）。
+
+### 13.3 选关页（src/scenes/levels.js，ui-dev）
+
+- 行内「一眼」：评级 + 成长（+N / 待复盘 / 成长关闭）+ 学会的杀型或换谱 + 今日手风（受 settings.mood）+
+  成长阶段进度条；**行点击仍是开始对弈**（保持 v1.2 交互，不增加开局操作成本）。
+- 成长详情入口：行内新增独立热区（≥28×28，与行点击不冲突），打开「棋士成长」面板；
+  面板展示 detailRows + 「开始对弈」按钮 + 公平披露 hint。
+- 顶部横幅：成长总览（app.growthOverview()），突出「AI 会长大」；无成长数据时优雅降级为披露文案。
+- `levels.debug`（快照/测试用）：
+  - `openGrowth(levelId) / closeGrowth()`
+  - `growthInfo() -> { open, levelId, chips, detailRows, stage, hint, panel:{x,y,w,h}|null,
+    startButton:{x,y,w,h}|null, closeButton:{x,y,w,h}|null }`
+  - `growthButtonRect(levelId) -> {x,y,w,h}|null`（行内成长热区，供真浏览器 E2E 点击）。
+- 建议对 buildProfile/buildGrowthView 按 enter/数据变化缓存，不要每帧 10 次重算；360×640 不溢出、中文不压字。
+
+### 13.4 v1.3 验收
+
+- `npm test` 全绿（新增 test/growth-view.test.js：L1 不施压 / 成长进度与杀型 / 硬边界 / 关闭态 / 脏数据降级）。
+- `node tools/snapshot.mjs --scenario levels,levels-growth --dpr 2` 截图检查（新增 levels-growth 场景）。
+- 公平红线：只展示，不改棋局规则/信息量；L1-L3 显示「新手期 · 不施压」。
+
+### 13.5 v1.3 数据通道（LAN 匿名上传，Lead 负责）
+
+> 背景：v1.2 玩家数据靠浏览器下载再人工粘贴（file:// 缓存 URI 不可读）。v1.3 起补局域网自动汇总通道，
+> 与「导出对局数据」同源同内容（`progress.exportData()`），**匿名、仅局域网、只落本机文件**。
+
+- `tools/lan-server.mjs` 新增 `POST /api/feedback`：
+  - 请求体：`progress.exportData()` 的 JSON（必须含 `app:'xiangqi-master'`、`schemaVersion:number`、
+    `exportedAt:string`、`matchHistory:array`）；上限 512KB；不合法 → 400 JSON。
+  - 成功 → `{ok:true, stored:true, count}`；快照以 JSON Lines 追加到 `data/feedback.jsonl`
+    （可用 `FEEDBACK_FILE` 环境变量覆盖）；`/__health` 增加 `feedbackCount`。
+  - 隐私红线：不记录 IP/身份/设备信息，不联网外发；玩家可只导出不上传。
+- `src/app.js` 新增 `app.uploadFeedback() -> Promise<{ok:boolean, count?:number, status?:number, error?:string}>`：
+  POST 同源 `/api/feedback`；开发服务器/离线时优雅失败（不重试、不抛异常）。
+- `tools/tuning-report.mjs`（`npm run tuning-report`）：读取 `data/feedback.jsonl`，按「认真局=每手≥3s」
+  汇总分阶胜负/难度票/AI 复盘记忆/快照对比，可 `--out` 生成 Markdown 报告、`--json` 机器读。
+- 棋缘页「上传对局数据」按钮（ui-dev）：存在 `app.uploadFeedback` 时展示；成功后 toast 上传份数，失败提示可继续用导出。
+
+### 13.6 AI v1.3（configVersion=4，向后兼容）
+
+- `LEVELS_CONFIG_VERSION = 4`；L1-L3 参数完全不动（新手友好），L4-L10 按玩家认真局数据重调：
+  L6-L10 减 blunder/noise、L8-L10 加深、rating/band 上移；band 仍满足 `band[i].hi < band[i+1].lo`。
+- 引擎：`evaluate` 语义与 `findBestMove` 签名/同步语义不变；eval 热路径零分配重写（同节点更快），
+  `exactRoot` 短时限阈值 120ms → 400ms（仅影响 ≤400ms 的 persona/工具场景，真实 L4+ 对局不受影响）。
+- `src/game/player-model.js` 的 `OPPONENT_RATINGS` 同步为 `[1285,1420,1550,1700,1845,1985,2120,2250,2355,2455]`
+  （唯一本写域外同步改动；test/app.test.js 有断言）。
+- 门禁：`npm test` + `npm run playoff`（新 vs v1.2.0 快照同时间自对弈）+ `npm run calibrate` + `npm run aibench`；
+  调参记录见 docs/TUNING.md「v1.3 实测数据（configVersion=4）」。

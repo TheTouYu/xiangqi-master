@@ -575,3 +575,113 @@ test('v1.2 progress：未读/标记已读/时间线/导出/重开记录', () => 
   assert.equal(second.firstClear, false, '第二次通关不再解锁画像');
   assert.equal(second.masters.length, 0);
 });
+
+
+// ===========================================================================
+// v1.3「棋士成长可视化」：app.growthView / app.growthOverview 集成（契约 §13）
+// ===========================================================================
+
+test('v1.3 growthView：app 集成成长视图（新手期/记忆驱动/关闭态）与总览', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  // L1-L3 新手期：不施压、无成长
+  const l1 = app.growthView(1);
+  assert.ok(l1 && !l1.learnable && l1.growth.reviews === 0);
+  assert.equal(l1.growth.stage.key, 'rookie');
+  // L6 写入复盘记忆 + 记录一胜：应产生成长偏移、杀型与阶段
+  app.progress.setAiMemory(6, {
+    reviews: 3,
+    lines: [{ key: 'line-x', opening: [{ from: 70, to: 67 }], motif: { key: 'mengong', label: '闷宫' }, ply: 40, ts: 1, lastMove: null }],
+    badMoves: [],
+    motif: { key: 'mengong', label: '闷宫' },
+    lastActive: 1,
+  });
+  app.progress.recordMatch({ levelId: 6, kind: 'win', plies: 42, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  const l6 = app.growthView(6);
+  assert.equal(l6.learnable, true);
+  assert.equal(l6.growth.reviews, 3);
+  assert.ok(l6.growth.ratingOffset > 0);
+  assert.equal(l6.growth.motif.label, '闷宫');
+  assert.ok(l6.record.wins >= 1 && l6.record.cleared === true);
+  assert.ok(l6.rating.current < l6.rating.nextBandMin, '第 6 阶成长上限低于第 7 阶下界');
+  // 关闭 AI 成长：进入 off 态、评级回到基准
+  app.settings.setAiLearn(false);
+  const off = app.growthView(6);
+  assert.equal(off.enabled, false);
+  assert.equal(off.growth.stage.key, 'off');
+  assert.equal(off.rating.current, off.rating.base);
+  app.settings.setAiLearn(true);
+  // 总览：聚合复盘次数与杀型
+  const overview = app.growthOverview();
+  assert.ok(overview && overview.totalReviews >= 3);
+  assert.equal(overview.masters, 7, 'L4-L10 共 7 位可成长棋士');
+  assert.ok(overview.headline.includes('复盘'));
+  // 未知阶兜底
+  assert.equal(app.growthView(99).levelId, 1);
+});
+
+
+test('v1.3 数据通道：app.uploadFeedback 向 /api/feedback 上传匿名快照（stub fetch）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 90, undo: 0, hint: 0, day: '2026-12-03' });
+  const calls = [];
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), options });
+    return { ok: true, status: 200, json: async () => ({ ok: true, count: 1 }) };
+  };
+  try {
+    const res = await app.uploadFeedback();
+    assert.equal(res.ok, true);
+    assert.equal(res.count, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, '/api/feedback');
+    assert.equal(calls[0].options.method, 'POST');
+    const body = JSON.parse(calls[0].options.body);
+    assert.equal(body.app, 'xiangqi-master');
+    assert.ok(Number.isFinite(Number(body.schemaVersion)));
+    assert.ok(Array.isArray(body.matchHistory) && body.matchHistory.length >= 1);
+    assert.ok(typeof body.exportedAt === 'string');
+    assert.ok(body.aiMemory && typeof body.aiMemory === 'object');
+    // 服务端失败时不抛异常，返回 ok:false
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    const bad = await app.uploadFeedback();
+    assert.equal(bad.ok, false);
+    assert.equal(bad.status, 500);
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+});
+
+
+test('v1.3 换低一阶建议：同阶连败 >=2 的输局在结算面板给出建议（只建议不改解锁）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  // 制造第 8 阶连败（并解锁到 8 以便进入对局）
+  for (let id = 1; id <= 9; id += 1) app.progress.recordWin(id);
+  app.progress.recordMatch({ levelId: 8, kind: 'lose', plies: 50, seconds: 300, undo: 0, hint: 0, day: '2026-12-03' });
+  app.progress.recordMatch({ levelId: 8, kind: 'lose', plies: 52, seconds: 310, undo: 0, hint: 0, day: '2026-12-03' });
+  const unlockedBefore = app.progress.unlocked;
+  app.match = { levelId: 8 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.finish('lose');
+  for (let i = 0; i < 30; i += 1) game.step(1 / 60);
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'lose');
+  assert.equal(info.suggestLevel, 7, '连败应建议上一阶');
+  assert.equal(info.suggestName, '棋协大师');
+  assert.equal(app.progress.unlocked, unlockedBefore, '建议不得改变解锁');
+  // 首败不给建议
+  app.progress.reset('all');
+  for (let id = 1; id <= 9; id += 1) app.progress.recordWin(id);
+  app.match = { levelId: 6 };
+  game.setScene('play');
+  const scene2 = game.scene;
+  scene2.debug.setAutoAi(false);
+  scene2.debug.finish('lose');
+  for (let i = 0; i < 30; i += 1) game.step(1 / 60);
+  assert.equal(scene2.debug.resultInfo().suggestLevel, null, '本阶首败不劝退');
+});

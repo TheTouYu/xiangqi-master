@@ -515,6 +515,18 @@ export function createPlayScene(game) {
     }
   }
 
+  /** v1.3 换低一阶建议：同一阶连败 >=2 局且非前两阶时，结算面板提示可先打上一阶找手感（只是建议，不影响解锁）。 */
+  function lossSuggestion() {
+    if (!result || result.kind !== 'lose') return null;
+    const current = Math.max(1, Math.min(LEVELS.length, Math.floor(Number(levelId) || 1)));
+    if (current <= 2) return null;
+    let losses = 0;
+    try { losses = app.progress.lossCount(current) || 0; } catch (err) { losses = 0; }
+    if (losses < 2) return null;
+    const target = getLevel(current - 1);
+    return { levelId: current - 1, name: target ? target.name : '上一阶' };
+  }
+
   function resultButtons() {
     const list = [];
     const reachable = result && result.unlockedLevel && result.unlockedLevel <= LEVELS.length;
@@ -1767,7 +1779,12 @@ export function createPlayScene(game) {
       } else if (ext.dailyFirstWin) banner = '今日首胜 · 连续第 ' + ((ext.stats && ext.stats.daily && ext.stats.daily.streak) || 1) + ' 日';
       else if (isWin) banner = '第 ' + levelId + ' 阶 · 胜场 +1';
       else if (isDraw) banner = '和棋 · 胜负只在一念之间';
-      else banner = '胜败乃兵家常事 · 再战一局';
+      else {
+        const suggest = lossSuggestion();
+        banner = suggest
+          ? '胜败兵家常事 · 先打第 ' + suggest.levelId + ' 阶「' + suggest.name + '」找手感'
+          : '胜败乃兵家常事 · 再战一局';
+      }
       ctx.fillText(banner, 180, 484.5);
       ctx.restore();
     }
@@ -1865,6 +1882,8 @@ export function createPlayScene(game) {
         rewardsOpen,
         honorActive: honorActive(),
         honorEarned: honorEarnedThisGame,
+        suggestLevel: (function () { const s = lossSuggestion(); return s ? s.levelId : null; })(),
+        suggestName: (function () { const s = lossSuggestion(); return s ? s.name : null; })(),
       };
     },
     rewardInfo() {

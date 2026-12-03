@@ -66,6 +66,34 @@ function seedCollection(app) {
   return app.progress;
 }
 
+/** v1.3 成长可视化：造一个「棋士在长大」的选关存档（通关到 6 阶 + 两位棋士复盘记忆）。 */
+function seedGrowth(app, game) {
+  app.progress.reset('all');
+  for (const id of [1, 2, 3, 4, 5]) app.progress.recordWin(id); // 解锁到第 6 阶
+  app.progress.setAiMemory(5, {
+    reviews: 4,
+    lines: [
+      { key: 'line-a', opening: [{ from: 70, to: 67 }, { from: 19, to: 22 }], motif: { key: 'mahoupao', label: '马后炮' }, ply: 46, ts: 1, lastMove: null },
+      { key: 'line-b', opening: [{ from: 88, to: 69 }], motif: { key: 'shuangchecuo', label: '双车错' }, ply: 40, ts: 2, lastMove: null },
+    ],
+    badMoves: [{ key: 'k1', from: 1, to: 20 }],
+    motif: { key: 'mahoupao', label: '马后炮' },
+    lastActive: 1,
+    lastReviewAt: 1,
+  });
+  app.progress.setAiMemory(6, {
+    reviews: 2,
+    lines: [{ key: 'line-c', opening: [{ from: 70, to: 67 }], motif: { key: 'mengong', label: '闷宫' }, ply: 44, ts: 3, lastMove: null }],
+    badMoves: [],
+    motif: { key: 'mengong', label: '闷宫' },
+    lastActive: 2,
+    lastReviewAt: 2,
+  });
+  // 固定设备/日期 → 今日手风在截图里确定可复现
+  app.deviceId = 'shot-device';
+  app.today = () => '2026-12-03';
+}
+
 const SCENARIOS = [
   {
     name: 'menu', title: '主菜单',
@@ -78,14 +106,23 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'levels', title: '选关 · 十阶棋力',
+    name: 'levels', title: '选关 · 十阶棋力（含棋士成长状态）',
     setup(app, game) {
-      app.progress.reset('all');
-      app.progress.recordWin(1);
-      app.progress.recordWin(2);
-      app.progress.recordWin(3); // 解锁第 4 阶
+      seedGrowth(app);
       game.setScene('levels');
-      frames(game, 8);
+      frames(game, 10);
+    },
+  },
+  {
+    name: 'levels-growth', title: '选关 · 棋士成长详情（第 6 阶）',
+    setup(app, game) {
+      seedGrowth(app);
+      game.setScene('levels');
+      frames(game, 10);
+      if (game.scene.debug && typeof game.scene.debug.openGrowth === 'function') {
+        game.scene.debug.openGrowth(6);
+      }
+      frames(game, 16);
     },
   },
   {

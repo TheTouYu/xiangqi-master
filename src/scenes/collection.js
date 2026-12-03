@@ -107,6 +107,7 @@ export function createCollectionScene(game) {
   let t = 0;
   let toast = '';
   let toastT = 0;
+  let uploading = false; // 「上传对局数据」进行中
   let tab = 'profile';
   let pressed = '';
   let pressT = 0;
@@ -295,7 +296,7 @@ export function createCollectionScene(game) {
     const prog = progress();
     return {
       app: '弈境·中国象棋',
-      version: '1.2.0',
+      version: '1.3.0',
       exportedAt: new Date().toISOString(),
       title: safe(() => prog.title, null),
       player: safe(() => prog.player, null),
@@ -326,7 +327,7 @@ export function createCollectionScene(game) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'xiangqi-v1.2-数据.json';
+      a.download = 'xiangqi-数据.json';
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
@@ -335,6 +336,39 @@ export function createCollectionScene(game) {
       say('已导出对局数据 JSON（仅本地下载）');
     } catch (err) {
       say('导出失败：当前环境不支持文件下载');
+    }
+  }
+
+  /** 上传按钮是否可用（旧版本 app 无 uploadFeedback 时不展示）。 */
+  function uploadAvailable() {
+    return typeof app.uploadFeedback === 'function';
+  }
+
+  /** 导出按钮矩形：与上传按钮并排时左移，只有导出时保持居中。 */
+  function exportBtnRect() {
+    return uploadAvailable() ? EXPORT_BTN_PAIR : EXPORT_BTN;
+  }
+
+  /** 「上传对局数据」：POST 同源 /api/feedback（仅局域网、匿名、只落本机文件）。 */
+  async function doUpload() {
+    if (uploading) return;
+    if (typeof app.uploadFeedback !== 'function') {
+      say('上传失败：需用局域网版打开（npm run serve:lan）');
+      return;
+    }
+    uploading = true;
+    try {
+      const res = await app.uploadFeedback();
+      if (res && res.ok) {
+        const count = Math.max(0, Math.round(Number(res.count) || 0));
+        say('已上传 ' + count + ' 份快照（仅本机局域网）');
+      } else {
+        say('上传失败：需用局域网版打开（npm run serve:lan）');
+      }
+    } catch (err) {
+      say('上传失败：需用局域网版打开（npm run serve:lan）');
+    } finally {
+      uploading = false;
     }
   }
 
@@ -406,6 +440,8 @@ export function createCollectionScene(game) {
   const TOGGLE_LEARN = { x: 286, y: 502, w: 44, h: 24 };
   const TOGGLE_MOOD = { x: 286, y: 536, w: 44, h: 24 };
   const EXPORT_BTN = { x: 105, y: 580, w: 150, h: 30, r: 10 };
+  const EXPORT_BTN_PAIR = { x: 26, y: 580, w: 148, h: 30, r: 10 };
+  const UPLOAD_BTN = { x: 186, y: 580, w: 148, h: 30, r: 10 };
 
   function drawProfile(ctx, intro) {
     const prog = progress();
@@ -549,13 +585,25 @@ export function createCollectionScene(game) {
     });
     drawToggle(ctx, TOGGLE_MOOD, moodOn, isDown('toggle-mood') ? 1 : 0);
 
-    // 本地导出（收藏感知：玩家能把成长记录带走）
-    drawButton(ctx, Object.assign({}, EXPORT_BTN, {
+    // 数据通道（收藏感知：玩家能把成长记录带走；局域网版可匿名上传汇总）
+    drawButton(ctx, Object.assign({}, exportBtnRect(), {
       variant: 'ghost', label: '导出对局数据', labelSize: 11, letterSpacing: 1.2,
     }), { pressed: isDown('export') ? 0.6 : 0 });
-    text(ctx, '仅本地下载 JSON · 不上传', 180, 622, {
-      size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
-    });
+    if (uploadAvailable()) {
+      drawButton(ctx, Object.assign({}, UPLOAD_BTN, {
+        variant: 'ghost',
+        label: uploading ? '上传中…' : '上传对局数据',
+        labelSize: 11,
+        letterSpacing: 1.2,
+      }), { pressed: isDown('upload') ? 0.6 : 0, disabled: uploading });
+      text(ctx, '导出仅本地 · 上传仅限本机局域网', 180, 622, {
+        size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
+      });
+    } else {
+      text(ctx, '仅本地下载 JSON · 不上传', 180, 622, {
+        size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
+      });
+    }
     ctx.restore();
   }
   // ------------------------------------------------------------------------
@@ -1106,7 +1154,8 @@ export function createCollectionScene(game) {
     if (tab === 'profile') {
       if (hit(TOGGLE_LEARN, x, y)) { press('toggle-learn'); toggleLearn(); return; }
       if (hit(TOGGLE_MOOD, x, y)) { press('toggle-mood'); toggleMood(); return; }
-      if (hit(EXPORT_BTN, x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
+      if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
+      if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
     } else if (tab === 'skins') {
       for (const c of skinCardRects()) {
         if (!hit(c, x, y)) continue;

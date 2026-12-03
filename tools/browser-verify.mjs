@@ -31,9 +31,15 @@ async function main() {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 420, height: 820 }, deviceScaleFactor: 2, hasTouch: false });
   page.on('pageerror', (err) => errors.push('pageerror: ' + err.message));
+  let allowFeedback405 = false; // POST /api/feedback 在开发服务器上返回 405 是预期降级，不算错误
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push('console: ' + msg.text());
-    else logs.push(msg.type() + ': ' + msg.text());
+    if (msg.type() === 'error') {
+      if (allowFeedback405 && /405 \(Method Not Allowed\)/.test(msg.text())) {
+        logs.push('expected(dev 数据通道降级): ' + msg.text());
+        return;
+      }
+      errors.push('console: ' + msg.text());
+    } else logs.push(msg.type() + ': ' + msg.text());
   });
   page.on('requestfailed', (req) => {
     // __live 是 dev server 的 SSE 长连接，页面刷新时会 ERR_ABORTED，不算错误。
@@ -86,6 +92,44 @@ async function main() {
   }
   console.log('选关场景:', scene);
   await shot('02-levels');
+
+  // ---- v1.3 棋士成长可视化：行内成长热区 → 成长详情面板（坐标全由 debug 钩子给出，布局无关） ----
+  const growthBtn = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene && window.__GAME__.scene.debug;
+    if (!dbg || typeof dbg.growthButtonRect !== 'function') return null;
+    return dbg.growthButtonRect(2); // reset 后默认解锁 1-3，用第 2 阶
+  });
+  if (!growthBtn) {
+    errors.push('选关页缺少 growthButtonRect debug 钩子（成长热区）');
+  } else {
+    await tap(growthBtn.x + growthBtn.w / 2, growthBtn.y + growthBtn.h / 2, 420);
+    const gi = await page.evaluate(() => {
+      const dbg = window.__GAME__.scene.debug;
+      return dbg.growthInfo();
+    });
+    console.log('成长面板:', JSON.stringify({
+      open: gi.open, levelId: gi.levelId, stage: gi.stage && gi.stage.key,
+      rows: gi.detailRows && gi.detailRows.length, chips: gi.chips && gi.chips.length,
+    }));
+    if (!gi.open || gi.levelId !== 2) errors.push('行内成长热区未打开详情面板: ' + JSON.stringify({ open: gi.open, levelId: gi.levelId }));
+    if (!gi.detailRows || gi.detailRows.length < 6) errors.push('成长面板 detailRows 不足 6 行');
+    if (!gi.chips || !gi.chips.length) errors.push('成长面板缺少行内 chips');
+    await shot('02b-levels-growth');
+    if (gi.closeButton) await tap(gi.closeButton.x + gi.closeButton.w / 2, gi.closeButton.y + gi.closeButton.h / 2, 300);
+    const closed = await page.evaluate(() => window.__GAME__.scene.debug.growthInfo().open);
+    if (closed) errors.push('成长面板点关闭按钮未关闭');
+    // 锁定的高阶也能打开面板看成长（灰态）：openGrowth 必须可用
+    const locked = await page.evaluate(() => {
+      const dbg = window.__GAME__.scene.debug;
+      if (typeof dbg.openGrowth !== 'function') return null;
+      dbg.openGrowth(6);
+      const info = dbg.growthInfo();
+      dbg.closeGrowth();
+      return { open: info.open, levelId: info.levelId, learnable: info.detailRows.some((r) => r.label === '复盘次数') };
+    });
+    if (!locked || !locked.open || locked.levelId !== 6) errors.push('锁定阶成长面板不可用: ' + JSON.stringify(locked));
+    console.log('锁定阶成长面板:', JSON.stringify(locked));
+  }
 
   await page.evaluate(() => window.__APP__.startMatch(3));
   await page.waitForTimeout(800);
@@ -200,14 +244,39 @@ async function main() {
   console.log('认输结算:', JSON.stringify(over.result));
   await shot('07-result-lose');
 
+  // ---- v1.3 换低一阶建议：同阶连败 >=2 时结算面板给出「试试第 N-1 阶」（只建议，不改解锁） ----
+  const suggestion = await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.recordMatch({ levelId: 4, kind: 'lose', plies: 50, seconds: 200, undo: 0, hint: 0, day: '2026-12-03' });
+    app.progress.recordMatch({ levelId: 4, kind: 'lose', plies: 52, seconds: 210, undo: 0, hint: 0, day: '2026-12-03' });
+    window.__GAME__.scene.debug.finish('lose');
+    const info = window.__GAME__.scene.debug.resultInfo();
+    return { suggestLevel: info.suggestLevel, suggestName: info.suggestName, unlocked: app.progress.unlocked };
+  });
+  console.log('换低一阶建议:', JSON.stringify(suggestion));
+  if (suggestion.suggestLevel !== 3) errors.push('连败后换低一阶建议异常: ' + JSON.stringify(suggestion));
+  await shot('07b-result-suggest');
+
+  // ---- v1.3 数据通道：浏览器内 app.uploadFeedback 存在，且开发服务器上优雅失败（真链路由 npm run verify 的 LAN 自检覆盖） ----
+  allowFeedback405 = true;
+  const upload = await page.evaluate(() => window.__APP__.uploadFeedback());
+  await page.waitForTimeout(300);
+  allowFeedback405 = false;
+  console.log('上传通道（dev 应优雅失败）:', JSON.stringify(upload));
+  if (!upload || typeof upload !== 'object' || typeof upload.ok !== 'boolean') errors.push('app.uploadFeedback 返回面异常: ' + JSON.stringify(upload));
+
   // 棋缘页：档案 / 收藏 / 棋士录 / 荣誉 四个 Tab 在真浏览器里可渲染
   await page.evaluate(() => window.__APP__.openCollection('profile'));
   await page.waitForTimeout(700);
   await shot('08-collection-profile');
   // 导出本地对局数据（Blob 下载，验证真实浏览器可用）
-  const downloadPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
-  await tap(180, 595, 400);
-  const download = await downloadPromise;
+  let download = null;
+  for (const [ex, ey] of [[100, 595], [180, 595], [60, 595], [260, 595]]) {
+    const downloadPromise = page.waitForEvent('download', { timeout: 1600 }).catch(() => null);
+    await tap(ex, ey, 350);
+    download = await downloadPromise;
+    if (download) break;
+  }
   if (!download) errors.push('「导出对局数据」未触发下载');
   else console.log('导出数据文件:', download.suggestedFilename());
   const menuUnseen = await page.evaluate(() => window.__APP__.progress.unseen.total);

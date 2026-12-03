@@ -1,24 +1,52 @@
-// 选关：十阶棋力列表。锁定 / 可挑战 / 已通关三态 + 顶部进度 + 锁定提示。
-// 只使用 game.app（progress/audio/startMatch/backToMenu）与 game.input.taps。
+// 选关：十阶棋力列表 + v1.3「棋士成长可视化」（契约 §13.3）。
+// 行内一眼：评级 / 成长偏移（+N / 待复盘 / 成长关闭）/ 学会的杀型或换谱 / 今日手风 / 成长阶段进度条；
+// 右侧独立热区（30×28）打开「棋士成长」面板；顶部成长总览横幅突出「AI 会长大」。
+// 红线：成长只是展示，不影响棋局规则与信息量；L1-L3 显示「新手期 · 不施压」。
 import { VIEW } from '../config.js';
 import {
-  C, TAU, FONT, text, drawTopChrome, drawIcon, drawSeal, drawToast, fillRR, strokeRR, fillCircle, ring,
-  goldRule, diamond, softGlow, clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, mulberry32,
+  C, FONT, text, drawTopChrome, drawIcon, drawSeal, drawToast, fillRR, strokeRR, fillCircle, ring,
+  goldRule, softGlow, clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, drawModalFrame, drawButton,
 } from '../render/theme.js';
 import { drawNewDot } from '../render/badges.js';
 
 const LEVEL_NAMES = ['新手', '入门', '业余', '三级棋士', '二级棋士', '一级棋士', '棋协大师', '国家大师', '特级大师', '棋圣'];
-const LEVEL_TAGS = ['初识棋路', '略通攻守', '小有心得', '棋力初成', '攻守兼备', '算路渐深', '运筹帷幄', '国手风范', '登峰造极', '弈道无双'];
 
-const TOP = 82;
+const TOP = 100;      // 列表首行 y（横幅 y=65..94 之下）
 const ROW_H = 44;
-const ROW_GAP = 6;
+const ROW_GAP = 4;
 const ROW_X = 15;
 const ROW_W = 330;
 const BACK = { x: 14, y: 14, w: 42, h: 38 };
+const BANNER = { x: 14, y: 65, w: 332, h: 29 };
+const PANEL = { x: 20, y: 76, w: 320, h: 490 };
+const BTN_PLAY = { x: PANEL.x + 18, y: 502, w: 190, h: 40 };
+const BTN_CLOSE = { x: PANEL.x + 212, y: 502, w: 90, h: 40 };
+
+const CHIP_TOP = 25.5;   // 行内胶囊中心（相对行顶）
+const STAGE_Y = 37.5;    // 行内阶段行中心（相对行顶，留出底部圆角余量）
+
+/** 胶囊 tone → 颜色。 */
+const TONES = {
+  good: { text: 'rgba(178,212,142,0.96)', bg: 'rgba(122,160,86,0.13)', line: 'rgba(159,196,124,0.30)' },
+  normal: { text: 'rgba(232,200,142,0.95)', bg: 'rgba(217,164,65,0.10)', line: 'rgba(217,164,65,0.24)' },
+  warn: { text: 'rgba(226,150,112,0.96)', bg: 'rgba(190,90,58,0.14)', line: 'rgba(214,116,88,0.34)' },
+  dim: { text: 'rgba(165,147,117,0.9)', bg: 'rgba(150,132,104,0.08)', line: 'rgba(160,143,112,0.2)' },
+};
+const VALUE_TONES = {
+  good: 'rgba(178,212,142,0.96)',
+  warn: 'rgba(226,150,112,0.96)',
+  dim: 'rgba(152,136,110,0.9)',
+  normal: 'rgba(232,220,192,0.94)',
+};
 
 function rowRect(i) {
   return { x: ROW_X, y: TOP + i * (ROW_H + ROW_GAP), w: ROW_W, h: ROW_H };
+}
+
+/** 行内成长热区：30×28（≥28×28，与整行点击/挑战按钮不重叠）。 */
+function growthRect(i) {
+  const b = rowRect(i);
+  return { x: b.x + b.w - 38, y: b.y + 8, w: 30, h: 28 };
 }
 
 function hit(r, x, y) {
@@ -35,15 +63,27 @@ export function createLevelSelectScene(game) {
   let toastT = 0;
   let pressedRow = 0;
   let pressT = 0;
+  let pressedBtn = '';
+  let btnT = 0;
   let unseenMasters = new Set(); // 未读的棋士画像（progress.unseen.masters）
 
+  // v1.3 成长数据缓存：enter / 首次绘制时算一次，不对每帧 10 阶重算（契约 §13.3）。
+  let views = [];
+  let overview = null;
+  let moodOn = true;
+  let viewsReady = false;
+  const FALLBACK_OVERVIEW = {
+    headline: '十阶棋士尚未复盘',
+    subline: '赢下一局，他们就会开始学你的棋路（永远不超过本阶水平）',
+  };
+
+  // 成长详情面板状态。
+  let growthOpen = false;
+  let growthId = 1;
+  let panelT = 0;
+
   const bg = createCachedLayer(game, W, H, (ctx) => {
-    paintSceneBackdrop(ctx, {
-      width: W,
-      height: H,
-      watermark: null,
-      seed: 47,
-    });
+    paintSceneBackdrop(ctx, { width: W, height: H, watermark: null, seed: 47 });
   });
 
   function say(msg) {
@@ -57,7 +97,7 @@ export function createLevelSelectScene(game) {
     else if (typeof app.go === 'function') app.go('menu');
   }
 
-  /** 棋士档案（app.aiProfile 由 Lead/ai-dev 提供；缺失时整行优雅降级）。 */
+  /** 棋士档案（兼容旧字段；成长数据缺失时整行优雅降级）。 */
   function getProfile(id) {
     try {
       if (typeof app.aiProfile === 'function') return app.aiProfile(id);
@@ -84,6 +124,7 @@ export function createLevelSelectScene(game) {
   }
 
   function measure(ctx, str, size, weight) {
+    if (!str) return 0;
     ctx.save();
     ctx.font = (weight || 500) + ' ' + size + 'px ' + FONT;
     const w = ctx.measureText(str).width;
@@ -91,19 +132,136 @@ export function createLevelSelectScene(game) {
     return w;
   }
 
-  /** AI 契约 mood.key = 'good' | 'normal' | 'low'（'bad' 仅作旧数据兜底）。 */
+  /** 按宽度折行（面板 hint 用），最多 maxLines 行，截断补「…」。 */
+  function wrapLines(ctx, str, maxW, size, weight, maxLines) {
+    const chars = Array.from(String(str || ''));
+    const lines = [];
+    let cur = '';
+    let truncated = false;
+    ctx.save();
+    ctx.font = (weight || 500) + ' ' + size + 'px ' + FONT;
+    for (let i = 0; i < chars.length; i += 1) {
+      const ch = chars[i];
+      if (ch === '\n') {
+        lines.push(cur);
+        cur = '';
+        if (maxLines && lines.length >= maxLines) { truncated = i < chars.length - 1; break; }
+        continue;
+      }
+      const test = cur + ch;
+      if (cur && ctx.measureText(test).width > maxW) {
+        lines.push(cur);
+        cur = ch;
+        if (maxLines && lines.length >= maxLines) {
+          truncated = i < chars.length - 1;
+          break;
+        }
+      } else {
+        cur = test;
+      }
+    }
+    if (cur && (!maxLines || lines.length < maxLines)) lines.push(cur);
+    // 避头尾：末行只剩标点时并回上一行，避免「。」单独成行。
+    if (lines.length > 1 && Array.from(lines[lines.length - 1]).length <= 2 && /^[。，、；：」』）!?！？…]+$/.test(lines[lines.length - 1])) {
+      lines[lines.length - 2] += lines.pop();
+    }
+    ctx.restore();
+    if (truncated && lines.length) {
+      lines[lines.length - 1] = lines[lines.length - 1].replace(/…?$/, '…');
+    }
+    return lines;
+  }
+
+  /** AI 今日手风 key → 颜色（'bad' 仅旧数据兜底）。 */
   function moodColor(key) {
     if (key === 'good') return 'rgba(159,196,124,0.95)';
     if (key === 'low' || key === 'bad') return 'rgba(214,116,88,0.95)';
     return 'rgba(217,164,65,0.9)';
   }
 
+  // -------------------------------------------------------------------------
+  // 成长数据：缓存 + 面板 debug 接口
+  // -------------------------------------------------------------------------
+  function refreshGrowth() {
+    const next = [];
+    for (let i = 0; i < 10; i += 1) {
+      let v = null;
+      try {
+        if (typeof app.growthView === 'function') v = app.growthView(i + 1);
+      } catch (err) { v = null; }
+      next.push(v && typeof v === 'object' ? v : null);
+    }
+    views = next;
+    let ov = null;
+    try {
+      if (typeof app.growthOverview === 'function') ov = app.growthOverview();
+    } catch (err) { ov = null; }
+    overview = ov && typeof ov.headline === 'string' && typeof ov.subline === 'string' ? ov : FALLBACK_OVERVIEW;
+    moodOn = moodVisible();
+    viewsReady = true;
+  }
+
+  function openGrowth(levelId) {
+    const n = Math.round(Number(levelId));
+    if (!Number.isFinite(n) || n < 1 || n > 10) return;
+    if (!viewsReady || views.length !== 10) refreshGrowth();
+    growthId = n;
+    growthOpen = true;
+    panelT = 0;
+    pressedBtn = '';
+    btnT = 0;
+    try { app.audio.play('click'); } catch (err) { /* 静默 */ }
+  }
+
+  function closeGrowth() {
+    growthOpen = false;
+    panelT = 0;
+    pressedBtn = '';
+    btnT = 0;
+  }
+
+  /** 成长热区矩形（水平：行内第 levelId 阶；非法 id 返回 null），供真浏览器 E2E 点击。 */
+  function growthButtonRect(levelId) {
+    const n = Math.round(Number(levelId));
+    if (!Number.isFinite(n) || n < 1 || n > 10) return null;
+    const r = growthRect(n - 1);
+    return { x: r.x, y: r.y, w: r.w, h: r.h };
+  }
+
+  function growthInfo() {
+    const view = views[growthId - 1] || null;
+    const rect = (r) => (r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null);
+    return {
+      open: growthOpen,
+      levelId: growthId,
+      chips: view && Array.isArray(view.chips) ? view.chips.slice() : [],
+      detailRows: view && Array.isArray(view.detailRows) ? view.detailRows.slice() : [],
+      stage: view && view.growth && view.growth.stage ? Object.assign({}, view.growth.stage) : null,
+      hint: view && view.hint ? view.hint : '',
+      // 真浏览器 E2E 用：面板关闭时为 null。
+      panel: growthOpen ? rect(PANEL) : null,
+      startButton: growthOpen ? rect(BTN_PLAY) : null,
+      closeButton: growthOpen ? rect(BTN_CLOSE) : null,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // 交互
+  // -------------------------------------------------------------------------
   function handleTap(x, y) {
+    if (growthOpen) { handlePanelTap(x, y); return; }
     if (hit(BACK, x, y)) { goBack(); return; }
     for (let i = 0; i < 10; i += 1) {
-      const r = rowRect(i);
-      if (!hit(r, x, y)) continue;
+      const b = rowRect(i);
+      if (!hit(b, x, y)) continue;
       const id = i + 1;
+      // 右侧成长热区优先：不触发开局。
+      if (hit(growthRect(i), x, y)) {
+        pressedBtn = 'growth-' + id;
+        btnT = 0.14;
+        openGrowth(id);
+        return;
+      }
       pressedRow = id;
       pressT = 0.14;
       if (app.progress.isUnlocked(id)) {
@@ -118,27 +276,206 @@ export function createLevelSelectScene(game) {
     }
   }
 
-  function drawProgress(ctx, intro) {
-    const unlocked = clamp(app.progress.unlocked, 1, 10);
-    const y = 68;
-    const x = 14;
-    const w = W - 28;
+  function handlePanelTap(x, y) {
+    if (hit(BTN_PLAY, x, y)) {
+      pressedBtn = 'play';
+      btnT = 0.14;
+      if (app.progress.isUnlocked(growthId)) {
+        closeGrowth();
+        app.audio.play('click');
+        app.startMatch(growthId);
+      } else {
+        app.audio.play('click');
+        const prev = LEVEL_NAMES[growthId - 2] || '上一阶';
+        say('先战胜「' + prev + '」才能解锁「' + LEVEL_NAMES[growthId - 1] + '」');
+      }
+      return;
+    }
+    if (hit(BTN_CLOSE, x, y)) {
+      pressedBtn = 'close';
+      btnT = 0.14;
+      app.audio.play('click');
+      closeGrowth();
+      return;
+    }
+    // 点空白（面板外）关闭。
+    if (!hit(PANEL, x, y)) {
+      closeGrowth();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 顶部成长总览横幅
+  // -------------------------------------------------------------------------
+  function drawBanner(ctx, intro) {
+    if (!overview) return;
+    const b = BANNER;
     ctx.save();
-    ctx.globalAlpha = intro;
-    fillRR(ctx, x, y, w, 4.5, 2.5, 'rgba(0,0,0,0.45)');
-    const ratio = unlocked / 10;
+    ctx.globalAlpha *= intro;
+
+    fillRR(ctx, b.x, b.y + 1.6, b.w, b.h, 10, 'rgba(0,0,0,0.30)');
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+    g.addColorStop(0, 'rgba(122,58,22,0.30)');
+    g.addColorStop(0.55, 'rgba(86,44,18,0.20)');
+    g.addColorStop(1, 'rgba(46,30,16,0.14)');
+    fillRR(ctx, b.x, b.y, b.w, b.h, 10, g);
+    strokeRR(ctx, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 9.5, 'rgba(217,164,65,0.32)', 1);
+
+    // 左「长」小印：一眼点题「AI 会长大」。
+    const icx = b.x + 19;
+    const icy = b.y + 14.5;
+    softGlow(ctx, icx, icy, 16, 'rgba(190,150,70,ALPHA)', 0.18);
+    fillCircle(ctx, icx, icy, 8.6, 'rgba(48,30,14,0.9)');
+    ring(ctx, icx, icy, 8.6, 'rgba(232,186,105,0.5)', 1);
+    text(ctx, '长', icx, icy + 0.4, { size: 8.5, weight: 700, color: '#f3dca6', spacing: 0 });
+
+    // 右侧「AI 会长大」标签。
+    const tagLabel = 'AI 会长大';
+    const tagW = measure(ctx, tagLabel, 7.5, 700) + 12;
+    const tagX = b.x + b.w - 12 - tagW;
+    const tagY = b.y + 5.5;
+    fillRR(ctx, tagX, tagY, tagW, 15, 7.5, 'rgba(143,174,110,0.14)');
+    strokeRR(ctx, tagX + 0.4, tagY + 0.4, tagW - 0.8, 14.2, 7.1, 'rgba(143,174,110,0.40)', 0.8);
+    text(ctx, tagLabel, tagX + tagW / 2, tagY + 7.9, {
+      size: 7.5, weight: 700, color: 'rgba(180,210,148,0.95)', spacing: 0.5,
+    });
+
+    const textX = b.x + 33;
+    const maxW = tagX - textX - 8;
+    text(ctx, overview.headline || '', textX, b.y + 9.5, {
+      size: 9.5, weight: 600, color: '#f0d49e', align: 'left', spacing: 0.4, maxWidth: maxW,
+    });
+    text(ctx, overview.subline || '', textX, b.y + 20, {
+      size: 7.4, weight: 500, color: 'rgba(198,176,140,0.86)', align: 'left', spacing: 0.2, maxWidth: maxW,
+    });
+
+    // 底边：十阶解锁进度（v1.2 进度条的紧凑延续）。
+    const px = b.x + 8;
+    const pw = b.w - 16;
+    const py = b.y + b.h - 4.5;
+    fillRR(ctx, px, py, pw, 2.2, 1.1, 'rgba(0,0,0,0.42)');
+    const ratio = clamp((app.progress.unlocked || 1) / 10);
     if (ratio > 0.01) {
-      const fw = Math.max(4.5, w * ratio);
-      const g = ctx.createLinearGradient(x, 0, x + fw, 0);
-      g.addColorStop(0, '#8f2416');
-      g.addColorStop(0.55, '#c9782f');
-      g.addColorStop(1, '#e8bc70');
-      fillRR(ctx, x, y, fw, 4.5, 2.5, g);
-      softGlow(ctx, x + fw - 1, y + 2.2, 10, 'rgba(240,196,110,ALPHA)', 0.3);
+      const fw = Math.max(2.2, pw * ratio);
+      const pg = ctx.createLinearGradient(px, 0, px + fw, 0);
+      pg.addColorStop(0, '#8f2416');
+      pg.addColorStop(0.55, '#c9782f');
+      pg.addColorStop(1, '#e8bc70');
+      fillRR(ctx, px, py, fw, 2.2, 1.1, pg);
+      softGlow(ctx, px + fw - 1, py + 1.1, 8, 'rgba(240,196,110,ALPHA)', 0.25);
     }
     ctx.restore();
   }
 
+  // -------------------------------------------------------------------------
+  // 行内「一眼」组件
+  // -------------------------------------------------------------------------
+  function stageMeta(view, unlocked) {
+    if (!unlocked) return { label: '未解锁', progress: 0, key: 'locked' };
+    if (!view) return { label: '成长状态不可用', progress: 0, key: 'off' };
+    const st = view.growth && view.growth.stage ? view.growth.stage : null;
+    const label = st && st.label ? st.label : '成长中';
+    return { label, progress: clamp(st && Number.isFinite(Number(st.progress)) ? Number(st.progress) : 0), key: st ? st.key : 'off' };
+  }
+
+  /** 行内成长胶囊（最多 4 枚，按 GrowthView.chips 优先级；超出/放不下就跳过）。 */
+  function drawChips(ctx, startX, y, limitX, chips) {
+    let x = startX;
+    let lastForm = false;
+    for (const chip of chips) {
+      const label = String((chip && chip.text) || '');
+      if (!label) continue;
+      const w = measure(ctx, label, 7.2, 600) + 9;
+      if (x + w > limitX) break;
+      const tone = TONES[chip.tone] || TONES.normal;
+      fillRR(ctx, x, y - 6.5, w, 13, 6.5, tone.bg);
+      strokeRR(ctx, x + 0.4, y - 6.1, w - 0.8, 12.2, 6.1, tone.line, 0.7);
+      text(ctx, label, x + w / 2, y + 0.4, { size: 7.2, weight: 600, color: tone.text, spacing: 0 });
+      if (chip.key === 'form') lastForm = true;
+      x += w + 4;
+    }
+    return { x, lastForm };
+  }
+
+  /** 今日手风：彩色圆点 + 手风名（settings.mood=false 时整块隐藏）。 */
+  function drawMood(ctx, x, y, limitX, view) {
+    if (!moodOn || !view || !view.form) return x;
+    const label = String(view.form.label || '');
+    if (!label) return x;
+    const w = 10 + measure(ctx, label, 7.2, 600);
+    if (x + w > limitX) return x;
+    const col = moodColor(view.form.key);
+    fillCircle(ctx, x + 4.6, y, 2.3, col);
+    text(ctx, label, x + 10, y + 0.4, {
+      size: 7.2, weight: 600, color: col, align: 'left', spacing: 0.3,
+    });
+    return x + w;
+  }
+
+  /** 行底：成长阶段文字 + 细进度条（用 stage.label / stage.progress）。 */
+  function drawStageLine(ctx, b, view, unlocked) {
+    if (!unlocked) return;
+    const meta = stageMeta(view, unlocked);
+    const y = b.y + STAGE_Y;
+    const x = b.x + 50;
+    const labelColor = meta.key === 'peak' ? 'rgba(178,212,142,0.9)' : 'rgba(204,176,122,0.78)';
+    const lw = text(ctx, meta.label, x, y, {
+      size: 6.8, weight: 600, color: labelColor, align: 'left', spacing: 0.3,
+    });
+    const barX = x + lw + 6;
+    const barW = (b.x + b.w - 44) - barX;
+    if (barW < 16) return;
+    const by = y - 1.2;
+    fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(0,0,0,0.4)');
+    // 四分之一刻度：把「成长进度」读成一把尺。
+    for (let k = 1; k < 4; k += 1) {
+      fillRR(ctx, barX + (barW * k) / 4, by - 0.6, 0.7, 3.6, 0.35, 'rgba(240,220,180,0.16)');
+    }
+    const p = clamp(meta.progress);
+    if (p > 0.02) {
+      const fw = Math.max(2.4, barW * p);
+      const g = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      g.addColorStop(0, '#8f6a2f');
+      g.addColorStop(0.6, '#c99a3f');
+      g.addColorStop(1, '#e8bc70');
+      fillRR(ctx, barX, by, fw, 2.4, 1.2, g);
+      softGlow(ctx, barX + fw - 1, by + 1.2, 7, 'rgba(240,196,110,ALPHA)', 0.3);
+    } else {
+      fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(246,232,204,0.035)');
+    }
+  }
+
+  /** 右侧「成长」热区按钮（打开棋士成长面板，不触发开局）。 */
+  function drawGrowthZone(ctx, i, view, cleared) {
+    const z = growthRect(i);
+    const id = i + 1;
+    const press = pressedBtn === 'growth-' + id && btnT > 0 ? clamp(btnT / 0.14) : 0;
+    const yy = z.y + press * 1.2;
+    const grown = !!(view && (view.growth.reviews > 0 || view.growth.ratingOffset > 0));
+    if (grown) softGlow(ctx, z.x + z.w / 2, yy + z.h / 2, 22, 'rgba(159,196,124,ALPHA)', 0.14);
+    fillRR(ctx, z.x, yy + 1.5, z.w, z.h, 9, 'rgba(0,0,0,0.32)');
+    const g = ctx.createLinearGradient(z.x, yy, z.x, yy + z.h);
+    g.addColorStop(0, press > 0 ? 'rgba(88,68,36,0.94)' : 'rgba(62,46,26,0.9)');
+    g.addColorStop(1, 'rgba(30,22,13,0.92)');
+    fillRR(ctx, z.x, yy, z.w, z.h, 9, g);
+    strokeRR(ctx, z.x + 0.5, yy + 0.5, z.w - 1, z.h - 1, 8.5, grown ? 'rgba(159,196,124,0.42)' : 'rgba(217,164,65,0.34)', 1);
+    // 迷你上升柱 + 「成长」文字。
+    const barBase = yy + 13.5;
+    const barsX = z.x + 9.5;
+    for (let k = 0; k < 3; k += 1) {
+      const hgt = 3.4 + k * 2.6;
+      fillRR(ctx, barsX + k * 4.2, barBase - hgt, 2.6, hgt, 1.1, grown ? 'rgba(176,210,140,0.85)' : 'rgba(232,190,122,0.72)');
+    }
+    text(ctx, '成长', z.x + z.w / 2, yy + 21.5, {
+      size: 6.6, weight: 700, color: grown ? 'rgba(196,222,160,0.92)' : 'rgba(226,196,140,0.9)', spacing: 0.4,
+    });
+    if (unseenMasters.has(id)) drawNewDot(ctx, z.x + z.w - 2.5, yy + 1.5, 2.6);
+    void cleared;
+  }
+
+  // -------------------------------------------------------------------------
+  // 十阶列表
+  // -------------------------------------------------------------------------
   function drawRow(ctx, i) {
     const id = i + 1;
     const b = rowRect(i);
@@ -148,15 +485,19 @@ export function createLevelSelectScene(game) {
     const wins = prog.winCount(id);
     const best = prog.bestMoves(id);
     const prevName = id > 1 ? LEVEL_NAMES[id - 2] : '';
-    const profile = getProfile(id);
+    const view = views[i] || null;
+    // v1.3 起道号/棋风都来自 enter 时缓存的 GrowthView；只有极旧 app 才读 persona（避免每帧 buildProfile）。
+    const profile = view ? null : getProfile(id);
+    const line1Y = b.y + 12.5;
+    const chipY = b.y + CHIP_TOP;
+    const statusRight = b.x + b.w - 44; // 成长热区左侧
 
     const press = pressedRow === id && pressT > 0 ? clamp(pressT / 0.14) : 0;
-    const cy = b.y + b.h / 2;
 
     ctx.save();
     ctx.globalAlpha = unlocked ? 1 : 0.86;
 
-    // 卡片底
+    // 卡片底（v1.2 视觉不变）
     if (cleared) {
       fillRR(ctx, b.x, b.y + 1.6, b.w, b.h, 11, 'rgba(0,0,0,0.26)');
       const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
@@ -179,33 +520,32 @@ export function createLevelSelectScene(game) {
       strokeRR(ctx, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 10.5, 'rgba(217,164,65,0.13)', 1);
     }
 
-    // 按压高光
     if (press > 0) {
-      ctx.globalAlpha *= 1;
       fillRR(ctx, b.x, b.y, b.w, b.h, 11, 'rgba(240,204,132,' + (0.07 * press) + ')');
     }
 
     // 序号徽章
     const bx = b.x + 26;
+    const by = b.y + b.h / 2;
     if (cleared) {
-      softGlow(ctx, bx, cy, 18, 'rgba(190,64,38,ALPHA)', 0.28);
-      fillCircle(ctx, bx, cy, 14, '#a52f1c');
-      ring(ctx, bx, cy, 14, 'rgba(245,208,138,0.55)', 1.1);
-      ring(ctx, bx, cy, 11.6, 'rgba(20,8,4,0.28)', 0.8);
-      text(ctx, String(id), bx, cy + 0.5, { size: 13, weight: 700, color: '#f8ecd3', spacing: 0 });
+      softGlow(ctx, bx, by, 18, 'rgba(190,64,38,ALPHA)', 0.28);
+      fillCircle(ctx, bx, by, 14, '#a52f1c');
+      ring(ctx, bx, by, 14, 'rgba(245,208,138,0.55)', 1.1);
+      ring(ctx, bx, by, 11.6, 'rgba(20,8,4,0.28)', 0.8);
+      text(ctx, String(id), bx, by + 0.5, { size: 13, weight: 700, color: '#f8ecd3', spacing: 0 });
     } else if (unlocked) {
-      fillCircle(ctx, bx, cy, 14, 'rgba(38,26,15,0.9)');
-      ring(ctx, bx, cy, 14, 'rgba(232,186,105,0.55)', 1.1);
-      text(ctx, String(id), bx, cy + 0.5, { size: 13, weight: 700, color: C.gold, spacing: 0 });
+      fillCircle(ctx, bx, by, 14, 'rgba(38,26,15,0.9)');
+      ring(ctx, bx, by, 14, 'rgba(232,186,105,0.55)', 1.1);
+      text(ctx, String(id), bx, by + 0.5, { size: 13, weight: 700, color: C.gold, spacing: 0 });
     } else {
-      fillCircle(ctx, bx, cy, 14, 'rgba(24,18,12,0.9)');
-      ring(ctx, bx, cy, 14, 'rgba(217,164,65,0.16)', 1);
-      text(ctx, String(id), bx, cy + 0.5, { size: 13, weight: 700, color: 'rgba(137,122,95,0.7)', spacing: 0 });
+      fillCircle(ctx, bx, by, 14, 'rgba(24,18,12,0.9)');
+      ring(ctx, bx, by, 14, 'rgba(217,164,65,0.16)', 1);
+      text(ctx, String(id), bx, by + 0.5, { size: 13, weight: 700, color: 'rgba(137,122,95,0.7)', spacing: 0 });
     }
 
-    // 名称 + 棋士道号 + 风格（如「七级棋士 · 玄机子 · 沉稳」）
+    // 第一行：阶名 + 道号 + 棋风
     const nameStr = LEVEL_NAMES[i];
-    text(ctx, nameStr, b.x + 50, b.y + 16, {
+    text(ctx, nameStr, b.x + 50, line1Y, {
       size: 12.5,
       weight: 700,
       color: unlocked ? (cleared ? '#f6e6c4' : C.text) : 'rgba(168,150,120,0.88)',
@@ -213,87 +553,248 @@ export function createLevelSelectScene(game) {
       spacing: 1,
     });
     let nameEnd = b.x + 50 + measure(ctx, nameStr, 12.5, 700);
-    if (profile) {
-      if (profile.master) {
-        text(ctx, '· ' + profile.master, nameEnd + 5, b.y + 16, {
+    const masterName = view ? view.master : (profile && profile.master);
+    const styleLabel = view ? view.styleLabel : (profile && profile.styleLabel);
+    if (masterName) {
+      const seg = '· ' + masterName;
+      const segW = measure(ctx, seg, 9.5, 600);
+      if (nameEnd + 5 + segW < 250) {
+        text(ctx, seg, nameEnd + 5, line1Y, {
           size: 9.5, weight: 600,
           color: unlocked ? 'rgba(221,190,134,0.92)' : 'rgba(150,132,104,0.8)',
           align: 'left', spacing: 0.4,
         });
-        nameEnd += 5 + measure(ctx, '· ' + profile.master, 9.5, 600);
+        nameEnd += 5 + segW;
       }
-      if (profile.styleLabel) {
-        text(ctx, '· ' + profile.styleLabel, nameEnd + 4, b.y + 16.5, {
+    }
+    if (styleLabel) {
+      const seg = '· ' + styleLabel;
+      const segW = measure(ctx, seg, 8.5, 500);
+      if (nameEnd + 4 + segW < 250) {
+        text(ctx, seg, nameEnd + 4, line1Y + 0.5, {
           size: 8.5, weight: 500,
           color: unlocked ? 'rgba(170,150,116,0.9)' : 'rgba(129,114,90,0.72)',
           align: 'left', spacing: 0.3,
         });
       }
     }
-    // 副标题：战绩 + 棋士已复盘次数（C5 披露）
-    const reviews = profile && profile.growth && Number.isFinite(Number(profile.growth.reviews))
-      ? Number(profile.growth.reviews)
-      : (function reviewFallback() {
-        try { const mem = app.progress.aiMemory && app.progress.aiMemory(id); return mem && mem.reviews ? mem.reviews : 0; } catch (err) { return 0; }
-      })();
-    let sub;
-    if (cleared) sub = '已胜 ' + wins + ' 局' + (best ? ' · 最佳 ' + best + ' 手' : '');
-    else if (unlocked) sub = wins > 0 ? '胜 ' + wins + ' 局 · 可再战' : '尚未挑战';
-    else sub = '战胜「' + prevName + '」解锁';
-    if (unlocked && reviews > 0) sub += ' · 复盘 ' + reviews + ' 次';
-    text(ctx, sub, b.x + 50, b.y + 32, {
-      size: 9,
-      weight: 500,
-      color: unlocked ? (cleared ? 'rgba(214,186,138,0.8)' : 'rgba(185,166,132,0.75)') : 'rgba(129,114,90,0.72)',
-      align: 'left',
-      spacing: 0.3,
-      maxWidth: 200,
-    });
-    // 今日手风小标记（可在棋缘/设置关闭；锁定的棋阶不展示）
-    if (unlocked && profile && profile.mood && moodVisible()) {
-      const subW = Math.min(measure(ctx, sub, 9, 500), 200);
-      const mx = b.x + 50 + subW + 9;
-      const label = profile.mood.label || '';
-      if (label && mx + 8 + measure(ctx, label, 7.5, 600) < 254) {
-        fillCircle(ctx, mx + 2.5, b.y + 32, 2.2, moodColor(profile.mood.key));
-        text(ctx, label, mx + 8, b.y + 32.5, {
-          size: 7.5, weight: 600, color: moodColor(profile.mood.key), align: 'left', spacing: 0.3,
+
+    // 右上状态：挑战 / 已通关 / 未解锁（整行点击仍是开始对弈）
+    if (cleared) {
+      text(ctx, '已通关', statusRight, line1Y, {
+        size: 9.5, weight: 600, color: C.gold, align: 'right', spacing: 1.2,
+      });
+      const labelW = measure(ctx, '已通关', 9.5, 600) + 2.4;
+      drawIcon(ctx, 'check', statusRight - labelW - 8, line1Y, 9.5, 'rgba(236,190,112,0.9)');
+    } else if (unlocked) {
+      text(ctx, '挑战', statusRight - 12, line1Y, {
+        size: 10.5, weight: 700, color: 'rgba(240,199,120,0.95)', align: 'right', spacing: 1.5,
+      });
+      drawIcon(ctx, 'chevron', statusRight - 4, line1Y, 10, 'rgba(240,199,120,0.95)');
+    } else {
+      text(ctx, '未解锁', statusRight, line1Y, {
+        size: 9, weight: 500, color: 'rgba(120,106,84,0.8)', align: 'right', spacing: 1,
+      });
+      const labelW = measure(ctx, '未解锁', 9, 500) + 2;
+      drawIcon(ctx, 'lock', statusRight - labelW - 8, line1Y - 0.5, 10, 'rgba(137,122,95,0.6)');
+    }
+
+    // 第二行：成长胶囊 / 锁阶解锁提示；底部阶段进度条
+    if (!unlocked) {
+      const chipList = view && Array.isArray(view.chips)
+        ? view.chips.filter((c) => moodOn || c.key !== 'form').slice(0, 1).map((c) => Object.assign({}, c, { tone: 'dim' }))
+        : [];
+      const res = drawChips(ctx, b.x + 50, chipY, 301, chipList);
+      const hint = '战胜「' + prevName + '」解锁';
+      const hintW = measure(ctx, hint, 8, 500);
+      if (res.x + 6 + hintW <= 301) {
+        text(ctx, hint, res.x + 6, chipY + 0.4, {
+          size: 8, weight: 500, color: 'rgba(150,132,104,0.85)', align: 'left', spacing: 0.3,
         });
       }
+    } else if (view) {
+      const chipList = (Array.isArray(view.chips) ? view.chips : [])
+        .filter((c) => moodOn || c.key !== 'form')
+        .slice(0, 4);
+      // 右侧「成长/挑战/已通关」至少留 64px：胶囊不越过 b.w-64，手风小标签只占右侧空白。
+      const res = drawChips(ctx, b.x + 50, chipY, b.x + b.w - 64, chipList);
+      if (moodOn && view.form && !res.lastForm) drawMood(ctx, res.x + 2, chipY, statusRight - 6, view);
+    } else if (profile) {
+      // 极旧版本降级：保留 v1.2 副标题。
+      const reviews = profile.growth && Number.isFinite(Number(profile.growth.reviews)) ? Number(profile.growth.reviews) : 0;
+      let sub;
+      if (cleared) sub = '已胜 ' + wins + ' 局' + (best ? ' · 最佳 ' + best + ' 手' : '');
+      else sub = wins > 0 ? '胜 ' + wins + ' 局 · 可再战' : '尚未挑战';
+      if (reviews > 0) sub += ' · 复盘 ' + reviews + ' 次';
+      const subW = text(ctx, sub, b.x + 50, chipY + 0.4, {
+        size: 9, weight: 500, color: 'rgba(185,166,132,0.78)', align: 'left', spacing: 0.3, maxWidth: 200,
+      });
+      if (moodOn && profile.mood && profile.mood.label) {
+        const mx = b.x + 50 + Math.min(subW || 0, 200) + 9;
+        const label = profile.mood.label;
+        if (mx + 8 + measure(ctx, label, 7.5, 600) < 301) {
+          fillCircle(ctx, mx + 2.5, chipY + 0.4, 2.2, moodColor(profile.mood.key));
+          text(ctx, label, mx + 8, chipY + 0.8, {
+            size: 7.5, weight: 600, color: moodColor(profile.mood.key), align: 'left', spacing: 0.3,
+          });
+        }
+      }
+    }
+    drawStageLine(ctx, b, view, unlocked);
+
+    // 右侧「成长」热区入口
+    drawGrowthZone(ctx, i, view, cleared);
+
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------------------
+  // 成长详情面板
+  // -------------------------------------------------------------------------
+  function drawGrowthPanel(ctx) {
+    if (!growthOpen) return;
+    const a = easeOutCubic(clamp(panelT));
+    if (a <= 0.001) return;
+    const p = PANEL;
+    const unlocked = app.progress.isUnlocked(growthId);
+    const view = views[growthId - 1] || null;
+    const profile = view ? null : getProfile(growthId);
+    const levelName = LEVEL_NAMES[growthId - 1];
+    const master = (view && view.master) || (profile && profile.master) || levelName;
+    const styleLabel = (view && view.styleLabel) || (profile && profile.styleLabel) || '';
+    const motto = (view && view.motto) || (profile && profile.motto) || '';
+
+    // 遮罩 + 面板框（随面板一起淡入）
+    ctx.save();
+    ctx.globalAlpha *= a;
+    drawModalFrame(ctx, p);
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha *= a;
+    ctx.translate(0, (1 - a) * 10);
+    const left = p.x + 18;
+    const right = p.x + p.w - 18;
+
+    // 标题区：小字 + 印章道号 + 阶段 pill
+    text(ctx, '棋士成长 · 第 ' + growthId + ' 阶', left, p.y + 16, {
+      size: 8.5, weight: 600, color: 'rgba(196,174,138,0.85)', align: 'left', spacing: 1.6,
+    });
+    drawSeal(ctx, left + 14, p.y + 50, 34, Array.from(String(master))[0] || '棋', {
+      angle: -0.06, charSize: 15, glow: false, shadow: false,
+    });
+    text(ctx, String(master), left + 38, p.y + 48, {
+      size: 19, weight: 700, color: '#f6e6c4', align: 'left', spacing: 1.5, maxWidth: 130,
+    });
+
+    const meta = stageMeta(view, unlocked);
+    const pillLabel = !unlocked ? '未解锁' : meta.label;
+    const pillTone = !unlocked ? TONES.dim : (meta.key === 'peak' ? TONES.good : (meta.key === 'off' || meta.key === 'rookie' ? TONES.dim : TONES.normal));
+    const pillW = measure(ctx, pillLabel, 8, 700) + 16;
+    const pillX = right - pillW;
+    const pillY = p.y + 39;
+    fillRR(ctx, pillX, pillY, pillW, 17, 8.5, pillTone.bg);
+    strokeRR(ctx, pillX + 0.4, pillY + 0.4, pillW - 0.8, 16.2, 8.1, pillTone.line, 0.8);
+    text(ctx, pillLabel, pillX + pillW / 2, pillY + 8.9, {
+      size: 8, weight: 700, color: pillTone.text, spacing: 0.4,
+    });
+
+    text(ctx, levelName + (styleLabel ? ' · 棋风 ' + styleLabel : ''), left + 38, p.y + 64, {
+      size: 9.5, weight: 500, color: 'rgba(205,184,146,0.9)', align: 'left', spacing: 0.5, maxWidth: right - (left + 38),
+    });
+    if (motto) {
+      text(ctx, '棋训「' + motto + '」', left, p.y + 80, {
+        size: 9, weight: 500, color: 'rgba(152,134,106,0.92)', align: 'left', spacing: 0.4, maxWidth: p.w - 36,
+      });
     }
 
-    // 右侧状态
-    const rx = b.x + b.w - 16;
-    if (cleared) {
-      drawSeal(ctx, rx - 10, cy, 18.5, '胜', {
-        angle: -0.07, glow: false, shadow: false, charSize: 12, textColor: '#f8ecd3',
-      });
-      ctx.save();
-      ctx.font = '600 9.5px ' + FONT;
-      const labelW = ctx.measureText('已通关').width;
-      ctx.restore();
-      drawIcon(ctx, 'check', rx - 28 - labelW - 8, cy, 9.5, 'rgba(236,190,112,0.9)');
-      text(ctx, '已通关', rx - 28, cy + 0.5, { size: 9.5, weight: 600, color: C.gold, align: 'right', spacing: 1.2 });
-    } else if (unlocked) {
-      text(ctx, '挑战', rx - 16, cy + 0.5, { size: 10.5, weight: 700, color: 'rgba(240,199,120,0.95)', align: 'right', spacing: 1.5 });
-      drawIcon(ctx, 'chevron', rx - 2, cy, 10, 'rgba(240,199,120,0.95)');
+    // 阶段 + 进度条
+    text(ctx, '成长阶段 · ' + (unlocked ? meta.label : '未解锁'), left, p.y + 97, {
+      size: 8.5, weight: 600, color: 'rgba(206,176,120,0.85)', align: 'left', spacing: 0.5,
+    });
+    text(ctx, Math.round(meta.progress * 100) + '%', right, p.y + 97, {
+      size: 8.5, weight: 600, color: 'rgba(206,176,120,0.85)', align: 'right', spacing: 0.5,
+    });
+    const barY = p.y + 103;
+    const barW = right - left;
+    fillRR(ctx, left, barY, barW, 4.5, 2.25, 'rgba(0,0,0,0.4)');
+    if (meta.progress > 0.01) {
+      const fw = Math.max(4.5, barW * clamp(meta.progress));
+      const g = ctx.createLinearGradient(left, 0, left + barW, 0);
+      g.addColorStop(0, '#8f6a2f');
+      g.addColorStop(0.6, '#c99a3f');
+      g.addColorStop(1, '#e8bc70');
+      fillRR(ctx, left, barY, fw, 4.5, 2.25, g);
+      softGlow(ctx, left + fw - 1, barY + 2.2, 10, 'rgba(240,196,110,ALPHA)', 0.3);
     } else {
-      drawIcon(ctx, 'lock', rx - 9, cy - 1, 10, 'rgba(137,122,95,0.6)');
-      text(ctx, '未解锁', rx - 23, cy + 0.5, { size: 9, weight: 500, color: 'rgba(120,106,84,0.8)', align: 'right', spacing: 1 });
+      fillRR(ctx, left, barY, barW, 4.5, 2.25, 'rgba(246,232,204,0.035)');
     }
-
-    // 已击败：棋士画像小标识（不动行高 / 点击区），未读时带红点
-    if (cleared && profile) {
-      const pcx = b.x + b.w - 12;
-      const pcy = b.y + 8.5;
-      fillCircle(ctx, pcx, pcy, 6, 'rgba(20,12,8,0.9)');
-      ring(ctx, pcx, pcy, 6, 'rgba(232,186,105,0.55)', 0.9);
-      text(ctx, Array.from(String(profile.master || '棋'))[0], pcx, pcy + 0.3, {
-        size: 8, weight: 700, color: '#f3dca6', spacing: 0,
+    let nextText;
+    if (!unlocked) nextText = '战胜「' + (LEVEL_NAMES[growthId - 2] || '上一阶') + '」解锁「' + levelName + '」';
+    else if (view && view.growth && view.growth.stage && view.growth.stage.nextLabel) nextText = view.growth.stage.nextLabel;
+    else if (view && view.hint) nextText = view.hint;
+    else nextText = '';
+    if (nextText) {
+      text(ctx, nextText, left, p.y + 114, {
+        size: 8, weight: 500,
+        color: unlocked ? 'rgba(176,160,132,0.88)' : 'rgba(214,140,100,0.94)',
+        align: 'left', spacing: 0.4, maxWidth: p.w - 36,
       });
-      if (unseenMasters.has(id)) drawNewDot(ctx, pcx + 5, pcy - 5, 2.6);
     }
 
+    goldRule(ctx, left, p.y + 125, right, p.y + 125, 0.16, 1);
+
+    // 8 行成长明细（GrowthView.detailRows；今日手风受 settings.mood 控制）
+    const rows = (view && Array.isArray(view.detailRows) ? view.detailRows : [])
+      .filter((rr) => moodOn || rr.label !== '今日手风');
+    const rowsTop = p.y + 136;
+    const rowH = 28;
+    if (!rows.length) {
+      text(ctx, '成长数据暂不可用：赢下一局后棋士就会开始复盘。', left, rowsTop + 20, {
+        size: 9, weight: 500, color: 'rgba(165,147,117,0.9)', align: 'left', spacing: 0.4, maxWidth: p.w - 36,
+      });
+    }
+    for (let k = 0; k < rows.length && k < 8; k += 1) {
+      const row = rows[k];
+      const ry = rowsTop + k * rowH + rowH / 2;
+      if (k > 0) goldRule(ctx, left, rowsTop + k * rowH, right, rowsTop + k * rowH, 0.055, 0.7);
+      text(ctx, String(row.label || ''), left, ry, {
+        size: 8.8, weight: 500, color: 'rgba(174,156,124,0.92)', align: 'left', spacing: 0.5,
+      });
+      const labelW = measure(ctx, String(row.label || ''), 8.8, 500);
+      text(ctx, String(row.value == null ? '' : row.value), right, ry, {
+        size: 9.2, weight: 600,
+        color: VALUE_TONES[row.tone] || VALUE_TONES.normal,
+        align: 'right', spacing: 0.3, maxWidth: Math.max(40, right - left - labelW - 14),
+      });
+    }
+
+    goldRule(ctx, left, rowsTop + 8 * rowH + 10, right, rowsTop + 8 * rowH + 10, 0.16, 1);
+    // 公平披露 hint（最多 3 行）
+    const hint = (view && view.hint) || '棋士会复盘你的赢法并有限成长，所有变化都被锁在本阶评分带内；只影响他的应对，不改变棋局规则。';
+    const hintLines = wrapLines(ctx, hint, p.w - 36, 8, 500, 3);
+    for (let k = 0; k < hintLines.length; k += 1) {
+      text(ctx, hintLines[k], left, p.y + 380 + k * 12.5, {
+        size: 8, weight: 500, color: 'rgba(150,134,108,0.9)', align: 'left', spacing: 0.3,
+      });
+    }
+
+    // 按钮：开始对弈（锁阶禁用 + 提示）/ 关闭
+    const playPressed = pressedBtn === 'play' && btnT > 0 ? clamp(btnT / 0.14) : 0;
+    const closePressed = pressedBtn === 'close' && btnT > 0 ? clamp(btnT / 0.14) : 0;
+    drawButton(ctx, {
+      x: BTN_PLAY.x, y: BTN_PLAY.y, w: BTN_PLAY.w, h: BTN_PLAY.h, r: 13,
+      variant: 'primary', label: '开始对弈', labelSize: 15,
+    }, { pressed: playPressed, disabled: !unlocked });
+    drawButton(ctx, {
+      x: BTN_CLOSE.x, y: BTN_CLOSE.y, w: BTN_CLOSE.w, h: BTN_CLOSE.h, r: 13,
+      variant: '', label: '关闭', labelSize: 12,
+    }, { pressed: closePressed });
+    if (!unlocked) {
+      text(ctx, '先战胜「' + (LEVEL_NAMES[growthId - 2] || '上一阶') + '」才能挑战', (p.x + p.w) / 2, p.y + 472, {
+        size: 7.6, weight: 500, color: 'rgba(214,140,100,0.9)', spacing: 0.5,
+      });
+    }
     ctx.restore();
   }
 
@@ -303,13 +804,23 @@ export function createLevelSelectScene(game) {
       toastT = 0;
       pressedRow = 0;
       pressT = 0;
+      growthOpen = false;
+      panelT = 0;
+      pressedBtn = '';
+      btnT = 0;
+      refreshGrowth();
     },
     exit() {},
     update(dt) {
       t += dt;
       if (toastT > 0) toastT = Math.max(0, toastT - dt);
       if (pressT > 0) pressT = Math.max(0, pressT - dt);
-      if (game.input.wasPressed('Escape')) goBack();
+      if (btnT > 0) btnT = Math.max(0, btnT - dt);
+      if (growthOpen) panelT = Math.min(1, panelT + dt / 0.22);
+      if (game.input.wasPressed('Escape')) {
+        if (growthOpen) closeGrowth();
+        else goBack();
+      }
       for (const tapPoint of game.input.taps) handleTap(tapPoint.x, tapPoint.y);
     },
     draw(r) {
@@ -320,6 +831,7 @@ export function createLevelSelectScene(game) {
       const prog = app.progress;
       const unlocked = clamp(prog.unlocked, 1, 10);
       const intro = easeOutCubic(clamp(t / 0.16));
+      if (!viewsReady) refreshGrowth();
 
       ctx.save();
       ctx.globalAlpha = intro;
@@ -333,30 +845,28 @@ export function createLevelSelectScene(game) {
       });
       ctx.restore();
 
-      drawProgress(ctx, intro);
+      drawBanner(ctx, intro);
 
-      // 列表
       unseenMasters = unseenMasterLevels();
-      ctx.save();
       for (let i = 0; i < 10; i += 1) drawRow(ctx, i);
-      ctx.restore();
+
+      if (toastT <= 0) {
+        ctx.save();
+        ctx.globalAlpha = intro;
+        goldRule(ctx, 140, 594, 220, 594, 0.10, 1);
+        text(ctx, '点击棋阶开始对弈 · 右侧「成长」查看棋士成长', 180, 606, {
+          size: 9, weight: 500, color: 'rgba(137,122,95,0.62)', spacing: 0.8,
+        });
+        ctx.restore();
+      }
+
+      if (growthOpen) drawGrowthPanel(ctx);
 
       if (toastT > 0) {
         const a = Math.min(1, toastT * 3);
         drawToast(ctx, toast, 180, 576, 322, a);
-      } else {
-        // 页脚提示
-        ctx.save();
-        ctx.globalAlpha = intro;
-        goldRule(ctx, 140, 594, 220, 594, 0.10, 1);
-        text(ctx, '点击棋阶开始对弈 · 通关后自动解锁下一阶', 180, 606, {
-          size: 9,
-          weight: 500,
-          color: 'rgba(137,122,95,0.62)',
-          spacing: 0.8,
-        });
-        ctx.restore();
       }
     },
+    debug: { openGrowth, closeGrowth, growthInfo, growthButtonRect },
   };
 }
