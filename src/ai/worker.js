@@ -1,6 +1,7 @@
 // src/ai/worker.js — module worker：浏览器非阻塞搜索（契约 §3 消息协议）。
 // 消息：{id,type:'search',fen,levelId,keys?,persona?} / {id,type:'cancel'}
-//       {id,type:'coach',fen,keys?}（v1.4 军师点拨，契约 §14.1：固定 L10 棋力 + 教学 lesson）
+//       {id,type:'coach',fen,keys?,ply?}（v1.4 军师点拨，契约 §14.1：固定 L10 棋力 + 教学 lesson；
+//       v1.5-A：ply=已走半回合数，透传给 analyzeHint 判开局/中局/残局文案）
 //   persona 为 v1.1 可选人格覆盖层 {timeMs,depth,blunder,noise,seed,avoidBook,badMoves,motifKey}，
 //   缺省时行为与 v1.0 完全一致（向后兼容）。
 // 回复：{id,type:'result',fen,move,stats} / {id,type:'error',message}
@@ -17,6 +18,14 @@ function errorMessage(err) {
   if (!err) return 'unknown error';
   if (typeof err === 'string') return err;
   return String(err.message || err);
+}
+
+// coach 可选 ply（半回合数）：仅接受有限非负数；非法值忽略（不改变阶段兜底语义）。
+function normalizePly(value) {
+  if (value === undefined || value === null) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
 }
 
 /**
@@ -40,7 +49,11 @@ export function handleWorkerMessage(data) {
     const pos = rules.parseFen(data.fen);
     if (data.type === 'coach') {
       // v1.4 军师点拨：固定 HINT_LEVEL_ID（第 10 阶）棋力分析 + 中文教学 lesson。
-      const hint = analyzeHint(pos, { keys: Array.isArray(data.keys) ? data.keys : [] });
+      // v1.5-A：把 data.ply 透传给 analyzeHint（阶段文案改用真实手数判断）。
+      const hintOptions = { keys: Array.isArray(data.keys) ? data.keys : [] };
+      const ply = normalizePly(data.ply);
+      if (ply !== null) hintOptions.ply = ply;
+      const hint = analyzeHint(pos, hintOptions);
       return {
         id,
         type: 'result',

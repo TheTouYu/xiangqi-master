@@ -1,4 +1,5 @@
-// test/coach.test.js — v1.4「军师点拨」面板 + 落子无悔文案门禁（契约 §14.4/§14.2）。
+// test/coach.test.js — v1.4「军师点拨」面板 + 落子无悔文案门禁（契约 §14.4/§14.2）；
+// v1.5-A 增补：军师 lesson 按 phase 选词（残局不再说「开局」，玩家反馈 §2.6）+ ply 透传门禁。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
@@ -10,6 +11,10 @@ import {
 import { HELP_SECTIONS, menuFrameId } from '../src/scenes/menu.js';
 import { NO_UNDO_FROM_LEVEL } from '../src/config.js';
 import { createHeadlessApp, registerFonts } from '../tools/lib/common.mjs';
+import { analyzeHint, buildHintLesson } from '../src/ai/coach.js';
+import { handleWorkerMessage } from '../src/ai/worker.js';
+import { createAiController } from '../src/game/ai-controller.js';
+import { parseFen, toFen, generateMoves } from '../src/rules/index.js';
 
 const FULL_LESSON = {
   from: 64,
@@ -355,4 +360,118 @@ test('主菜单头像框：更换已装备框后印章外圈实际重绘', async
   let diff = 0;
   for (let i = 0; i < before.length; i += 1) if (before[i] !== after[i]) diff += 1;
   assert.ok(diff > 200, '更换头像框后主菜单印章外圈应可见变化，diff=' + diff);
+});
+
+// ---------------------------------------------------------------------------
+// v1.5-A 军师文案：按 phase 选词 + ply 透传（玩家反馈 §2.6 / 契约 §14.1）
+// ---------------------------------------------------------------------------
+
+// 受控残局（红方宫殿被己方子完全堵死，黑卒堵住两个象眼）：
+// 红马 i9 只有两步合法着法，两步都只命中「活子」事实 → makeTip 必走活子棋理；
+// 于是 tip 的阶段用词完全由 opts.ply 决定，不依赖搜索最终选到哪一步。
+const PHASE_FEN = 'k8/9/9/9/9/9/9/3p1p3/4B4/3AKA2N w - - 0 1';
+// 一步杀（红双车错）：搜索提前收手，适合测 ply 透传；无 ply 时子力兜底会判残局。
+const COACH_MATE_FEN = '3k5/9/2R1R4/9/9/9/9/9/9/4K4 w - - 0 1';
+// 标准开局局面（合成 analysis 扫全部合法着法，覆盖各类 tag 的文案）。
+const COACH_START_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+// 比「活子」更优先的 tag：这些文案不受阶段选词影响（活子选词只在没有更高优先级 tag 时生效）。
+const HIGHER_PRIORITY_TAGS = ['成杀', '得子', '解围', '护子', '先手', '制中'];
+
+function lessonText(lesson) {
+  return JSON.stringify(lesson);
+}
+
+// 合成 analysis：只做 lesson 文案，不跑搜索（确定性、快）。
+function syntheticAnalysis(move) {
+  return {
+    best: { from: move.from, to: move.to, score: 0, mate: null },
+    topMoves: [],
+    forecast: [],
+    depth: 6,
+    nodes: 1000,
+    timeMs: 12,
+    inCheck: false,
+  };
+}
+
+test('文案：ply=4 判开局，活子棋理保留「开局」选词', () => {
+  const r = analyzeHint(parseFen(PHASE_FEN), { keys: [], ply: 4 });
+  assert.ok(r.move && r.lesson, '军师必须给出着法 + lesson');
+  assert.equal(r.lesson.phase, 'opening');
+  assert.ok(r.lesson.tags.includes('活子'), '受控局面应命中活子，tags=' + r.lesson.tags.join(','));
+  assert.match(r.lesson.tip, /开局/, 'opening 的活子棋理应保留「开局」词：' + r.lesson.tip);
+});
+
+test('文案：ply=20 判中局，活子棋理用中局选词且 lesson 全文无「开局」', () => {
+  const r = analyzeHint(parseFen(PHASE_FEN), { keys: [], ply: 20 });
+  assert.ok(r.lesson);
+  assert.equal(r.lesson.phase, 'midgame');
+  assert.ok(r.lesson.tags.includes('活子'));
+  assert.match(r.lesson.tip, /中局/, 'midgame 的活子棋理应使用中局选词：' + r.lesson.tip);
+  assert.ok(!lessonText(r.lesson).includes('开局'), 'midgame lesson 全文不得出现「开局」：' + lessonText(r.lesson));
+});
+
+test('文案：ply=70 判残局，活子棋理用残局选词且 lesson 全文无「开局」', () => {
+  const r = analyzeHint(parseFen(PHASE_FEN), { keys: [], ply: 70 });
+  assert.ok(r.lesson);
+  assert.equal(r.lesson.phase, 'endgame');
+  assert.ok(r.lesson.tags.includes('活子'));
+  assert.match(r.lesson.tip, /残局/, 'endgame 的活子棋理应使用残局选词：' + r.lesson.tip);
+  assert.ok(!lessonText(r.lesson).includes('开局'), 'endgame lesson 全文不得出现「开局」：' + lessonText(r.lesson));
+});
+
+test('文案：开局局面全着法扫描——中局/残局 lesson 无「开局」，开局活子 tip 保留「开局」', () => {
+  const pos = parseFen(COACH_START_FEN);
+  const moves = generateMoves(pos);
+  assert.ok(moves.length > 0, '开局局面应有合法着法');
+  let openingTips = 0;
+  for (const mv of moves) {
+    const analysis = syntheticAnalysis(mv);
+    for (const ply of [20, 70]) {
+      const lesson = buildHintLesson(pos, analysis, { ply });
+      assert.ok(
+        !lessonText(lesson).includes('开局'),
+        'phase=' + lesson.phase + ' 的 lesson 全文不得出现「开局」：' + lessonText(lesson),
+      );
+    }
+    const opening = buildHintLesson(pos, analysis, { ply: 4 });
+    assert.equal(opening.phase, 'opening');
+    if (opening.tags.includes('活子') && !HIGHER_PRIORITY_TAGS.some((t) => opening.tags.includes(t))) {
+      assert.match(opening.tip, /开局/, 'opening 的活子棋理应保留「开局」词：' + opening.tip);
+      openingTips += 1;
+    }
+  }
+  assert.ok(openingTips > 0, '开局局面应至少有 1 手命中活子棋理');
+});
+
+test('透传：worker coach 消息把 ply 交给 analyzeHint 判阶段', () => {
+  const pos = parseFen(COACH_MATE_FEN);
+  const withPly = handleWorkerMessage({ id: 901, type: 'coach', fen: toFen(pos), keys: [], ply: 4 });
+  assert.equal(withPly.type, 'result');
+  assert.equal(withPly.coach, true);
+  assert.ok(withPly.lesson, 'worker coach 必须回 lesson');
+  assert.equal(withPly.lesson.phase, 'opening', 'ply 必须透传：同一局面按子力兜底会判 endgame');
+  // 反向对照：不带 ply 仍走 fullmove/子力兜底（残局）
+  const noPly = handleWorkerMessage({ id: 902, type: 'coach', fen: toFen(pos), keys: [] });
+  assert.equal(noPly.lesson.phase, 'endgame', '无 ply 时按子力兜底判残局');
+  // 非法 ply（负数 / 垃圾值）应被忽略，不得污染阶段判断
+  for (const bad of [-1, 'x', NaN]) {
+    const reply = handleWorkerMessage({ id: 903, type: 'coach', fen: toFen(pos), keys: [], ply: bad });
+    assert.equal(reply.lesson.phase, 'endgame', '非法 ply=' + String(bad) + ' 应被忽略');
+  }
+});
+
+test('透传：ai-controller Node 兜底 coach 把 ply 交给 analyzeHint 判阶段', async () => {
+  // Node 无全局 Worker → 走 analyzeHint 同步兜底（契约 §14.1）
+  const ai = createAiController(null);
+  const pos = parseFen(COACH_MATE_FEN);
+  const endgame = await ai.coach(pos, { keys: [], ply: 70 });
+  assert.ok(endgame.lesson && !endgame.error, '兜底必须返回 lesson');
+  assert.equal(endgame.lesson.phase, 'endgame');
+  // 关键断言：同一局面 ply=4 必须判 opening（无透传时子力兜底会判 endgame）
+  const opening = await ai.coach(pos, { keys: [], ply: 4 });
+  assert.equal(opening.lesson.phase, 'opening', 'ai-controller 必须把 ply 透传给 analyzeHint');
+  // 非法 ply 回退子力兜底，不改变阶段判断
+  const bogus = await ai.coach(pos, { keys: [], ply: -10 });
+  assert.equal(bogus.lesson.phase, 'endgame', '非法 ply 不应影响阶段兜底');
 });

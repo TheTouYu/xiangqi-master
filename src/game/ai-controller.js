@@ -1,6 +1,15 @@
 import { findBestMove } from '../ai/index.js';
 import { toFen, clonePosition } from '../rules/index.js';
 
+// 军师点拨可选 ply（半回合数）：只接受有限非负数，供 analyzeHint 判开局/中局/残局。
+// 脏数据/负数/NaN 一律忽略（回退 fullmove/子力估算），绝不把非法值透传下去。
+function normalizePly(value) {
+  if (value === undefined || value === null) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
 /**
  * AI 控制器：浏览器里用 module Worker 非阻塞搜索；Node/无 Worker 回退同步搜索。
  * 接口见 docs/CONTRACT.md §6。
@@ -69,7 +78,11 @@ export function createAiController(game) {
         return { move: null, lesson: null, stats: null, cancelled: false, error: 'coach module unavailable' };
       }
       try {
-        const r = mod.analyzeHint(snapshot, { keys: options.keys || [] });
+        // v1.5-A：ply 透传给 analyzeHint（阶段文案按真实手数判断，不再只看子力）。
+        const ply = normalizePly(options && options.ply);
+        const hintOptions = { keys: (options && options.keys) || [] };
+        if (ply !== null) hintOptions.ply = ply;
+        const r = mod.analyzeHint(snapshot, hintOptions);
         return Object.assign({ move: null, lesson: null, stats: null, cancelled: false }, r || {});
       } catch (err) {
         return { move: null, lesson: null, stats: null, cancelled: false, error: String(err && err.message || err) };
@@ -129,9 +142,12 @@ export function createAiController(game) {
     /**
      * 军师点拨（契约 §14.1）：最强棋力（ai/coach.js 的 HINT_LEVEL_ID=10）分析一手，
      * 并返回结构化中文教学 lesson。浏览器走 module Worker（type:'coach'）；Node/无 Worker 同步兜底。
+     * @param {{keys?:string[], ply?:number, timeoutMs?:number}} [options]
+     *   ply：已走半回合数（v1.5-A 透传给 analyzeHint 判开局/中局/残局文案；非法值忽略）。
      * @returns Promise<{move, lesson, stats, cancelled, error?}>
      */
     coach(pos, options = {}) {
+      const ply = normalizePly(options.ply);
       const snapshot = clonePosition(pos);
       const w = ensureWorker();
       if (!w) return coachFallback(snapshot, options);
@@ -155,7 +171,10 @@ export function createAiController(game) {
         }, timeoutMs);
         pending.set(id, entry);
         try {
-          w.postMessage({ id, type: 'coach', fen: toFen(snapshot), keys: options.keys || [] });
+          // v1.5-A：ply 一并下发 worker（worker 再透传给 analyzeHint）。
+          const message = { id, type: 'coach', fen: toFen(snapshot), keys: options.keys || [] };
+          if (ply !== null) message.ply = ply;
+          w.postMessage(message);
         } catch (err) {
           pending.delete(id);
           clearTimeout(entry.timer);

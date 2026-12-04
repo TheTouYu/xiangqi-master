@@ -12,6 +12,8 @@
 //
 // 事实来源（契约 §14.1 允许的类别）：将军 / 吃子价值 / 将死 / 解围 / 护子 / 占线 / 活子；
 // 另外用 L10 搜索本身给出的 depth / topMoves 作为「理」类兜底事实（真实数据，不臆测）。
+// 阶段文案（v1.5-A，玩家反馈 §2.6）：与阶段相关的棋理按 lesson.phase 选词；
+// phase=midgame/endgame 的 lesson 全文不得出现「开局」字样（opening 保留「开局」词）。
 import * as rules from '../rules/index.js';
 import { findBestMove } from './index.js';
 import { HINT_LEVEL_ID } from './levels.js';
@@ -391,7 +393,32 @@ function makeVerdict(ctx) {
   return '局势均势，稳中求变';
 }
 
-function makeTip(tags) {
+// 阶段相关棋理：同一事实在不同阶段的侧重点不同（v1.5-A，玩家反馈 §2.6）。
+// 只有「活子」的棋理天然带阶段词，按 opening/midgame/endgame 三套选词；
+// phase 未知（异常降级/脏数据）时用中性措辞，绝不硬编码阶段词。
+const PHASE_TIPS = Object.freeze({
+  活子: Object.freeze({
+    opening: '开局多出子，路宽棋自活',
+    midgame: '中局要道争锋，子力活用',
+    endgame: '残局子少，先算将门马步',
+  }),
+});
+const NEUTRAL_TIPS = Object.freeze({
+  活子: '出子要活，路宽棋自活',
+});
+
+function isHintPhase(phase) {
+  return phase === 'opening' || phase === 'midgame' || phase === 'endgame';
+}
+
+// 取阶段选词；phase 未知返回空串（由调用方回退中性文案）。
+function phaseTip(key, phase) {
+  const byPhase = PHASE_TIPS[key];
+  if (!byPhase || !isHintPhase(phase)) return '';
+  return byPhase[phase] || '';
+}
+
+function makeTip(tags, phase) {
   const has = (t) => tags.indexOf(t) >= 0;
   if (has('成杀')) return '杀法要算到对手所有应手';
   if (has('得子')) return '吃子之前，先算对手反捉';
@@ -399,7 +426,7 @@ function makeTip(tags) {
   if (has('护子')) return '要子被捉，先救再图进取';
   if (has('先手')) return '落子要带先手，让对手应你';
   if (has('制中')) return '车炮占要道，威力才发挥';
-  if (has('活子')) return '开局多出子，路宽棋自活';
+  if (has('活子')) return phaseTip('活子', phase) || NEUTRAL_TIPS['活子'];
   return '每走一步，先算对手最强一手';
 }
 
@@ -529,7 +556,7 @@ export function buildHintLesson(pos, analysis, opts) {
 
     const notation = safeChinese(pos, { from, to });
     const verdict = clip(makeVerdict({ mate, checkmate, stalemateWin, tags, score }), 16);
-    const tip = clip(makeTip(tags), 24);
+    const tip = clip(makeTip(tags, phase), 24);
     const line = buildLine(pos, { from, to }, analysis, player);
 
     return {
