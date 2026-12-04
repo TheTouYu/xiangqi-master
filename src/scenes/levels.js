@@ -2,7 +2,9 @@
 // 行内一眼：评级 / 成长偏移（+N / 待复盘 / 成长关闭）/ 学会的杀型或换谱 / 今日手风 / 成长阶段进度条；
 // 右侧独立热区（30×28）打开「棋士成长」面板；顶部成长总览横幅突出「AI 会长大」。
 // 红线：成长只是展示，不影响棋局规则与信息量；L1-L3 显示「新手期 · 不施压」。
-import { VIEW, NO_UNDO_FROM_LEVEL } from '../config.js';
+import {
+  VIEW, NO_UNDO_FROM_LEVEL, TIME_CONTROLS, DEFAULT_TIME_CONTROL, timeControlById,
+} from '../config.js';
 import {
   C, FONT, text, drawTopChrome, drawIcon, drawSeal, drawToast, fillRR, strokeRR, fillCircle, ring,
   goldRule, softGlow, clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, drawModalFrame, drawButton,
@@ -11,19 +13,30 @@ import { drawNewDot } from '../render/badges.js';
 
 const LEVEL_NAMES = ['新手', '入门', '业余', '三级棋士', '二级棋士', '一级棋士', '棋协大师', '国家大师', '特级大师', '棋圣'];
 
-const TOP = 100;      // 列表首行 y（横幅 y=65..94 之下）
-const ROW_H = 44;
-const ROW_GAP = 4;
+// v1.7-B/C：顶部时间档 segmented 控件（契约 §18.3）+ 行内 3 段位进度条（契约 §19.3）。
+const TOP = 132;      // 列表首行 y（时间档 y=66..96、成长横幅 y=100..127 之下）
+const ROW_H = 43;
+const ROW_GAP = 2;
 const ROW_X = 15;
 const ROW_W = 330;
 const BACK = { x: 14, y: 14, w: 42, h: 38 };
-const BANNER = { x: 14, y: 65, w: 332, h: 29 };
+const BANNER = { x: 14, y: 100, w: 332, h: 27 };
+// 时间档控件：左侧小标「时间档」+ 3 等分 segmented（快棋 / 标准 / 长考）。
+const TIMEBAR = { x: 60, y: 66, w: 285, h: 30 };
+const TIMEBAR_GAP = 5;
+const TIMEBAR_LABEL = { x: 15, y: 81 };
+const TIME_SEG_W = (TIMEBAR.w - TIMEBAR_GAP * 2) / 3;
 const PANEL = { x: 20, y: 76, w: 320, h: 490 };
 const BTN_PLAY = { x: PANEL.x + 18, y: 502, w: 190, h: 40 };
 const BTN_CLOSE = { x: PANEL.x + 212, y: 502, w: 90, h: 40 };
 
-const CHIP_TOP = 25.5;   // 行内胶囊中心（相对行顶）
-const STAGE_Y = 37.5;    // 行内阶段行中心（相对行顶，留出底部圆角余量）
+const CHIP_TOP = 23;     // 行内胶囊中心（相对行顶）
+const STAGE_Y = 35.5;    // 行内阶段/段位行中心（相对行顶，留出底部圆角余量）
+
+// 段位积分（契约 §19.1）：0..300，每 100 分为 I/II/III 段；行内画 3 根小段条。
+const SEG_MAX = 300;
+const SEG_SIZE = 100;
+const SEG_ROMAN = ['I', 'II', 'III'];
 const NO_UNDO_TAG = '落子无悔'; // v1.4：第 NO_UNDO_FROM_LEVEL 阶起的行内小标记
 
 /** 胶囊 tone → 颜色。 */
@@ -47,7 +60,29 @@ function rowRect(i) {
 /** 行内成长热区：30×28（≥28×28，与整行点击/挑战按钮不重叠）。 */
 function growthRect(i) {
   const b = rowRect(i);
-  return { x: b.x + b.w - 38, y: b.y + 8, w: 30, h: 28 };
+  return { x: b.x + b.w - 38, y: b.y + 7, w: 30, h: 28 };
+}
+
+/** v1.7-B（契约 §18.3）：时间档 segmented 热区（3 等分）。 */
+function timeBarRect(i) {
+  const k = Math.max(0, Math.min(TIME_CONTROLS.length - 1, Math.round(Number(i)) || 0));
+  return { x: TIMEBAR.x + k * (TIME_SEG_W + TIMEBAR_GAP), y: TIMEBAR.y, w: TIME_SEG_W, h: TIMEBAR.h };
+}
+
+/** 「5+3」式档位摘要（契约 §18.3：显示 5分+3秒 等；行内取紧凑写法）。 */
+function timeMainLabel(control) {
+  const main = Math.round((Number(control && control.main) || 0) / 60);
+  const inc = Math.max(0, Math.round(Number(control && control.inc) || 0));
+  return main + '+' + inc;
+}
+
+/** 时间档积分倍率文案（×1.3 / ×1.0 / ×0.75）。 */
+function timeMultLabel(control) {
+  const m = Number(control && control.pointMult);
+  const v = Number.isFinite(m) && m > 0 ? m : 1;
+  if (v === 1) return '×1.0';
+  if (Number.isInteger(Math.round(v * 100) / 10)) return '×' + v.toFixed(1);
+  return '×' + String(v);
 }
 
 function hit(r, x, y) {
@@ -70,6 +105,7 @@ export function createLevelSelectScene(game) {
 
   // v1.3 成长数据缓存：enter / 首次绘制时算一次，不对每帧 10 阶重算（契约 §13.3）。
   let views = [];
+  let segments = [];
   let overview = null;
   let moodOn = true;
   let viewsReady = false;
@@ -133,6 +169,20 @@ export function createLevelSelectScene(game) {
     return w;
   }
 
+  /** 单行按宽度截断补「…」（行内小字用，避免压到右侧热区）。 */
+  function fitText(ctx, str, size, weight, maxW) {
+    const s = String(str == null ? '' : str);
+    if (!s || !(maxW > 4)) return '';
+    if (measure(ctx, s, size, weight) <= maxW) return s;
+    const chars = Array.from(s);
+    let out = '';
+    for (let i = 0; i < chars.length; i += 1) {
+      if (measure(ctx, out + chars[i] + '…', size, weight) > maxW) break;
+      out += chars[i];
+    }
+    return out ? out + '…' : '';
+  }
+
   /** 按宽度折行（面板 hint 用），最多 maxLines 行，截断补「…」。 */
   function wrapLines(ctx, str, maxW, size, weight, maxLines) {
     const chars = Array.from(String(str || ''));
@@ -181,6 +231,54 @@ export function createLevelSelectScene(game) {
   }
 
   // -------------------------------------------------------------------------
+  // v1.7-C 段位积分缓存（契约 §19.3）+ v1.7-B 时间档（契约 §18.3）
+  // -------------------------------------------------------------------------
+  const FALLBACK_SEGMENT = Object.freeze({
+    points: 0, segment: 1, segPoints: 0, cleared: false, nextAt: SEG_SIZE, max: SEG_MAX,
+  });
+
+  /** 读一阶段位数据（旧 app / 存档异常时降级为 0 分 I 段，不影响其他显示）。 */
+  function readSegment(id) {
+    let info = null;
+    try {
+      if (app.progress && typeof app.progress.segmentInfo === 'function') info = app.progress.segmentInfo(id);
+    } catch (err) { info = null; }
+    if (!info || typeof info !== 'object') return Object.assign({}, FALLBACK_SEGMENT);
+    const points = clamp(Math.round(Number(info.points) || 0), 0, SEG_MAX);
+    const segment = clamp(Math.round(Number(info.segment) || 1), 1, 3);
+    return {
+      points,
+      segment,
+      segPoints: clamp(Math.round(Number(info.segPoints) || 0), 0, SEG_SIZE),
+      cleared: !!info.cleared,
+      nextAt: clamp(Math.round(Number(info.nextAt) || SEG_SIZE), 0, SEG_MAX),
+      max: SEG_MAX,
+    };
+  }
+
+  function refreshSegments() {
+    const out = [];
+    for (let i = 0; i < 10; i += 1) out.push(readSegment(i + 1));
+    segments = out;
+  }
+
+  /** 当前时间档（读 settings；旧 app 无该字段时回退标准档）。 */
+  function currentTc() {
+    let id = null;
+    try { id = app.settings ? app.settings.timeControl : null; } catch (err) { id = null; }
+    if (!id) id = DEFAULT_TIME_CONTROL;
+    return timeControlById(id);
+  }
+
+  function setTimeControl(id) {
+    const control = timeControlById(id);
+    try {
+      if (app.settings && typeof app.settings.setTimeControl === 'function') app.settings.setTimeControl(control.id);
+    } catch (err) { /* 设置写入失败不阻塞选关 */ }
+    return control;
+  }
+
+  // -------------------------------------------------------------------------
   // 成长数据：缓存 + 面板 debug 接口
   // -------------------------------------------------------------------------
   function refreshGrowth() {
@@ -199,6 +297,7 @@ export function createLevelSelectScene(game) {
     } catch (err) { ov = null; }
     overview = ov && typeof ov.headline === 'string' && typeof ov.subline === 'string' ? ov : FALLBACK_OVERVIEW;
     moodOn = moodVisible();
+    refreshSegments();
     viewsReady = true;
   }
 
@@ -252,6 +351,22 @@ export function createLevelSelectScene(game) {
   function handleTap(x, y) {
     if (growthOpen) { handlePanelTap(x, y); return; }
     if (hit(BACK, x, y)) { goBack(); return; }
+    // v1.7-B（契约 §18.3）：顶部时间档切换——只改默认档并持久化，不开始对局。
+    for (let i = 0; i < TIME_CONTROLS.length; i += 1) {
+      if (!hit(timeBarRect(i), x, y)) continue;
+      const control = TIME_CONTROLS[i];
+      if (currentTc().id === control.id) {
+        app.audio.play('click');
+        say('时间档 · ' + control.name + ' ' + timeMainLabel(control) + '（已选中）');
+        return;
+      }
+      pressedBtn = 'tc:' + control.id;
+      btnT = 0.14;
+      app.audio.play('click');
+      const applied = setTimeControl(control.id);
+      say('时间档 · ' + applied.name + ' ' + timeMainLabel(applied) + ' · 胜局积分 ' + timeMultLabel(applied));
+      return;
+    }
     for (let i = 0; i < 10; i += 1) {
       const b = rowRect(i);
       if (!hit(b, x, y)) continue;
@@ -306,6 +421,49 @@ export function createLevelSelectScene(game) {
   }
 
   // -------------------------------------------------------------------------
+  // v1.7-B：时间档 segmented 控件（契约 §18.3）
+  // -------------------------------------------------------------------------
+  function drawTimeBar(ctx, intro) {
+    if (intro <= 0.001) return;
+    const current = currentTc();
+    ctx.save();
+    ctx.globalAlpha *= intro;
+    text(ctx, '时间档', TIMEBAR_LABEL.x, TIMEBAR_LABEL.y, {
+      size: 8.5, weight: 700, color: 'rgba(206,182,140,0.9)', align: 'left', spacing: 0.8,
+    });
+    for (let i = 0; i < TIME_CONTROLS.length; i += 1) {
+      const control = TIME_CONTROLS[i];
+      const r = timeBarRect(i);
+      const on = control.id === current.id;
+      const press = pressedBtn === 'tc:' + control.id && btnT > 0 ? clamp(btnT / 0.14) : 0;
+      const yy = r.y + press * 1.2;
+      fillRR(ctx, r.x, yy + 1.6, r.w, r.h, 9, 'rgba(0,0,0,0.32)');
+      if (on) {
+        softGlow(ctx, r.x + r.w / 2, yy + r.h / 2, r.w * 0.52, 'rgba(240,196,110,ALPHA)', 0.14);
+        const g = ctx.createLinearGradient(r.x, yy, r.x, yy + r.h);
+        g.addColorStop(0, 'rgba(126,84,38,0.94)');
+        g.addColorStop(0.55, 'rgba(96,62,28,0.94)');
+        g.addColorStop(1, 'rgba(62,38,18,0.94)');
+        fillRR(ctx, r.x, yy, r.w, r.h, 9, g);
+        strokeRR(ctx, r.x + 0.5, yy + 0.5, r.w - 1, r.h - 1, 8.5, 'rgba(245,208,138,0.82)', 1.2);
+        fillCircle(ctx, r.x + 9, yy + 8.5, 1.8, 'rgba(250,220,150,0.95)');
+      } else {
+        fillRR(ctx, r.x, yy, r.w, r.h, 9, press > 0 ? 'rgba(244,230,200,0.09)' : 'rgba(244,230,200,0.045)');
+        strokeRR(ctx, r.x + 0.5, yy + 0.5, r.w - 1, r.h - 1, 8.5, 'rgba(217,164,65,0.22)', 1);
+      }
+      text(ctx, control.name, r.x + r.w / 2 + (on ? 4 : 0), yy + 10, {
+        size: 8.5, weight: on ? 700 : 600,
+        color: on ? '#f8e6bd' : 'rgba(198,182,150,0.92)', spacing: 1,
+      });
+      text(ctx, timeMainLabel(control) + ' · ' + timeMultLabel(control), r.x + r.w / 2 + (on ? 4 : 0), yy + 21, {
+        size: 7, weight: 600,
+        color: on ? 'rgba(244,214,158,0.95)' : 'rgba(160,146,120,0.85)', spacing: 0.4,
+      });
+    }
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------------------
   // 顶部成长总览横幅
   // -------------------------------------------------------------------------
   function drawBanner(ctx, intro) {
@@ -343,17 +501,17 @@ export function createLevelSelectScene(game) {
 
     const textX = b.x + 33;
     const maxW = tagX - textX - 8;
-    text(ctx, overview.headline || '', textX, b.y + 9.5, {
+    text(ctx, overview.headline || '', textX, b.y + 8.5, {
       size: 9.5, weight: 600, color: '#f0d49e', align: 'left', spacing: 0.4, maxWidth: maxW,
     });
-    text(ctx, overview.subline || '', textX, b.y + 20, {
+    text(ctx, overview.subline || '', textX, b.y + 18.5, {
       size: 7.4, weight: 500, color: 'rgba(198,176,140,0.86)', align: 'left', spacing: 0.2, maxWidth: maxW,
     });
 
     // 底边：十阶解锁进度（v1.2 进度条的紧凑延续）。
     const px = b.x + 8;
     const pw = b.w - 16;
-    const py = b.y + b.h - 4.5;
+    const py = b.y + b.h - 4;
     fillRR(ctx, px, py, pw, 2.2, 1.1, 'rgba(0,0,0,0.42)');
     const ratio = clamp((app.progress.unlocked || 1) / 10);
     if (ratio > 0.01) {
@@ -427,46 +585,97 @@ export function createLevelSelectScene(game) {
     });
   }
 
-  /** 行底：成长阶段文字 + 细进度条（用 stage.label / stage.progress）。 */
-  function drawStageLine(ctx, b, view, unlocked, levelId) {
-    // 第 4 阶起：行底右侧给「落子无悔」留一个小标记位（锁阶也显示，提前说明规则）。
+  /**
+   * 行底：v1.7-C 段位 3 小段进度（契约 §19.3：3 小段条 + 当前段罗马数字 + points/300）
+   * + v1.3 成长阶段细条（保留行内一眼）+ 「落子无悔」标记。
+   */
+  function drawRankLine(ctx, b, view, segInfo, unlocked, levelId) {
     const tag = levelId >= NO_UNDO_FROM_LEVEL ? noUndoTagRect(ctx, b) : null;
-    if (!unlocked) {
-      if (tag) drawNoUndoTag(ctx, b, tag);
-      return;
-    }
-    const meta = stageMeta(view, unlocked);
     const y = b.y + STAGE_Y;
     const x = b.x + 50;
-    const labelColor = meta.key === 'peak' ? 'rgba(178,212,142,0.9)' : 'rgba(204,176,122,0.78)';
-    const lw = text(ctx, meta.label, x, y, {
-      size: 6.8, weight: 600, color: labelColor, align: 'left', spacing: 0.3,
-    });
-    const barX = x + lw + 6;
-    const barEnd = tag ? tag.x - 6 : b.x + b.w - 44;
-    const barW = barEnd - barX;
-    if (barW < 16) {
-      if (tag) drawNoUndoTag(ctx, b, tag);
-      return;
-    }
-    const by = y - 1.2;
-    fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(0,0,0,0.4)');
-    // 四分之一刻度：把「成长进度」读成一把尺。
-    for (let k = 1; k < 4; k += 1) {
-      fillRR(ctx, barX + (barW * k) / 4, by - 0.6, 0.7, 3.6, 0.35, 'rgba(240,220,180,0.16)');
-    }
-    const p = clamp(meta.progress);
-    if (p > 0.02) {
-      const fw = Math.max(2.4, barW * p);
-      const g = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      g.addColorStop(0, '#8f6a2f');
-      g.addColorStop(0.6, '#c99a3f');
-      g.addColorStop(1, '#e8bc70');
-      fillRR(ctx, barX, by, fw, 2.4, 1.2, g);
-      softGlow(ctx, barX + fw - 1, by + 1.2, 7, 'rgba(240,196,110,ALPHA)', 0.3);
+    const seg = segInfo || FALLBACK_SEGMENT;
+
+    // 当前段罗马数字徽章（I / II / III）。
+    const roman = SEG_ROMAN[clamp(seg.segment, 1, 3) - 1] || 'I';
+    const badgeW = 16;
+    const badgeH = 11;
+    if (unlocked) {
+      fillRR(ctx, x, y - badgeH / 2, badgeW, badgeH, 5.5, 'rgba(217,164,65,0.16)');
+      strokeRR(ctx, x + 0.4, y - badgeH / 2 + 0.4, badgeW - 0.8, badgeH - 0.8, 5.1, 'rgba(240,199,120,0.46)', 0.8);
+      text(ctx, roman, x + badgeW / 2, y + 0.3, { size: 7, weight: 700, color: '#f3dca6', spacing: 0 });
     } else {
-      fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(246,232,204,0.035)');
+      fillRR(ctx, x, y - badgeH / 2, badgeW, badgeH, 5.5, 'rgba(150,132,104,0.08)');
+      strokeRR(ctx, x + 0.4, y - badgeH / 2 + 0.4, badgeW - 0.8, badgeH - 0.8, 5.1, 'rgba(150,132,104,0.18)', 0.7);
+      text(ctx, roman, x + badgeW / 2, y + 0.3, { size: 7, weight: 700, color: 'rgba(137,122,95,0.7)', spacing: 0 });
     }
+
+    // 3 根小段条：每根 = 100 分（满段金条；当前段按已得分数部分填充；锁阶全灰）。
+    const barW = 13;
+    const barH = 4;
+    const barGap = 2.5;
+    const barX = x + badgeW + 5;
+    const pts = unlocked ? seg.points : 0;
+    for (let k = 0; k < 3; k += 1) {
+      const bx = barX + k * (barW + barGap);
+      const by = y - barH / 2;
+      fillRR(ctx, bx, by, barW, barH, barH / 2, 'rgba(0,0,0,0.42)');
+      const fill = clamp((pts - k * SEG_SIZE) / SEG_SIZE);
+      if (fill > 0.02) {
+        const fw = Math.max(1.6, barW * fill);
+        const g = ctx.createLinearGradient(bx, 0, bx + fw, 0);
+        g.addColorStop(0, '#8f6a2f');
+        g.addColorStop(0.6, '#c99a3f');
+        g.addColorStop(1, '#e8bc70');
+        fillRR(ctx, bx, by, fw, barH, barH / 2, g);
+        softGlow(ctx, bx + fw - 0.5, by + barH / 2, 6, 'rgba(240,196,110,ALPHA)', 0.22);
+      }
+    }
+
+    // points / 300（已通关阶固定 300/300；锁阶 0/300 灰显）。
+    const ptsText = pts + '/' + seg.max;
+    const ptsX = barX + 3 * barW + 2 * barGap + 6;
+    const full = unlocked && seg.points >= SEG_MAX;
+    text(ctx, ptsText, ptsX, y + 0.3, {
+      size: 6.6, weight: 600,
+      color: full ? 'rgba(240,200,130,0.95)'
+        : (unlocked ? 'rgba(204,182,140,0.85)' : 'rgba(137,122,95,0.65)'),
+      align: 'left', spacing: 0.2,
+    });
+
+    // v1.3 成长阶段细条：段位信息右侧剩余空间（给「落子无悔」让位）。
+    if (unlocked && view) {
+      const labelX = ptsX + measure(ctx, ptsText, 6.6, 600) + 10;
+      const barEnd = tag ? tag.x - 6 : b.x + b.w - 48;
+      if (barEnd - labelX > 34) {
+        const meta = stageMeta(view, unlocked);
+        const label = fitText(ctx, meta.label, 6.6, 600, barEnd - labelX - 22);
+        const lw = label
+          ? text(ctx, label, labelX, y + 0.3, {
+            size: 6.6, weight: 600,
+            color: meta.key === 'peak' ? 'rgba(178,212,142,0.9)' : 'rgba(204,176,122,0.78)',
+            align: 'left', spacing: 0.2,
+          })
+          : 0;
+        const growBarX = labelX + lw + (label ? 4 : 0);
+        const growW = barEnd - growBarX;
+        if (growW >= 16) {
+          const gy = y - 1.2;
+          fillRR(ctx, growBarX, gy, growW, 2.4, 1.2, 'rgba(0,0,0,0.4)');
+          const p = clamp(meta.progress);
+          if (p > 0.02) {
+            const fw = Math.max(2.4, growW * p);
+            const g2 = ctx.createLinearGradient(growBarX, 0, growBarX + growW, 0);
+            g2.addColorStop(0, '#8f6a2f');
+            g2.addColorStop(0.6, '#c99a3f');
+            g2.addColorStop(1, '#e8bc70');
+            fillRR(ctx, growBarX, gy, fw, 2.4, 1.2, g2);
+          } else {
+            fillRR(ctx, growBarX, gy, growW, 2.4, 1.2, 'rgba(246,232,204,0.035)');
+          }
+        }
+      }
+    }
+
     if (tag) drawNoUndoTag(ctx, b, tag);
   }
 
@@ -509,7 +718,6 @@ export function createLevelSelectScene(game) {
     const cleared = prog.isCleared(id);
     const wins = prog.winCount(id);
     const best = prog.bestMoves(id);
-    const prevName = id > 1 ? LEVEL_NAMES[id - 2] : '';
     const view = views[i] || null;
     // v1.3 起道号/棋风都来自 enter 时缓存的 GrowthView；只有极旧 app 才读 persona（避免每帧 buildProfile）。
     const profile = view ? null : getProfile(id);
@@ -626,17 +834,12 @@ export function createLevelSelectScene(game) {
 
     // 第二行：成长胶囊 / 锁阶解锁提示；底部阶段进度条
     if (!unlocked) {
-      const chipList = view && Array.isArray(view.chips)
-        ? view.chips.filter((c) => moodOn || c.key !== 'form').slice(0, 1).map((c) => Object.assign({}, c, { tone: 'dim' }))
-        : [];
-      const res = drawChips(ctx, b.x + 50, chipY, 301, chipList);
-      const hint = '战胜「' + prevName + '」解锁';
-      const hintW = measure(ctx, hint, 8, 500);
-      if (res.x + 6 + hintW <= 301) {
-        text(ctx, hint, res.x + 6, chipY + 0.4, {
-          size: 8, weight: 500, color: 'rgba(150,132,104,0.85)', align: 'left', spacing: 0.3,
-        });
-      }
+      // v1.7-C（契约 §19.3）：锁定阶明确写「通关第 N 阶解锁」。
+      const lockHint = id > 1 ? '通关第 ' + (id - 1) + ' 阶解锁' : '完成前序棋阶解锁';
+      drawIcon(ctx, 'lock', b.x + 54, chipY, 9, 'rgba(137,122,95,0.7)');
+      text(ctx, lockHint, b.x + 62, chipY + 0.4, {
+        size: 8, weight: 500, color: 'rgba(150,132,104,0.85)', align: 'left', spacing: 0.3,
+      });
     } else if (view) {
       const chipList = (Array.isArray(view.chips) ? view.chips : [])
         .filter((c) => moodOn || c.key !== 'form')
@@ -665,7 +868,7 @@ export function createLevelSelectScene(game) {
         }
       }
     }
-    drawStageLine(ctx, b, view, unlocked, id);
+    drawRankLine(ctx, b, view, segments[i] || FALLBACK_SEGMENT, unlocked, id);
 
     // 右侧「成长」热区入口
     drawGrowthZone(ctx, i, view, cleared);
@@ -823,6 +1026,85 @@ export function createLevelSelectScene(game) {
     ctx.restore();
   }
 
+  // -------------------------------------------------------------------------
+  // v1.7-C debug：段位 / 时间档状态（永久快照 levels-segments 与真浏览器 E2E 断言用）
+  // -------------------------------------------------------------------------
+  function timeControlInfo() {
+    const current = currentTc();
+    return {
+      id: current.id,
+      current: {
+        id: current.id,
+        name: current.name,
+        main: current.main,
+        inc: current.inc,
+        mult: current.pointMult,
+        label: timeMainLabel(current),
+        multLabel: timeMultLabel(current),
+      },
+      options: TIME_CONTROLS.map((c, i) => ({
+        id: c.id,
+        name: c.name,
+        main: c.main,
+        inc: c.inc,
+        mult: c.pointMult,
+        label: timeMainLabel(c),
+        multLabel: timeMultLabel(c),
+        rect: timeBarRect(i),
+      })),
+      bar: { x: TIMEBAR.x, y: TIMEBAR.y, w: TIMEBAR.w, h: TIMEBAR.h },
+      label: { x: TIMEBAR_LABEL.x, y: TIMEBAR_LABEL.y },
+      // 开始对局时 app.startMatch(levelId) 会使用该档（读 settings.timeControl）。
+      startMatchUses: current.id,
+    };
+  }
+
+  function levelsInfo() {
+    const rows = [];
+    for (let i = 0; i < 10; i += 1) {
+      const id = i + 1;
+      const b = rowRect(i);
+      const seg = segments[i] || FALLBACK_SEGMENT;
+      const unlocked = app.progress.isUnlocked(id);
+      const cleared = app.progress.isCleared(id);
+      const pts = unlocked ? seg.points : 0;
+      const bars = [];
+      for (let k = 0; k < 3; k += 1) {
+        bars.push({
+          x: b.x + 50 + 16 + 5 + k * (13 + 2.5),
+          y: b.y + STAGE_Y - 2,
+          w: 13,
+          h: 4,
+          fill: clamp((pts - k * SEG_SIZE) / SEG_SIZE),
+        });
+      }
+      rows.push({
+        levelId: id,
+        rect: { x: b.x, y: b.y, w: b.w, h: b.h },
+        unlocked,
+        cleared,
+        status: cleared ? 'cleared' : unlocked ? 'challenge' : 'locked',
+        segment: seg.segment,
+        roman: SEG_ROMAN[seg.segment - 1],
+        points: seg.points,
+        segPoints: seg.segPoints,
+        max: seg.max,
+        bars,
+        lockHint: unlocked ? '' : (id > 1 ? '通关第 ' + (id - 1) + ' 阶解锁' : '完成前序棋阶解锁'),
+        growthRect: growthRect(i),
+      });
+    }
+    return {
+      rows,
+      top: TOP,
+      rowH: ROW_H,
+      rowGap: ROW_GAP,
+      banner: { x: BANNER.x, y: BANNER.y, w: BANNER.w, h: BANNER.h },
+      footerY: 606,
+      timeControl: timeControlInfo(),
+    };
+  }
+
   return {
     enter() {
       t = 0;
@@ -870,6 +1152,9 @@ export function createLevelSelectScene(game) {
       });
       ctx.restore();
 
+      // v1.7-B：时间档 segmented（当前档高亮；开始对局按此档计时）。
+      drawTimeBar(ctx, intro);
+
       drawBanner(ctx, intro);
 
       unseenMasters = unseenMasterLevels();
@@ -879,8 +1164,10 @@ export function createLevelSelectScene(game) {
         ctx.save();
         ctx.globalAlpha = intro;
         goldRule(ctx, 140, 594, 220, 594, 0.10, 1);
-        text(ctx, '点击棋阶开始对弈 · 第 ' + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔 · 右侧「成长」看棋士', 180, 606, {
-          size: 9, weight: 500, color: 'rgba(137,122,95,0.62)', spacing: 0.8,
+        const tcNow = currentTc();
+        text(ctx, '点击棋阶开始对弈 · ' + tcNow.name + ' ' + timeMainLabel(tcNow) + ' 计时 · 第 '
+          + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔 · 右侧「成长」', 180, 606, {
+          size: 8.6, weight: 500, color: 'rgba(137,122,95,0.62)', spacing: 0.6, maxWidth: 340,
         });
         ctx.restore();
       }
@@ -896,6 +1183,21 @@ export function createLevelSelectScene(game) {
       openGrowth, closeGrowth, growthInfo, growthButtonRect,
       // v1.4 规则披露（快照/测试）：第 N 阶起落子无悔，行内标记文案。
       rulesInfo: () => ({ noUndoFromLevel: NO_UNDO_FROM_LEVEL, tag: NO_UNDO_TAG }),
+      // v1.7-B/C（契约 §18.3/§19.3）：选关页段位 + 时间档状态（快照/E2E 断言用）。
+      levelsInfo,
+      timeControlInfo,
+      setTimeControl: (id) => setTimeControl(id).id,
+      timeBarRect: (i) => {
+        const r = timeBarRect(i);
+        return { x: r.x, y: r.y, w: r.w, h: r.h };
+      },
+      segmentBarRect: (levelId, k) => {
+        const row = Math.round(Number(levelId)) - 1;
+        if (!Number.isFinite(row) || row < 0 || row > 9) return null;
+        const b = rowRect(row);
+        const kk = Math.max(0, Math.min(2, Math.round(Number(k)) || 0));
+        return { x: b.x + 71 + kk * 15.5, y: b.y + STAGE_Y - 2, w: 13, h: 4 };
+      },
     },
   };
 }

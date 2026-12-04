@@ -1074,3 +1074,147 @@ test('复盘面板健壮性：空 review / step 越界 / hint=null / hintLoading
     for (let i = 0; i < 5; i += 1) drawReviewPanel(ctx, reviewModel(2, { hint: { from: 64, to: 67, notation: '炮八平五' } }));
   });
 });
+
+// ---------------------------------------------------------------------------
+// v1.7-C 选关页：3 段位进度 + 时间档 segmented（契约 §18.3 / §19.3）
+// ---------------------------------------------------------------------------
+
+test('选关页：10 阶三段进度（罗马数字/points/已通关/锁定提示）+ 时间档控件布局不溢出', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  // 造档：1、2 阶已通关（recordWin 直接记 III 段满 300 + cleared）；第 3 阶 155 分（II 段）
+  app.progress.recordWin(1);
+  app.progress.recordWin(2);
+  app.progress.recordMatch({
+    levelId: 3, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, timeControl: 'fast', day: '2026-12-01',
+  });
+  app.settings.setTimeControl('fast');
+  app.go('levels');
+  for (let i = 0; i < 12; i += 1) game.step(1 / 60); // 等 0.16s 入场动画结束（intro=1）
+  game.render();
+  const scene = game.scene;
+  assert.equal(game.sceneName, 'levels');
+
+  const info = scene.debug.levelsInfo();
+  assert.equal(info.rows.length, 10, '选关页应列出十阶');
+  // 行矩形：不溢出 360×640、互不重叠、整列表不压底部金线/页脚
+  let prev = null;
+  for (const row of info.rows) {
+    const r = row.rect;
+    assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= 360 && r.y + r.h <= 640, '第 ' + row.levelId + ' 阶行溢出 360×640');
+    assert.ok(r.h >= 40, '第 ' + row.levelId + ' 阶行高不足（需容纳三行信息）：' + r.h);
+    if (prev) assert.ok(r.y >= prev.y + prev.h + 1, '相邻棋阶行重叠');
+    prev = r;
+    // v1.7-C：3 小段条 + 当前段罗马数字 + points/300
+    assert.equal(row.bars.length, 3, '第 ' + row.levelId + ' 阶应有 3 小段进度条');
+    assert.ok(['I', 'II', 'III'].includes(row.roman), '当前段罗马数字非法：' + row.roman);
+    assert.ok(row.points >= 0 && row.points <= 300, '段位积分越界：' + row.points);
+    for (const bar of row.bars) {
+      assert.ok(bar.x >= r.x && bar.x + bar.w <= r.x + r.w, '段条横向溢出所在行');
+      assert.ok(bar.y >= r.y && bar.y + bar.h <= r.y + r.h, '段条纵向溢出所在行');
+    }
+    assert.ok(row.growthRect.x + row.growthRect.w <= r.x + r.w, '成长热区溢出所在行');
+  }
+  assert.ok(prev.y + prev.h <= 594, '十行列表压到页脚金线');
+  assert.ok(info.banner.y + info.banner.h <= info.rows[0].rect.y, '成长横幅压到第一行');
+  // 顶部时间档 / 成长横幅 / 列表三段纵向不重叠，且都在顶栏金线（62）之下
+  const tcInfo = scene.debug.timeControlInfo();
+  assert.ok(tcInfo.bar.y >= 66 && tcInfo.bar.y + tcInfo.bar.h <= info.banner.y, '时间档压到成长横幅');
+  assert.ok(tcInfo.bar.x >= 0 && tcInfo.bar.x + tcInfo.bar.w <= 360, '时间档横向溢出');
+
+  // 三种状态：已通关 / 进行中 / 锁定 + 「通关第 N 阶解锁」
+  const byId = new Map(info.rows.map((r) => [r.levelId, r]));
+  assert.deepEqual([1, 2, 3, 4].map((id) => byId.get(id).status), ['cleared', 'cleared', 'challenge', 'locked']);
+  assert.equal(byId.get(1).cleared, true);
+  assert.equal(byId.get(1).points, 300);
+  assert.equal(byId.get(1).segment, 3);
+  assert.equal(byId.get(1).roman, 'III');
+  assert.deepEqual(byId.get(1).bars.map((b) => b.fill), [1, 1, 1], '已通关阶 3 段应全满');
+  assert.equal(byId.get(3).segment, 2);
+  assert.equal(byId.get(3).roman, 'II');
+  assert.ok(byId.get(3).points > 100 && byId.get(3).points < 300, '第 3 阶应为 II 段进行中：' + byId.get(3).points);
+  assert.equal(byId.get(3).bars[0].fill, 1, 'II 段时第一段应满');
+  assert.ok(byId.get(3).bars[1].fill > 0 && byId.get(3).bars[1].fill < 1, '第二段应为部分填充');
+  assert.equal(byId.get(3).bars[2].fill, 0, '第三段应未开始');
+  assert.equal(byId.get(4).lockHint, '通关第 3 阶解锁');
+  assert.equal(byId.get(10).lockHint, '通关第 9 阶解锁');
+  assert.equal(byId.get(4).unlocked, false);
+  assert.equal(byId.get(4).points, 0);
+
+  // v1.7-B 时间档：3 档、当前档高亮、5+3 等与倍率文案
+  assert.deepEqual(tcInfo.options.map((o) => o.id), ['fast', 'standard', 'long']);
+  assert.equal(tcInfo.current.id, 'fast');
+  assert.deepEqual(tcInfo.options.map((o) => o.label), ['5+3', '15+5', '30+10']);
+  assert.deepEqual(tcInfo.options.map((o) => o.multLabel), ['×1.3', '×1.0', '×0.75']);
+  let prevSeg = null;
+  for (const o of tcInfo.options) {
+    assert.ok(o.rect.x >= 0 && o.rect.x + o.rect.w <= 360, '时间档横向溢出');
+    assert.ok(o.rect.y >= 62 && o.rect.y + o.rect.h <= 100, '时间档压到顶栏金线 / 成长横幅');
+    assert.ok(o.rect.h >= 28 && o.rect.w >= 80, '时间档热区过小');
+    if (prevSeg) assert.ok(o.rect.x >= prevSeg.x + prevSeg.w + 1, '时间档之间重叠');
+    prevSeg = o.rect;
+  }
+
+  // 像素：当前档高亮（暖木底）明显亮于未选中档；已通关 3 段条是金色实心
+  const canvas = game.renderer.canvas;
+  const warmCount = (r) => {
+    const data = pixelsOf(canvas, Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h));
+    return countPixels(data, (rr, gg, bb) => rr > 90 && rr > gg + 20 && gg > bb + 5);
+  };
+  const fastWarm = warmCount(tcInfo.options[0].rect);
+  const stdWarm = warmCount(tcInfo.options[1].rect);
+  assert.ok(fastWarm > 800, '当前时间档应有明显高亮底：' + fastWarm);
+  assert.ok(fastWarm > stdWarm + 600, '当前档与未选中档亮度差不足：' + fastWarm + ' vs ' + stdWarm);
+  const barGold = (row, k) => {
+    const d = pixelsOf(canvas, Math.round(row.bars[k].x), Math.round(row.bars[k].y), row.bars[k].w, row.bars[k].h);
+    return countPixels(d, (r, g, bl) => r > 110 && g > 80 && bl < 120 && r > bl + 30);
+  };
+  for (let k = 0; k < 3; k += 1) assert.ok(barGold(byId.get(1), k) > 25, '已通关阶第 ' + (k + 1) + ' 段条应为金色实心');
+  assert.ok(barGold(byId.get(3), 0) > 25, '进行中阶第一段应满');
+  assert.equal(barGold(byId.get(3), 2), 0, '进行中阶第三段应未点亮');
+  assert.equal(barGold(byId.get(4), 0), 0, '锁定阶不应有条点亮');
+
+  // 时间档点击：只改设置并持久化，不开始对局；行点击才用当前档开始
+  assert.equal(app.match || null, null);
+  const longRect = tcInfo.options[2].rect;
+  tapAt(game, longRect.x + longRect.w / 2, longRect.y + longRect.h / 2);
+  assert.equal(app.settings.timeControl, 'long', '点按长考应写入 settings.timeControl');
+  assert.equal(game.sceneName, 'levels', '切换时间档不应离开选关页');
+  assert.equal(app.match || null, null, '切换时间档不应开始对局');
+  assert.equal(scene.debug.timeControlInfo().current.id, 'long');
+  assert.equal(scene.debug.timeControlInfo().current.label, '30+10');
+  // 再切回快棋，点第 3 阶行 → startMatch 使用当前档
+  const fastRect = scene.debug.timeControlInfo().options[0].rect;
+  tapAt(game, fastRect.x + fastRect.w / 2, fastRect.y + fastRect.h / 2);
+  assert.equal(app.settings.timeControl, 'fast');
+  const row3 = scene.debug.levelsInfo().rows[2];
+  tapAt(game, row3.rect.x + 100, row3.rect.y + 12);
+  assert.equal(game.sceneName, 'play', '点按已解锁棋阶应开始对局');
+  assert.deepEqual(app.match, { levelId: 3, timeControl: 'fast' }, '开始对局应使用所选时间档');
+});
+
+test('选关页：成长面板/成长热区在压缩行高后仍可打开关闭（v1.3 不回退）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.go('levels');
+  for (let i = 0; i < 12; i += 1) game.step(1 / 60);
+  game.render();
+  const scene = game.scene;
+  const info = scene.debug.levelsInfo();
+  // 点第 4 阶右侧成长热区（30×28）→ 打开成长详情面板
+  const g4 = info.rows[3].growthRect;
+  tapAt(game, g4.x + g4.w / 2, g4.y + g4.h / 2);
+  game.render();
+  const gi = scene.debug.growthInfo();
+  assert.equal(gi.open, true, '点成长热区应打开成长面板');
+  assert.equal(gi.levelId, 4);
+  assert.ok(gi.panel && gi.startButton && gi.closeButton, '成长面板热区应齐全');
+  // 面板仍在 360×640 内、不压底部按钮
+  assert.ok(gi.panel.x >= 0 && gi.panel.y >= 0 && gi.panel.x + gi.panel.w <= 360 && gi.panel.y + gi.panel.h <= 640);
+  assert.ok(gi.startButton.x + gi.startButton.w <= 360 && gi.startButton.y + gi.startButton.h <= 640);
+  // 点关闭 → 面板收起、页面仍可重绘（不抛）
+  tapAt(game, gi.closeButton.x + gi.closeButton.w / 2, gi.closeButton.y + gi.closeButton.h / 2);
+  game.render();
+  assert.equal(scene.debug.growthInfo().open, false);
+  assert.doesNotThrow(() => { for (let i = 0; i < 3; i += 1) { game.step(1 / 60); game.render(); } });
+});
