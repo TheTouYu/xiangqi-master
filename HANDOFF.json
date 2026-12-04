@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-03T17:44:21+08:00",
+  "generatedAt": "2026-12-04T10:32:34+08:00",
   "git": {
-    "head": "6d5e9e6",
+    "head": "3c6c0cd",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "3c6c0cd chore(release): v1.3.0 上线 8080（数据通道启用 + 服务器重启）",
       "6d5e9e6 chore(handoff): v1.3.0 交接包同步（全门禁通过，待用户确认发布）",
       "037959d docs(v1.3): 状态/健康/任务/约束同步 v1.3.0（AI 65% playoff + 成长可视化 + 数据通道）",
       "f78d01f feat(v1.3): 棋士成长可视化 + 局域网匿名对局数据通道",
-      "955677b feat(ai): v1.3 再强化 — 评估热路径 + 短时限根全窗 + L6-L10 重调（configVersion=4）",
-      "fd0f32b docs: GameForge 通用化迭代提示词（供 game-forge/技能套件仓库执行）"
+      "955677b feat(ai): v1.3 再强化 — 评估热路径 + 短时限根全窗 + L6-L10 重调（configVersion=4）"
     ]
   },
   "phase": "v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）",
@@ -108,8 +108,8 @@
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-03-R-20261203-06.md",
-    "project/journal/2026-12-03-v1.0.md"
+    "project/journal/2026-12-03-v1.0.md",
+    "project/journal/2026-12-04-redeploy-v1.3.0.md"
   ],
   "decisions": [
     "ADR-0001",
@@ -310,6 +310,6 @@
   ],
   "stats": {
     "lines": 103,
-    "tokenEstimate": 3283
+    "tokenEstimate": 2810
   }
 }
