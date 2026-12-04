@@ -70,46 +70,6 @@
       "since": "2026-12-03",
       "planned": "v1.4",
       "note": "静态构建已支持，加 SW 需缓存策略"
-    },
-    {
-      "id": "D-011",
-      "title": "【P0】悔棋之约静默触发：clean5 在第 4 阶起 undo 恒为 0，导致第 5 阶无提示获胜即自动立约，1-3 阶悔棋静默变成无确认重开",
-      "severity": "P0",
-      "area": "ux/rules-copy",
-      "owner": "lead",
-      "since": "2026-12-04",
-      "planned": "v1.5 批次 A（T-20261204-02）",
-      "note": "玩家 2026-12-04 反馈「前 3 阶点悔棋立刻重开」；代码 progress.js:506 + play.js undo()/honorActive()。修法：重开二次确认 + 显式立约或可关闭（待用户拍板）。"
-    },
-    {
-      "id": "D-012",
-      "title": "【P0】和棋无原因说明、无逐手棋谱：exportData/上传快照缺 moves，真实和棋（reason=repetition）无法复盘",
-      "severity": "P0",
-      "area": "data/ux",
-      "owner": "lead",
-      "since": "2026-12-04",
-      "planned": "v1.5 批次 A（T-20261204-02 / T-20261204-09）",
-      "note": "玩家第 2 局 82 手/452s 判和（repetition），结算只显示「和棋」；上传快照只有结果/原因/手数。需和棋原因卡 + 棋谱导出 + 重复局面第 2 次提示。"
-    },
-    {
-      "id": "D-013",
-      "title": "【P1】体验验收缺口：瞬时状态（将军/吃子/绝杀/无悔引导）与「装备态进入对局」未纳入视觉门禁，小功能只测逻辑/E2E",
-      "severity": "P1",
-      "area": "process/ux",
-      "owner": "lead",
-      "since": "2026-12-04",
-      "planned": "v1.5（T-20261204-09）",
-      "note": "玩家先发现：对局 HUD 头像框缺失、被将军 chip 遮时钟、无悔引导 toast 压页脚。v1.5 建 docs/EXPERIENCE-ACCEPTANCE.md 清单 + 永久 snapshot 场景 + 汇报贴图。"
-    },
-    {
-      "id": "D-014",
-      "title": "【P1】军师点拨阶段文案错误：coach.js 的「活子」tip 硬编码「开局」，lesson.phase 计算后未用于文案与 UI；ai-controller 未透传 ply",
-      "severity": "P1",
-      "area": "ai/copy",
-      "owner": "ai-dev",
-      "since": "2026-12-04",
-      "planned": "v1.5 批次 B（T-20261204-03）",
-      "note": "玩家残局提示出现「开局」；修 phase-aware 文案 + ply 透传 + 3 步棋盘推演可视化（替代纯文字）。"
     }
   ]
 }

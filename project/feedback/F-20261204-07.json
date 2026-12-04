@@ -17,7 +17,9 @@
     "T-20261204-02",
     "T-20261204-09"
   ],
-  "relatedRetros": [],
+  "relatedRetros": [
+    "R-20261204-03"
+  ],
   "evidence": [
     {
       "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
