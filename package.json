@@ -25,7 +25,8 @@
     "forge:task": "node node_modules/game-forge/bin/forge.mjs task",
     "forge:check": "node node_modules/game-forge/bin/forge.mjs check",
     "playoff": "node tools/playoff.mjs",
-    "tuning-report": "node tools/tuning-report.mjs"
+    "tuning-report": "node tools/tuning-report.mjs",
+    "feedback-report": "node tools/feedback-report.mjs"
   },
   "dependencies": {
     "game-forge": "file:../game-forge"

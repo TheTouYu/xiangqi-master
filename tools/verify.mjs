@@ -96,11 +96,45 @@ async function waitFor(fn, timeoutMs) {
   return false;
 }
 
+/** 造一份含 moves 的临时 JSONL，跑 feedback-report --json，断言快照数/棋谱保留，最后删除临时文件。 */
+async function checkFeedbackReport() {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const dir = mkdtempSync(join(os.tmpdir(), 'xiangqi-fbreport-'));
+  const file = join(dir, 'feedback.jsonl');
+  try {
+    const payload = {
+      app: 'xiangqi-master', schemaVersion: 3, exportedAt: new Date().toISOString(),
+      matchHistory: [{
+        t: Date.now(), l: 6, k: 'win', reason: 'checkmate', p: 40, s: 160, u: 0, h: 0, fb: 'justRight', rt: 12,
+        moves: ['炮二平五', '马8进7'],
+      }],
+    };
+    writeFileSync(file, JSON.stringify({ receivedAt: new Date().toISOString(), payload }) + '\n', 'utf8');
+    const res = spawnSync(process.execPath, ['tools/feedback-report.mjs', '--file', file, '--json'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+    let ok = false;
+    let detail = 'exit=' + res.status;
+    try {
+      const parsed = JSON.parse(String(res.stdout || '{}'));
+      const snapshot = parsed.perSnapshot && parsed.perSnapshot[0];
+      const match = snapshot && snapshot.matchList && snapshot.matchList[0];
+      const moves = match && Array.isArray(match.moves) ? match.moves : [];
+      ok = res.status === 0 && parsed.snapshots === 1 && moves.length === 2 && moves[0] === '炮二平五' && moves[1] === '马8进7';
+      detail = 'exit=' + res.status + ' · snapshots=' + parsed.snapshots + ' · moves=' + (moves.length ? moves.join('/') : '无');
+    } catch (error) {
+      detail = 'exit=' + res.status + ' · JSON 解析失败: ' + String(error && error.message || error);
+    }
+    return { ok, detail };
+  } finally {
+    try { rmSync(dir, { recursive: true, force: true }); } catch (err) {}
+  }
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   console.log('弈境·中国象棋 verify');
 
-  console.log('[1/4] 文件结构');
+  console.log('[1/6] 文件结构');
   const required = [
     'index.html', 'styles.css', 'docs/CONTRACT.md',
     'src/config.js', 'src/main.js', 'src/app.js',
@@ -109,16 +143,16 @@ async function main() {
     'src/render/frame.js', 'src/render/skins.js', 'src/render/coach-panel.js', 'src/render/avatar-frames.js',
     'src/game/cosmetics.js', 'src/game/player-model.js', 'src/game/ai-growth-view.js',
     'src/ai/persona.js', 'src/ai/growth.js', 'src/ai/coach.js',
-    'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md',
+    'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md', 'docs/EXPERIENCE-ACCEPTANCE.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
-    'tools/calibrate.mjs', 'tools/aibench.mjs', 'tools/playoff.mjs', 'tools/tuning-report.mjs',
+    'tools/calibrate.mjs', 'tools/aibench.mjs', 'tools/playoff.mjs', 'tools/tuning-report.mjs', 'tools/feedback-report.mjs',
     'tools/baselines/ai-v1.2.0/index.js', 'tools/baselines/README.md',
     'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js', 'test/growth-view.test.js',
     'test/ui.test.js', 'test/coach.test.js',
   ];
   for (const file of required) check('文件 ' + file, existsSync(join(ROOT, file)));
 
-  console.log('[2/4] 引擎导出面');
+  console.log('[2/6] 引擎导出面');
   try {
     const rules = await import(join(ROOT, 'src/rules/index.js'));
     const need = ['createPosition', 'parseFen', 'toFen', 'generateMoves', 'isLegalMove', 'applyMove', 'makeMove', 'unmakeMove', 'getGameStatus', 'positionKey', 'detectDraw', 'moveToChinese', 'pieceLabel', 'isInCheck', 'isSquareAttacked', 'findKing', 'clonePosition'];
@@ -171,18 +205,26 @@ async function main() {
     check('引擎导出面可加载', false, String(error && error.message || error));
   }
 
-  console.log('[3/4] 测试套件');
+  console.log('[3/6] 测试套件');
   run('npm test', 'bash', ['-lc', 'node --test test/*.test.js'], { timeout: 300000 });
 
-  console.log('[4/5] 无头截图');
+  console.log('[4/6] 无头截图');
   run('node tools/snapshot.mjs --dpr 1', 'node', ['tools/snapshot.mjs', '--dpr', '1'], { timeout: 180000 });
 
-  console.log('[5/5] 数据通道（LAN POST /api/feedback）');
+  console.log('[5/6] 数据通道（LAN POST /api/feedback）');
   try {
     const fb = await checkLanFeedback();
     check('LAN 数据通道: POST /api/feedback 落盘 + 非法请求拒绝', fb.ok, fb.detail);
   } catch (error) {
     check('LAN 数据通道: POST /api/feedback', false, String(error && error.message || error));
+  }
+
+  console.log('[6/6] 数据工具（feedback-report）');
+  try {
+    const fr = await checkFeedbackReport();
+    check('feedback-report: 含 moves 快照 JSON 可解析且 moves 保留', fr.ok, fr.detail);
+  } catch (error) {
+    check('feedback-report: 含 moves 快照', false, String(error && error.message || error));
   }
 
   const ok = results.every((r) => r.ok) && checks.every((c) => c.ok);

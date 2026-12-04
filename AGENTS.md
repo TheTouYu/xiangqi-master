@@ -93,6 +93,8 @@ npm run verify                                 # 文件/导出面/测试/截图/
 - 改 UI 必须贴截图路径；同 seed 可复现；棋子/棋盘可读性检查。
 - 新功能/新状态必须进 `tools/snapshot.mjs` **永久场景**：将军/被将/吃子/绝杀/和棋/无悔引导/装备态进对局 每项都要有截图
   （清单见 docs/PLAYER-FEEDBACK-2026-12-04.md §4，v1.5 落成 docs/EXPERIENCE-ACCEPTANCE.md）；汇报不贴图视为未验收。
+- **体验门禁**：任何玩家可感知的 UI/文案改动，先过 `docs/EXPERIENCE-ACCEPTANCE.md` 清单（永久快照 + 汇报贴图 +
+  装备→各场景联动 + AI 文案 phase 断言）；每次提交前 `npm run feedback-report` 汇总玩家上传快照并在汇报里引用。
 - 小步 commit（`feat(scope): ...`），不提交 `node_modules/ dist/ shots/ .releases/`。
 
 ## 5. AI 调参纪律
