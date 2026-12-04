@@ -197,3 +197,10 @@
 - 数据：`data/feedback-preview.jsonl`（2 份玩家上传快照，receivedAt 2026-12-04T10:24Z / 10:28:59Z）
 - 代码定位：`src/ai/coach.js:402`（开局文案）、`src/game/progress.js:506`（clean5 自动达成）、`src/scenes/play.js` drawPlayerCard（无头像框）、drawHud 被将军 chip、`src/game/progress.js` evaluateCosmetics（同局多解锁）
 - 复现：8000 预览服（.releases/v-2026-12-04T08-49-57-717）；横屏/将军/重复局面构造步骤见各条验收。
+
+## 8. 会话交接决定（2026-12-04 19:09）
+
+- 用户选择：**按建议默认值先开批次 A（推荐）**；本会话只做反馈归档与交接，**不在本会话实施**。
+- 批次 A 默认决策：悔棋之约采用 **A+C 方案**（重开二次确认 + 设置可关闭）；其余 5 个决策点留到 B/C 批次前再确认。
+- 新会话开工顺序：T-20261204-09（体验门禁/feedback-report，先建验收基线）→ T-20261204-01（接口/UI 修复）→ T-20261204-02（悔棋之约/和棋原因/棋谱导出）；每步补永久 snapshot 场景并贴图，再起 8000 预览复核。
+- 新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：实施 v1.5 批次 A（T-01/02/09 先修 P0）→ 8000 预览复核 → 发布确认」**
