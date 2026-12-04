@@ -2,8 +2,8 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> v1.5.0（v1.5 批次 A）已上线 8080；v1.6.0（批次 B：军师 3 步推演 + 战报特效/抖动 + 外观解锁稀缺性 + 3 特效皮肤）已实施，
-> 待 8000 预览复核后发布。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`；批次 C（时间档/段位积分/横屏）待决策点 2/3/5。
+> v1.7.0 已上线 8080（2026-12-05 02:25）：AI 玩家反馈修复（L10 排序 bug / L9 长将）+ 战败复盘 + 时间档 3 档 + 段位积分；
+> 批次 C 仅剩横屏 T-08（下会话第一任务）。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`。
 
 ## 0. 会话开局（必做）
 
@@ -88,7 +88,7 @@
        浏览器 E2E 覆盖战报/推演/动效/特效/单局 1 件、aibench 0/32、`npm run verify` 全绿（契约 §16.7）。
     5) 未发布：8080 仍 v1.5.0；v1.6.0 构建 8000 预览待用户复核后 `npm run deploy`；批次 C 待决策点 2/3/5。
 
-11. **v1.7 已实施（v1.7.0 候选，待用户确认发布）**：
+11. **v1.7 已发布上线 8080（v1.7.0，2026-12-05 02:25）**：
     1) **AI 修复**：L10 根着法排序稳定化（fail-low 上界 + move 编码 tie-break 污染 PV 的 P0 bug，玩家 23 手被将死）；
        搜索长将重复按 `rules.detectDraw` 判长将方负（L9 送负）；aibench 2/32 同分、calibrate/playoff PASS，L8/L9 参数未动。
     2) **战败复盘**：结算「复盘本局」入口 + 22px 复盘棋盘 + 红方评估曲线 + 棋谱列表 + 胜负手 chips + 军师指点（worker 第 10 阶）；
@@ -96,11 +96,11 @@
     3) **批次 C**：时间档 3 档（5+3/15+5/30+10，双方时间池/加秒/超时判负，契约 §18）；段位积分 progress v3
        （每阶 I/II/III 三段 × 100 分、时间倍率、失败不降段、III 段打满解锁，契约 §19）；AI 子段强度夹在本阶 band 内。
     4) **横屏 T-08 顺延**下个会话第一任务（竖屏基线不变，契约 §20 草案保留）。
-    5) 验收：199 测试 / 65 永久快照 / 浏览器 E2E 全绿 / verify 全绿；8080 仍 v1.6.0，发布需用户确认。
+    5) **v1.7.0 已发布上线 8080**（2026-12-05 02:25，.releases/v-2026-12-04T18-25-05-340，原子切换零窗口）：201 测试 / 65 永久快照 / 生产 E2E 全绿 / verify 全绿 / 旧档迁移实测通过；回滚目标 .releases/v-2026-12-04T16-05-02-943（v1.6.0）。
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 199 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review）
+npm test                                      # 当前 201 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review）
 node tools/snapshot.mjs --scenario all --dpr 2 # 65 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
@@ -145,7 +145,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.7.0 发布确认（恢复 8080 服务/预览复核）→ T-08 横屏适配（批次 C 收尾）→ L6-L10 再校准（需 ≥20 局真实认真局）」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.7.0 已上线 8080（先线上观察/收集玩家反馈）→ T-08 横屏适配（批次 C 收尾）→ L6-L10 再校准（需 ≥20 局真实认真局）」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 
