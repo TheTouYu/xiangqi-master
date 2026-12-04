@@ -2,8 +2,8 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> v1.3.0 已上线 8080；v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）；
-> 后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0003-v1.4-coach-skins-honor.md`。
+> v1.3.0 已上线 8080；v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）。
+> v1.4.0 预览实测反馈已归档并立项 v1.5（见 `docs/PLAYER-FEEDBACK-2026-12-04.md` 与 T-20261204-01..09）。
 
 ## 0. 会话开局（必做）
 
@@ -37,7 +37,7 @@
   - 其余（`src/app.js`、`src/main.js`、`src/game/**`、`src/scenes/play.js`、`tools/**`、`docs/**`、`project/**`、`test/app.test.js`）：Lead
 - 同一写域一个队友；Lead 只改集成接口文件。用 `npm run forge -- task new/claim/close` 管理任务卡。
 
-## 3. 第二轮目标（v1.1 → v1.4 已交付，v1.5 待定）
+## 3. 第二轮目标（v1.1 → v1.5 已立项）
 
 1. **P1 数据闭环**：每局记录 + 结算难度反馈（太难/刚好/太简单）+ 局域网 `POST /api/feedback` + 本地导出 + `tuning-report` 工具。
 2. **P1 校准门禁**：`calibrate`（目标胜率带 × bot 玩家模型）、`aibench`（局面基线）、levels `configVersion`。
@@ -64,14 +64,21 @@
       （字色≥4.0、外缘×每个棋盘底色≥1.6）；收藏页棋盘/棋子/头像框三分类 + 主菜单与棋力档案印章头像框。
    3) **第 4 阶起落子无悔**：`NO_UNDO_FROM_LEVEL=4` 唯一来源；按钮「落子无悔」+ 正向引导 toast / 开局 / 页脚三处软披露；
       1-3 阶保留悔棋与「悔棋之约」；菜单玩法说明与选关页同步披露。
-9. **v1.5 候选**：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、提示二期（复盘/错题本）、
-   拿到 ≥20 局新认真局后 L6-L10 再校准、成长可视化二期（成长时间线/棋士关系）。
+9. **v1.5 立项（2026-12-04，基于 v1.4.0 预览实测反馈）**：玩家 10 条反馈 + 流程改进已归档为 11 条 feedback、
+   9 张任务卡，逐条根因/证据/方案/验收见 `docs/PLAYER-FEEDBACK-2026-12-04.md`。分三批：
+   - **A（P0 修复，先行）**：无悔引导升级/对局 HUD 头像框/被将军 chip 移除/手风重复/初始空白（T-01）；
+     悔棋之约二次确认·显式立约·可关闭 + 和棋原因说明 + 棋谱导出 moves（T-02）；体验验收门禁与 feedback-report（T-09）。
+   - **B（体验升级）**：军师点拨 phase 修正 + 3 步双方棋盘推演可视化（T-03）；战报大字/特效/屏幕抖动 + 3 个新皮肤条件（T-04）；
+     外观解锁稀缺性（单局最多 1 件 + 条件曲线重排，T-05）。
+   - **C（系统级）**：时间限制 3 档（T-06）→ AI 每阶 3 难度段 × 3 时间档积分（T-07，依赖 T-06）→ 横屏适配（T-08）。
+   - 6 个决策点待用户拍板（悔棋之约方案/时间档参数/段位积分曲线/特效强度/横屏范围/新皮肤条件，见文档 §6）。
+   - 对局中断恢复、PWA 离线、L6-L10 再校准、成长可视化二期顺延 v1.6。
 
 ## 4. 验收（每次提交前）
 
 ```bash
 npm test                                      # 当前 125 项，全绿（含 test/ui.test.js / test/coach.test.js）
-node tools/snapshot.mjs --scenario all --dpr 2 # 26 场景 → shots/contact.png，用 read_image 亲眼看
+node tools/snapshot.mjs --scenario all --dpr 2 # 29 场景 → shots/contact.png，用 read_image 亲眼看
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
@@ -84,6 +91,8 @@ npm run verify                                 # 文件/导出面/测试/截图/
 - 改 AI 必须额外跑 `npm run calibrate` + `npm run aibench` + `npm run playoff`（calibrate 快速限时口径下高阶近邻 WARN 只作观察；
   aibench 基线文件要随引擎改进 `--update` 并提交；playoff 用 v1.2.0 快照做同时间对拍，新版变强才允许发布）。
 - 改 UI 必须贴截图路径；同 seed 可复现；棋子/棋盘可读性检查。
+- 新功能/新状态必须进 `tools/snapshot.mjs` **永久场景**：将军/被将/吃子/绝杀/和棋/无悔引导/装备态进对局 每项都要有截图
+  （清单见 docs/PLAYER-FEEDBACK-2026-12-04.md §4，v1.5 落成 docs/EXPERIENCE-ACCEPTANCE.md）；汇报不贴图视为未验收。
 - 小步 commit（`feat(scope): ...`），不提交 `node_modules/ dist/ shots/ .releases/`。
 
 ## 5. AI 调参纪律
@@ -111,7 +120,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：发布/观察 v1.4.0（军师点拨/外观/落子无悔）→ 收集玩家反馈与认真局 → 下一轮决策」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：实施 v1.5 批次 A（T-01/02/09 先修 P0）→ 8000 预览复核 → 发布确认」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

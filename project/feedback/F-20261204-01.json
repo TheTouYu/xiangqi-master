@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-01",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:10+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "增加的3级以上悔棋的引导提示，ui有问题，这么小的一个功能，是没有核验吗。做这个功能的截图证据呢？",
+  "summary": "P0-1 无悔引导 UI 差且上轮无截图证据（小功能未做视觉核验）",
+  "tags": [
+    "ux",
+    "perception"
+  ],
+  "severity": "high",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-01",
+    "T-20261204-09"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    },
+    {
+      "path": "shots/no-undo-guide.png"
+    },
+    {
+      "path": "shots/no-undo-guide-tap.png"
+    }
+  ],
+  "fingerprint": "p01无悔引导ui差且上轮无截图证据小功能未做视觉核验#ux",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:22+08:00",
+      "text": "v1.5-A：引导升级为卡片+锁形按钮+toast 避让；体验门禁补永久快照"
+    }
+  ]
+}

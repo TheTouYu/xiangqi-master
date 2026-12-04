@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261204-06",
+  "title": "【P2】v1.5-C 时间限制系统：标准 3 档（快棋/标准/长考，含加秒）",
+  "role": "lead",
+  "goal": "对 AI 对局支持 3 种标准时间：快棋 5 分+3 秒/步、标准 15 分+5 秒、长考 30 分+10 秒；双方独立时间池、走子加秒、超时判负；HUD 双方时钟、低时呼吸/放大提示；AI 也计时；对局记录 timeControl。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/config.js",
+    "src/scenes/play.js",
+    "src/game/progress.js",
+    "src/game/settings.js",
+    "tools/snapshot.mjs",
+    "test/app.test.js"
+  ],
+  "acceptance": [
+    "超时判负/加秒/切后台恢复单测；3 档选择与 HUD 截图；E2E 超时触发；旧档默认标准档"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261204-08"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-04T18:57:52+08:00",
+  "updatedAt": "2026-12-04T18:57:52+08:00",
+  "result": null
+}

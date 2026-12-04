@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261204-02",
+  "title": "【P0】v1.5-A 规则沟通修复：悔棋之约确认/立约/可关闭 + 和棋原因 + 棋谱导出",
+  "role": "lead",
+  "goal": "悔棋之约不再静默把低阶悔棋变重开：重开二次确认+说明；或显式立约；或可关闭（待用户拍板，默认二次确认+可关闭）。和棋结算显示明确原因（三次重复/60回合/长将）并给「本局棋谱」；导出/上传增加 moves（中文记谱，无个人信息）供复盘；tuning-report 支持。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/scenes/play.js",
+    "src/game/progress.js",
+    "tools/snapshot.mjs",
+    "test/app.test.js",
+    "docs/PLAYER-FEEDBACK-2026-12-04.md"
+  ],
+  "acceptance": [
+    "自动化覆盖「赢第5阶→回第1阶点悔棋」两分支 + 重开确认框；重复局面/60回合/长将三种和棋结算截图与原因文案；exportData 含 moves 且上传可读；npm test 全绿"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261204-05",
+    "F-20261204-07"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-04T18:57:51+08:00",
+  "updatedAt": "2026-12-04T18:57:51+08:00",
+  "result": null
+}

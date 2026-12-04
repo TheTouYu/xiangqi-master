@@ -361,6 +361,49 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'no-undo-guide', title: '对局 · 第 4 阶起落子无悔（开局引导 toast 实测）',
+    setup(app, game) {
+      app.progress.reset('all');
+      for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(4);
+      scene.debug.loadFen(INITIAL_FEN);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'no-undo-guide-tap', title: '对局 · 点「落子无悔」后的引导（实测）',
+    setup(app, game) {
+      app.progress.reset('all');
+      for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(4);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      frames(game, 4);
+      scene.undo();
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'play-hud-frame', title: '对局 · 已装备头像框时的对局 HUD（头像框缺失证据）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      try {
+        app.progress.equipCosmetic('board.ink');
+        app.progress.equipCosmetic('piece.porcelain');
+        app.progress.equipCosmetic('frame.gold');
+      } catch (err) { /* 保持默认 */ }
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(6);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      frames(game, 10);
+    },
+  },
+  {
     name: 'hint-coach', title: '对局 · 军师点拨（最强棋力 + 为什么这样落子）',
     setup(app, game) {
       app.progress.reset('all');

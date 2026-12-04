@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-10",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:12+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "增加横屏适配，检测到横屏的时侯，自动调整布局。",
+  "summary": "P2-10 缺少横屏适配（检测横屏自动调整布局）",
+  "tags": [
+    "ux",
+    "content"
+  ],
+  "severity": "med",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-08"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    }
+  ],
+  "fingerprint": "p210缺少横屏适配检测横屏自动调整布局#ux",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:23+08:00",
+      "text": "v1.5-C：横屏 640×360 对局布局"
+    }
+  ]
+}

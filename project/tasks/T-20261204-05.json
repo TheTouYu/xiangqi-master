@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261204-05",
+  "title": "【P1】v1.5-B 外观解锁稀缺性：单局最多 1 件 + 条件曲线重排 + 下一件进度",
+  "role": "lead",
+  "goal": "每局最多解锁 1 件外观（按稀有度升序，其余进「即将解锁」队列），结算只展示 1 件 + 下一件进度；重排 8 棋盘/8 棋子/6 头像框条件拉开曲线（前 5 局最多 3 件）；收藏页展示「下一件外观」进度。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/game/cosmetics.js",
+    "src/game/progress.js",
+    "src/scenes/collection.js",
+    "src/scenes/play.js",
+    "test/app.test.js"
+  ],
+  "acceptance": [
+    "模拟 10 局单局解锁≤1；前 5 局解锁≤3；旧档兼容；结算/收藏截图；npm test 全绿"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261204-04"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-04T18:57:52+08:00",
+  "updatedAt": "2026-12-04T18:57:52+08:00",
+  "result": null
+}

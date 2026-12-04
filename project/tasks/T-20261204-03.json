@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261204-03",
+  "title": "【P1】v1.5-B 军师点拨二期：阶段判定修正 + 3 步双方预测棋盘可视化",
+  "role": "ai-dev",
+  "goal": "修正 lesson 阶段文案（禁止残局出现「开局」；play→ai-controller→worker→analyzeHint 透传 ply；phase 由 ply+子力双判；phase-aware tips 与断言测试）；新增棋盘推演层 render/forecast-layer.js：①②③ 双方着法以金/银蓝箭头+序号+吃子/将军标记展示，逐点点亮可重播；面板只留结论+棋理+播放/收起。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/ai/coach.js",
+    "src/game/ai-controller.js",
+    "src/scenes/play.js",
+    "src/render/forecast-layer.js",
+    "test/ai.test.js",
+    "tools/snapshot.mjs"
+  ],
+  "acceptance": [
+    "phase=endgame 时 lesson 全文不含「开局」；3 张 ①②③ 高亮快照 + 侧别/合法性/吃子标记测试；aibench 0/32；真机 E2E 提示→推演层→重播→收起"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261204-06"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-04T18:57:51+08:00",
+  "updatedAt": "2026-12-04T18:57:51+08:00",
+  "result": null
+}

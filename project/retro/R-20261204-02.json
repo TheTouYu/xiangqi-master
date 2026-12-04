@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261204-02",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-04T18:59:50+08:00",
+  "gitHead": "1786f8c",
+  "range": {
+    "from": "b8c11b6",
+    "to": "HEAD"
+  },
+  "commits": 2,
+  "summary": "v1.4.0 预览实测反馈归档并立项 v1.5：玩家 10 条反馈（无悔引导/对局头像框/将军提示遮挡/解锁稀缺性/悔棋变重开/军师阶段文案错+3步预测可视/和棋无解释/时间限制/段位细分/横屏）→ 11 条 feedback + docs/PLAYER-FEEDBACK-2026-12-04.md（逐条根因/证据/方案/验收）+ 9 张任务卡（批次 A P0 / B 体验 / C 系统）。根因已定位：clean5 在第4阶起 undo 恒0→第5阶无提示胜利自动立约；coach.js:402「活子」tip 硬编码开局；单局 clear2 同时解锁 3 件外观；对局 HUD 未接头像框；被将军 chip 遮时钟；导出缺 moves 无法复盘和棋。补拍证据：no-undo-guide/tap、play-hud-frame、game-check。",
+  "completed": [
+    "chore(handoff): v1.4.0 交接包同步（125 测试/26 截图/verify 全绿，待用户确认发布）",
+    "feat(v1.4): 军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔"
+  ],
+  "frictions": [
+    {
+      "tag": "team",
+      "detail": "小功能（无悔引导）只测逻辑/E2E，未进永久快照场景、汇报没贴图，玩家先发现",
+      "severity": "med"
+    },
+    {
+      "tag": "team",
+      "detail": "UI 装备态未做「装备→对局」联动检查，头像框只在菜单/档案生效",
+      "severity": "med"
+    },
+    {
+      "tag": "content",
+      "detail": "coach 阶段文案硬编码「开局」且 phase 字段未用；解锁条件重叠导致单局 3 件外观",
+      "severity": "med"
+    },
+    {
+      "tag": "tooling",
+      "detail": "导出/上传快照缺逐手 moves，和棋（repetition）无法复盘；上传 JSON 需可读汇总",
+      "severity": "med"
+    },
+    {
+      "tag": "docs",
+      "detail": "验收未包含瞬时状态视觉清单（将军/吃子/绝杀/无悔引导/装备态）",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）",
+    "aiCalibrate": "v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑",
+    "aiPlayoff": "v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑",
+    "bench": "无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测",
+    "browser": "dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误",
+    "build": "v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）",
+    "coachHint": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化",
+    "lanFeedback": "线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过",
+    "release": "2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验",
+    "snapshot": "26 场景 + contact.png（新增 hint-coach / skin-iron-night / skin-porcelain-snow / skin-amber-ink / collection-skins-pieces/frames / collection-profile-frame / menu-frame）",
+    "test": "125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）",
+    "uiSkins": "test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）",
+    "verify": "npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿"
+  },
+  "next": [
+    "等用户拍板 6 个决策点后实施 v1.5 批次 A（T-20261204-01/02/09 先修 P0，每步出截图并用 8000 预览复核）；批次 B/C 见 docs/PLAYER-FEEDBACK-2026-12-04.md"
+  ]
+}

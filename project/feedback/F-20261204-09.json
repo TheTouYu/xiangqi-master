@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-09",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:12+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "解锁ai挡位变得更细节，每个ai挡位根据分段积分，拆成3个难度段展示，然后三个时间挡位，最短挡位赢了积分加得最多，足够直接升级ai挡位，时间长的则加得少一点，可能出现赢了但是还需要再来赢一把才能解锁挑战下一个ai挡位，但是赢了至少会增加一到两个这个ai挡位的下一个更难的状态挡位。",
+  "summary": "P2-9 AI 挡位解锁过粗：每阶拆 3 难度段 × 3 时间档积分升级",
+  "tags": [
+    "content",
+    "balance"
+  ],
+  "severity": "med",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-07"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    }
+  ],
+  "fingerprint": "p29ai挡位解锁过粗每阶拆3难度段×3时间档积分升级#content",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:23+08:00",
+      "text": "v1.5-C：每阶 3 段 × 3 时间档积分（依赖计时系统）"
+    }
+  ]
+}

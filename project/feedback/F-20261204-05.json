@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-05",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:11+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "悔棋功能还有bug ，前面3级可以悔棋的，但是点了立刻重开了",
+  "summary": "P0-5 悔棋变重开：1-3 阶点悔棋立刻重开（悔棋之约静默触发、无确认）",
+  "tags": [
+    "ux",
+    "perception"
+  ],
+  "severity": "high",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-02"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    },
+    {
+      "path": "data/feedback-preview.jsonl"
+    }
+  ],
+  "fingerprint": "p05悔棋变重开13阶点悔棋立刻重开悔棋之约静默触发无确认#ux",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:22+08:00",
+      "text": "v1.5-A：重开二次确认/显式立约/可关闭（待用户拍板）"
+    }
+  ]
+}

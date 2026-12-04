@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-11",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:12+08:00",
+  "source": "team",
+  "channel": "review",
+  "verbatim": "这么小的一个功能，是没有核验吗。做这个功能的截图证据呢？",
+  "summary": "流程改进：小功能只测逻辑/E2E，缺少永久截图场景与人眼核验；装备态未做进对局联动检查",
+  "tags": [
+    "team",
+    "perception"
+  ],
+  "severity": "med",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-01",
+    "T-20261204-09"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    }
+  ],
+  "fingerprint": "流程改进小功能只测逻辑/e2e缺少永久截图场景与人眼核验装备态未做进对局联动检查#team",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:24+08:00",
+      "text": "v1.5：体验验收门禁 + feedback-report"
+    }
+  ]
+}

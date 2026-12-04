@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261204-08",
+  "title": "【P2】v1.5-C 横屏适配：640×360 对局布局 + 方向自动切换",
+  "role": "ui-dev",
+  "goal": "检测横屏（innerWidth>innerHeight）自动切 640×360 布局：棋盘 324×288 居左、右侧 280px 信息栏（时钟/棋士卡/棋谱/2×2 操作/提示推演面板）；方向切换重建缓存层；config 提供按方向的纯函数 LAYOUT；先覆盖对局场景，其他场景后续。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/config.js",
+    "src/scenes/play.js",
+    "src/render/frame.js",
+    "test/app.test.js",
+    "tools/snapshot.mjs"
+  ],
+  "acceptance": [
+    "360×640 竖屏基线不回归；640×360 对局截图；真机横竖切换 E2E 无报错；布局纯函数单测"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261204-10"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-04T18:57:52+08:00",
+  "updatedAt": "2026-12-04T18:57:52+08:00",
+  "result": null
+}

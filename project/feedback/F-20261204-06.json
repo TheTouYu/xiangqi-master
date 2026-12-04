@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-06",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:11+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "体验的这个提示指导有不少是不对的，比如已经是残局了，但是提示说是开局之类的，另外给出提示的，设计方案，展示双方之后三个步骤的预测，分别设计好精美的ui在棋盘上画出来，而不是短短的文字去表现，清晰明了有区分度，玩家看完就能知道这个提示走的精妙之处了。",
+  "summary": "P1-6 军师点拨阶段文案错（残局说开局）+ 需要 3 步双方预测棋盘可视化",
+  "tags": [
+    "ai",
+    "ux"
+  ],
+  "severity": "high",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-03"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    }
+  ],
+  "fingerprint": "p16军师点拨阶段文案错残局说开局+需要3步双方预测棋盘可视化#ai",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:23+08:00",
+      "text": "v1.5-B：phase 文案修正 + ply 透传 + 3 步棋盘推演可视化"
+    }
+  ]
+}

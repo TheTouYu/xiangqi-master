@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-03",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:11+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "出现将军或者被将军的时侯，给的提示非常小气，还把边上的时间给挡住了。 移除，并且给一些常见走法，吃子，将军，绝杀，设计大气的大写文案加屏幕特效和屏幕抖动。并定制新的特效类型，增加三个皮肤解锁条件吧。",
+  "summary": "P1-3 将军/被将提示小气且遮挡时钟；要大气文案+特效+抖动+新特效类型+3 个新皮肤条件",
+  "tags": [
+    "ux",
+    "perception"
+  ],
+  "severity": "high",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-01",
+    "T-20261204-04"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    },
+    {
+      "path": "shots/game-check.png"
+    }
+  ],
+  "fingerprint": "p13将军/被将提示小气且遮挡时钟要大气文案+特效+抖动+新特效类型+3个新皮肤条件#ux",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:22+08:00",
+      "text": "v1.5-A 先移除 chip，v1.5-B 做战报大字+特效+抖动+3 新皮肤"
+    }
+  ]
+}

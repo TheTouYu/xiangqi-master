@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-08",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:12+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "增加时间限制系统，按照标准的三种时间长短设计，和ai对决",
+  "summary": "P2-8 缺少标准时间限制系统（3 档时长，与 AI 对决）",
+  "tags": [
+    "content",
+    "ux"
+  ],
+  "severity": "med",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-06"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    }
+  ],
+  "fingerprint": "p28缺少标准时间限制系统3档时长与ai对决#content",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:23+08:00",
+      "text": "v1.5-C：时间限制 3 档 + 加秒 + 超时判负"
+    }
+  ]
+}

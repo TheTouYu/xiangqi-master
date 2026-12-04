@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04T16:45:42+08:00",
-  "phase": "v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）",
+  "updatedAt": "2026-12-04T18:59:50+08:00",
+  "phase": "v1.4.0 预览实测反馈已归档（10 项 + 流程改进，11 条 feedback / 9 张 v1.5 任务卡），待用户拍板后启动 v1.5 批次 A",
   "goals": [
     {
       "id": "G1",
@@ -92,15 +92,39 @@
       "title": "v1.4 落子无悔：NO_UNDO_FROM_LEVEL=4 + 正向引导文案 + 菜单/选关页披露（1-3 阶保留悔棋之约）",
       "status": "done",
       "priority": 15
+    },
+    {
+      "id": "G16",
+      "title": "v1.4 预览体验反馈归档：11 条 feedback + docs/PLAYER-FEEDBACK-2026-12-04.md（逐条根因/证据/方案/验收）+ 9 张 v1.5 任务卡",
+      "status": "done",
+      "priority": 16
+    },
+    {
+      "id": "G17",
+      "title": "v1.5 批次 A（P0 修复）：无悔引导/对局头像框/将军 chip/手风重复 + 悔棋之约确认/立约/可关闭 + 和棋原因与棋谱导出 + 体验门禁",
+      "status": "active",
+      "priority": 17
+    },
+    {
+      "id": "G18",
+      "title": "v1.5 批次 B（体验）：军师 3 步棋盘推演 + 战报大字/特效/抖动 + 3 新皮肤 + 外观解锁稀缺性",
+      "status": "active",
+      "priority": 18
+    },
+    {
+      "id": "G19",
+      "title": "v1.5 批次 C（系统）：时间限制 3 档 + AI 每阶 3 段×3 时间档积分 + 横屏适配",
+      "status": "active",
+      "priority": 19
     }
   ],
   "nextActions": [
-    "经用户确认后 npm run deploy 发布 v1.4.0 到 8080，并用 browser-verify --url http://127.0.0.1:8080/ 复核；线上观察军师点拨 ~3s 等待与 L10 开局首着反直觉、第 4 阶起落子无悔的玩家反馈；收集新认真局后评估 L6-L10 校准",
-    "发布 v1.4.0 到 8080（npm run deploy 原子切换；需用户确认；发布后 /build.json + 生产 E2E 复核，保留 v1.3.0 release 可回滚）",
-    "线上观察军师点拨：~3s 等待体感、L10 首着可能反直觉（实测开局 炮八进七 并如实解释为兑子抢先）；只调文案不改 AI",
-    "观察第 4 阶起落子无悔对 L4+ 挫败/重开行为的影响，收集难度票与玩家反馈（LAN 上传 / tuning-report）",
-    "观察新外观解锁/装备率与棋子可读性反馈；board.gold×piece.ivory 对比度余量最小，后续改色需重跑 test/ui.test.js",
-    "收集 ≥20 局新认真局后评估 L6-L10 再校准（不因提示文案而调 AI）"
+    "等用户拍板 6 个决策点后实施 v1.5 批次 A（T-20261204-01/02/09 先修 P0，每步出截图并用 8000 预览复核）；批次 B/C 见 docs/PLAYER-FEEDBACK-2026-12-04.md",
+    "等用户拍板 6 个决策点（悔棋之约方案 / 时间档参数 / 段位积分曲线 / 特效强度 / 横屏范围 / 3 个新皮肤条件）后启动 v1.5 批次 A",
+    "批次 A（P0）：T-20261204-01 接口修复 + T-20261204-02 规则沟通修复 + T-20261204-09 体验门禁/feedback-report；完成后出截图、用 8000 预览复核再谈发布",
+    "批次 B：T-20261204-03 军师 3 步棋盘推演 + T-20261204-04 战报特效 + T-20261204-05 解锁稀缺性",
+    "批次 C：T-20261204-06 时间限制 3 档 → T-20261204-07 AI 段位积分（依赖计时）→ T-20261204-08 横屏",
+    "数据：用 npm run feedback-report（v1.5 新建）与 tuning-report 汇总新增玩家上传；多局真实数据后再评估 L6-L10 校准"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -112,15 +136,19 @@
     "军师点拨固定 HINT_LEVEL_ID=10（最强挡位）只读分析，不改变对局 AI 强度；lesson.reasons 必须由真实局面事实推导（test/ai.test.js 门禁）",
     "第 4 阶起落子无悔由 src/config.js NO_UNDO_FROM_LEVEL=4 唯一来源；1-3 阶保留悔棋与「悔棋之约」；文案正向披露",
     "外观可读性门禁 test/ui.test.js：棋子字色 vs 子面 ≥4.0、棋子外缘 vs 每个棋盘底色 ≥1.6；默认 ivory/wood 观感回归",
-    "公告红线：外观/头像框/讲解只展示，不影响规则、信息量或 AI 参数"
+    "公告红线：外观/头像框/讲解只展示，不影响规则、信息量或 AI 参数",
+    "v1.5 修复顺序：P0 止血（批次 A）→ 体验升级（B）→ 系统级（C）；每批必须 test/snapshot/browser-verify + 汇报贴图",
+    "即时状态视觉门禁（v1.5 T-09）：将军/被将/吃子/绝杀/和棋/无悔引导/装备态 每个都要永久 snapshot 场景",
+    "AI 文案必须阶段断言：phase=endgame 时 lesson 全文不得出现「开局」类字样",
+    "对局数据通道：exportData/上传快照必须含 moves（中文记谱，无个人信息），否则 bug 无法复盘"
   ],
   "knownRisks": [
-    "军师点拨单次约 3.0s（L10 2900ms + 推演 ~0.1s）：浏览器 worker 不阻塞 UI、30s 超时兜底；玩家可能嫌慢，必要时可降 hint 时间或加进度反馈（不改 AI）",
-    "L10 开局提示可能反直觉（首次实测 炮八进七，lesson 如实写「吃对方马 / 兑子抢先」）；若产品希望「常规首着」需另做决策，不能偷偷调 AI",
-    "棋盘金漆御盘 × 象牙本色外缘对比度余量最小（1.83-1.85，门禁 1.6），后续改 board.gold / piece.ivory 必须重跑 test/ui.test.js",
-    "主菜单视觉变更：头像框替代旧方形金框、印章上移 14px；需玩家真实观感反馈",
-    "生产 8080 仍是 v1.3.0；发布前先确认玩家在线情况（原子发布，dist 符号链接切换）",
-    "提示/教学文案长度硬约束（verdict≤16/理由≤22/tip≤24）由 AI 侧与面板 normalize 双重兜底，改动时保持"
+    "【P0】悔棋之约静默触发：第 4 阶起 undo 恒 0 → 第 5 阶无提示获胜即 clean5 → 1-3 阶悔棋变无确认重开（玩家已报告，待 v1.5-A 修）",
+    "【P0】和棋（三次重复/60 回合）只有「和棋」二字，无原因/无棋谱；上传快照缺 moves，真实和棋无法复核（v1.5-A 修）",
+    "军师点拨残局出现「开局」字样：coach.js:402「活子」tip 硬编码；phase 字段未用于文案；3 步预测仍为文字（v1.5-B 修）",
+    "外观稀缺性不足：实测单局同时间戳解锁 3 件（board.ink/frame.cloud/board.night）；对局 HUD 头像框未接、被将军 chip 遮时钟、HUD「手风手风」重复（v1.5-A/B 修）",
+    "体验验收缺口：瞬时状态与装备态未纳入视觉门禁，小功能只测逻辑/E2E → 玩家先发现问题（v1.5 T-09 修）",
+    "8000 预览服随本会话结束停止；8080 生产仍 v1.3.0，v1.4.0/v1.5 发布都需用户确认"
   ],
   "metrics": {
     "version": "1.4.0",
@@ -158,7 +186,7 @@
         "8": "1 次/双车错"
       }
     },
-    "productionVersion": "1.3.0（v1.4.0 待发布）",
+    "productionVersion": "1.3.0（v1.4.0 已构建待发布；8000 预览服为临时）",
     "productionUrl": "http://192.168.5.6:8080/",
     "lanFeedback": "线上 v1.3.0 已启用（POST /api/feedback 写 data/feedback.jsonl，feedbackCount=0；E2E 测试数据已清理）",
     "productionRelease": ".releases/v-2026-12-03T09-41-53-608",
@@ -167,7 +195,17 @@
     "coachHint": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；Node 兜底同步",
     "uiTests": "test/ui.test.js 9 项：外观 id 对齐/WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）",
     "verifyV14": "npm run verify PASS（文件/导出面/125 测试/26 截图/LAN 数据通道）",
-    "deliverables": "截图 shots/contact.png + shots/skin-*.png + shots/collection-skins-frames.png + shots/hint-coach.png"
+    "deliverables": "截图 shots/contact.png + shots/skin-*.png + shots/collection-skins-frames.png + shots/hint-coach.png",
+    "v14PreviewFeedback": {
+      "uploadedSnapshots": 2,
+      "file": "data/feedback-preview.jsonl",
+      "receivedAt": "2026-12-04T10:24Z / 10:28:59Z",
+      "games": 4,
+      "summary": "1 负 / 1 和( repetition, 82 手 452s ) / 2 胜；通关 2-3 阶；单局同时间戳解锁 3 件外观"
+    },
+    "feedbackRecorded": 11,
+    "v15Tasks": "T-20261204-01..09（批次 A/B/C + 体验门禁）",
+    "v15PlanDoc": "docs/PLAYER-FEEDBACK-2026-12-04.md"
   },
   "owner": {
     "lead": "lead",

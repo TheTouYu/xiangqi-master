@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261204-07",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-04T18:57:11+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "我玩的第一把莫名就触发了平局，感觉有bug，已经上传了对局日志。",
+  "summary": "P0-7 和棋莫名（repetition）且无原因说明、无棋谱可复盘",
+  "tags": [
+    "ux",
+    "data"
+  ],
+  "severity": "high",
+  "status": "planned",
+  "relatedTasks": [
+    "T-20261204-02"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md"
+    },
+    {
+      "path": "data/feedback-preview.jsonl"
+    }
+  ],
+  "fingerprint": "p07和棋莫名repetition且无原因说明无棋谱可复盘#ux",
+  "notes": [
+    {
+      "at": "2026-12-04T18:58:23+08:00",
+      "text": "v1.5-A：和棋原因说明 + 棋谱导出 moves + 重复局面提示"
+    }
+  ]
+}
