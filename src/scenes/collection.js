@@ -132,6 +132,11 @@ function cosmeticProgress(prog, id, stats) {
   return { cur: 0, target: 0 };
 }
 
+/** 已装备头像框卡片的标注（v1.5-A）：装备后对局 HUD 玩家卡头像外圈也生效；只展示，不影响棋局。 */
+function frameEquippedNote(type, equipped) {
+  return type === 'frame' && equipped ? '已装备 · 对局可见' : '';
+}
+
 export function createCollectionScene(game) {
   const app = game.app;
   let t = 0;
@@ -171,6 +176,17 @@ export function createCollectionScene(game) {
 
   function statsInfo() {
     return safe(() => progress().stats, {}) || {};
+  }
+
+  /** v1.5-A 设置状态（防御式读取：旧档 / 单测没有新字段时按默认开启处理）。 */
+  function settingsState() {
+    const settings = app.settings;
+    return {
+      learn: safe(() => settings.aiLearn !== false, true),
+      mood: safe(() => settings.mood !== false, true),
+      honor: safe(() => settings.honor !== false, true),
+      guide: safe(() => settings.guide !== false, true),
+    };
   }
 
   /** 当前装备的棋盘 / 棋子 / 头像框（旧档/异常时逐项回退默认）。 */
@@ -487,11 +503,44 @@ export function createCollectionScene(game) {
   // Tab 1：棋力档案
   // ------------------------------------------------------------------------
 
-  const TOGGLE_LEARN = { x: 286, y: 502, w: 44, h: 24 };
-  const TOGGLE_MOOD = { x: 286, y: 536, w: 44, h: 24 };
+  // v1.5-A 设置面板（四行开关）：成长时间线压到 5 条（y=300 h=128）后，
+  // 设置面板 y=436 h=140 容纳 AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引；
+  // 行 label y=454/482/510/538（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
+  const SETTINGS_PANEL = { x: 14, y: 436, w: 332, h: 140 };
+  const TOGGLE_W = 44;
+  const TOGGLE_H = 24;
+  const TOGGLE_LEARN = { x: 286, y: 442, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MOOD = { x: 286, y: 470, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_HONOR = { x: 286, y: 498, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_GUIDE = { x: 286, y: 526, w: TOGGLE_W, h: TOGGLE_H };
+  const SETTING_ROWS = [
+    { key: 'learn', title: 'AI 复盘成长', desc: '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', toggle: TOGGLE_LEARN },
+    { key: 'mood', title: '今日手风显示', desc: '在棋士录 / 选关页显示棋士当日状态与台词', toggle: TOGGLE_MOOD },
+    { key: 'honor', title: '悔棋之约', desc: '达成「一子定乾坤」后，1-3 阶悔棋化为「重开」（可关闭）', toggle: TOGGLE_HONOR },
+    { key: 'guide', title: '对局指引', desc: '首次进入新规则时弹说明卡（如第 4 阶落子无悔），可关闭', toggle: TOGGLE_GUIDE },
+  ];
+  const SETTINGS_LABEL_Y = [454, 482, 510, 538];
   const EXPORT_BTN = { x: 105, y: 580, w: 150, h: 30, r: 10 };
   const EXPORT_BTN_PAIR = { x: 26, y: 580, w: 148, h: 30, r: 10 };
   const UPLOAD_BTN = { x: 186, y: 580, w: 148, h: 30, r: 10 };
+
+  /** v1.5-A 设置面板快照（qa 快照 / E2E 用）：4 个开关状态 + 每个开关的可点按矩形。 */
+  function settingsInfo() {
+    const st = settingsState();
+    const rect = (r) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
+    return {
+      learn: st.learn,
+      mood: st.mood,
+      honor: st.honor,
+      guide: st.guide,
+      toggles: {
+        learn: rect(TOGGLE_LEARN),
+        mood: rect(TOGGLE_MOOD),
+        honor: rect(TOGGLE_HONOR),
+        guide: rect(TOGGLE_GUIDE),
+      },
+    };
+  }
 
   function drawProfile(ctx, intro) {
     const prog = progress();
@@ -507,7 +556,7 @@ export function createCollectionScene(game) {
     const recommend = Number(player.recommendLevel) || 1;
     const fb = feedbackInfo();
     // 过滤 at=0 的默认收藏（默认拥有不算「解锁记录」），新玩家能看到空态引导
-    const timeline = timelineRows(10).filter((it) => Number(it.at) > 0 || it.kind === 'match').slice(0, 8);
+    const timeline = timelineRows(8).filter((it) => Number(it.at) > 0 || it.kind === 'match').slice(0, 5);
     const colW = 332 / 3;
 
     ctx.save();
@@ -586,16 +635,16 @@ export function createCollectionScene(game) {
       });
     }
 
-    // 成长时间线（最近 8 条：解锁 + 对局）
-    panel(ctx, 14, 300, 332, 190, 13);
+    // 成长时间线（v1.5-A 压到最近 5 条：解锁 + 对局；为设置面板四行开关腾出空间）
+    panel(ctx, 14, 300, 332, 128, 13);
     text(ctx, '成长时间线', 30, 317, { size: 10.5, weight: 700, color: C.gold, align: 'left', spacing: 1.5 });
     text(ctx, '最近 ' + timeline.length + ' 条', 330, 317, {
       size: 8, weight: 500, color: C.dim, align: 'right', spacing: 0.5,
     });
     goldRule(ctx, 30, 326, 330, 326, 0.1, 1);
     if (!timeline.length) {
-      text(ctx, '还没有解锁记录', 180, 394, { size: 10.5, weight: 600, color: C.muted, spacing: 1 });
-      text(ctx, '赢下一局，皮肤 / 成就 / 棋士画像都会记在这里', 180, 414, {
+      text(ctx, '还没有解锁记录', 180, 368, { size: 10.5, weight: 600, color: C.muted, spacing: 1 });
+      text(ctx, '赢下一局，皮肤 / 成就 / 棋士画像都会记在这里', 180, 388, {
         size: 8, weight: 500, color: 'rgba(137,122,95,0.85)', spacing: 0.6,
       });
     } else {
@@ -605,7 +654,7 @@ export function createCollectionScene(game) {
         master: 'rgba(159,196,124,0.95)',
         match: 'rgba(170,150,118,0.9)',
       };
-      for (let i = 0; i < timeline.length && i < 8; i += 1) {
+      for (let i = 0; i < timeline.length && i < 5; i += 1) {
         const item = timeline[i] || {};
         const y = 338 + i * 18;
         const color = KIND_COLOR[item.kind] || KIND_COLOR.match;
@@ -624,21 +673,18 @@ export function createCollectionScene(game) {
       }
     }
 
-    // 设置（AI 复盘成长 / 今日手风显示）
-    panel(ctx, 14, 496, 332, 76, 13);
-    const settings = app.settings;
-    const learnOn = safe(() => settings.aiLearn !== false, true);
-    const moodOn = safe(() => settings.mood !== false, true);
-    text(ctx, 'AI 复盘成长', 30, 512, { size: 10.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
-    text(ctx, '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', 30, 526, {
-      size: 7.6, weight: 500, color: C.dim, align: 'left', spacing: 0.2,
-    });
-    drawToggle(ctx, TOGGLE_LEARN, learnOn, isDown('toggle-learn') ? 1 : 0);
-    text(ctx, '今日手风显示', 30, 546, { size: 10.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
-    text(ctx, '在棋士录 / 选关页显示棋士当日状态与台词', 30, 560, {
-      size: 7.6, weight: 500, color: C.dim, align: 'left', spacing: 0.2,
-    });
-    drawToggle(ctx, TOGGLE_MOOD, moodOn, isDown('toggle-mood') ? 1 : 0);
+    // 设置（v1.5-A 四行开关：AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引；360×640 不压导出按钮）
+    panel(ctx, SETTINGS_PANEL.x, SETTINGS_PANEL.y, SETTINGS_PANEL.w, SETTINGS_PANEL.h, 13);
+    const settingState = settingsState();
+    for (let i = 0; i < SETTING_ROWS.length; i += 1) {
+      const row = SETTING_ROWS[i];
+      const ly = SETTINGS_LABEL_Y[i];
+      text(ctx, row.title, 30, ly, { size: 10.5, weight: 700, color: C.text, align: 'left', spacing: 0.8 });
+      text(ctx, row.desc, 30, ly + 14, {
+        size: 7.6, weight: 500, color: C.dim, align: 'left', spacing: 0.2,
+      });
+      drawToggle(ctx, row.toggle, !!settingState[row.key], isDown('toggle-' + row.key) ? 1 : 0);
+    }
 
     // 数据通道（收藏感知：玩家能把成长记录带走；局域网版可匿名上传汇总）
     drawButton(ctx, Object.assign({}, exportBtnRect(), {
@@ -754,14 +800,23 @@ export function createCollectionScene(game) {
     }
     let stateText;
     let stateColor;
-    if (equipped) { stateText = '已装备'; stateColor = C.gold; }
-    else if (unlocked) { stateText = '点按装备'; stateColor = 'rgba(214,186,138,0.9)'; }
+    let stateSize = 8;
+    const note = frameEquippedNote(type, equipped);
+    if (equipped) {
+      // v1.5-A：已装备头像框多一行小字标注（只占原「已装备」状态行，不新增行、不压卡内容）
+      stateText = note || '已装备';
+      stateColor = C.gold;
+      if (note) stateSize = 7.2;
+    } else if (unlocked) { stateText = '点按装备'; stateColor = 'rgba(214,186,138,0.9)'; }
     else {
       const pr = cosmeticProgress(progress(), row.id, stats);
       stateText = pr.target > 1 ? '未解锁 ' + Math.min(pr.cur, pr.target) + '/' + pr.target : '未解锁';
       stateColor = 'rgba(137,122,95,0.9)';
     }
-    text(ctx, stateText, tx, r.y + 46, { size: 8, weight: 600, color: stateColor, align: 'left', spacing: 0.6, maxWidth: r.w - 44 });
+    text(ctx, stateText, tx, r.y + 46, {
+      size: stateSize, weight: 600, color: stateColor, align: 'left',
+      spacing: note ? 0 : 0.6, maxWidth: r.w - 44,
+    });
     if (!unlocked) {
       drawIcon(ctx, 'lock', r.x + r.w - 13, r.y + r.h - 13, 8, 'rgba(137,122,95,0.55)');
     }
@@ -893,7 +948,7 @@ export function createCollectionScene(game) {
     drawSeal(ctx, 112, infoY + 104, 50, titleChar, { angle: -0.045, charSize: 30 });
     drawAvatarFrame(ctx, 252, infoY + 102, 70, info.frame, { angle: -0.045 });
     drawSeal(ctx, 252, infoY + 102, 70, titleChar, { angle: -0.045, charSize: 42 });
-    text(ctx, '50px / 70px 实拍 · 装备后在称号卡与主菜单印章外圈生效', 180, infoY + 180, {
+    text(ctx, '50px / 70px 实拍 · 装备后在称号卡、主菜单印章与对局 HUD 头像生效', 180, infoY + 180, {
       size: 7.6, weight: 500, color: 'rgba(137,122,95,0.82)', spacing: 0.2,
     });
   }
@@ -1270,6 +1325,22 @@ export function createCollectionScene(game) {
     say(safe(() => settings.mood, true) ? '今日手风显示：已开启' : '今日手风显示：已关闭');
   }
 
+  /** v1.5-A 悔棋之约：开启时，达成「一子定乾坤」后 1-3 阶悔棋化为「重开」（设置侧可关）。 */
+  function toggleHonor() {
+    const settings = app.settings;
+    if (typeof settings.toggleHonor === 'function') settings.toggleHonor();
+    app.audio.play('click');
+    say(safe(() => settings.honor !== false, true) ? '悔棋之约：已开启' : '悔棋之约：已关闭（低阶悔棋恢复）');
+  }
+
+  /** v1.5-A 对局指引：首次进入新规则（如第 4 阶落子无悔）时弹一次说明卡。 */
+  function toggleGuide() {
+    const settings = app.settings;
+    if (typeof settings.toggleGuide === 'function') settings.toggleGuide();
+    app.audio.play('click');
+    say(safe(() => settings.guide !== false, true) ? '对局指引：已开启' : '对局指引：已关闭（不再弹说明卡）');
+  }
+
   function goBack() {
     app.audio.play('click');
     if (typeof app.backToMenu === 'function') app.backToMenu();
@@ -1317,6 +1388,8 @@ export function createCollectionScene(game) {
     if (tab === 'profile') {
       if (hit(TOGGLE_LEARN, x, y)) { press('toggle-learn'); toggleLearn(); return; }
       if (hit(TOGGLE_MOOD, x, y)) { press('toggle-mood'); toggleMood(); return; }
+      if (hit(TOGGLE_HONOR, x, y)) { press('toggle-honor'); toggleHonor(); return; }
+      if (hit(TOGGLE_GUIDE, x, y)) { press('toggle-guide'); toggleGuide(); return; }
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
       if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
     } else if (tab === 'skins') {
@@ -1439,11 +1512,14 @@ export function createCollectionScene(game) {
         return skinCardRects().map((c) => ({
           id: c.row.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h,
           unlocked: !!c.row.unlocked, equipped: !!c.row.equipped,
+          note: frameEquippedNote(c.type, !!c.row.equipped),
         }));
       },
       categoryRects() {
         return CATEGORIES.map((c, i) => Object.assign({ id: c.id, label: c.label }, categoryRect(i)));
       },
+      /** v1.5-A 设置面板：4 个开关状态 + 每个开关的可点按 rect（qa 快照 / E2E 用）。 */
+      settingsInfo() { return settingsInfo(); },
       /** 快照工具通用读取（collection 无对局状态，返回当前页签/分类）。 */
       status() { return { scene: 'collection', tab, category }; },
       getTab() { return tab; },

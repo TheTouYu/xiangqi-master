@@ -5,7 +5,7 @@
 //   - 印章本体外接圆半径 = size * 0.707；所有装饰半径 ≥ size * 0.76，保证不压印章；
 //   - 50px / 70px 两档下线条 ≥ 0.9 逻辑像素，缩略图（22–26px）也能看出形状差异。
 import { FRAMES } from '../game/cosmetics.js';
-import { TAU, ring, fillCircle, diamond, clamp } from './theme.js';
+import { TAU, ring, fillCircle, diamond, clamp, softGlow } from './theme.js';
 
 export const DEFAULT_FRAME_ID = 'frame.simple';
 
@@ -325,5 +325,110 @@ export function drawAvatarFrame(ctx, cx, cy, size, tokenOrId, opts = {}) {
   }
 
   ctx.restore();
+  return token;
+}
+
+// ---------------------------------------------------------------------------
+// 迷你头像框：对局 HUD 玩家卡 30px 内头像圆外框（v1.5-A 契约 §15）。
+// 与 drawAvatarFrame 的关系：同一套 token，只取前 2 个同心环 + ≤4 个简化纹样标记；
+//   size = 头像框外接方框边长（play.js HUD 传 28，头像圆半径约 0.375×size，画在方框内侧）；
+//   线宽 ≥ 0.8px、默认不画 glow，26–30px 下仍能凭环色 + 纹样区分不同头像框。
+// 约定同 drawAvatarFrame：返回实际使用的 token（未知 id 回退默认），非法 ctx/size 不绘制也不抛错。
+// ---------------------------------------------------------------------------
+const MINI_RING_RF = [0.4125, 0.468]; // 内环 / 外环半径系数（相对 size）
+const MINI_MARK_RF = 0.468; // 简化纹样中心半径系数（压在外环上，像环上的珠饰）
+const MINI_MARK_ANGLES = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+
+function miniRingWidth(def, s) {
+  const base = Number(def && def.lw);
+  return Math.max(0.8, Math.min(1.5, (Number.isFinite(base) ? base : 1.2) * (s / 38)));
+}
+
+/** 简化纹样：≤4 个标记，形状按 kind 归类，颜色只用 accent / accent2（不引入新色）。 */
+function miniMark(ctx, kind, x, y, u, angle, color, color2) {
+  if (kind === 'star') {
+    starPath(ctx, x, y, u * 1.15);
+    ctx.fillStyle = color;
+    ctx.fill();
+    return;
+  }
+  if (kind === 'simple') {
+    diamond(ctx, x, y, u * 0.9, color);
+    return;
+  }
+  if (kind === 'bamboo') {
+    // 竹节：沿切向一小段短线，四个方位等距排列
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.85, 0);
+    ctx.lineTo(u * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // cloud / gold / crane：圆点珠饰
+  fillCircle(ctx, x, y, u * 0.62, color2 || color);
+}
+
+/**
+ * 迷你头像框（对局 HUD 30px 卡专用）：drawAvatarFrameMini(ctx, cx, cy, size, tokenOrId, opts={}) -> token
+ * opts: { alpha=1, glow=false, angle=0, showAccent=true }
+ * 只画内 / 外两个同心环 + 4 个简化纹样标记；头像圆由调用方在本函数之后绘制（装饰全在头像圆之外）。
+ */
+export function drawAvatarFrameMini(ctx, cx, cy, size, tokenOrId, opts = {}) {
+  const token = typeof tokenOrId === 'string'
+    ? frameTokenById(tokenOrId)
+    : (tokenOrId && tokenOrId.id ? tokenOrId : frameTokenById(DEFAULT_FRAME_ID));
+  const s = Number(size);
+  const x = Number(cx);
+  const y = Number(cy);
+  // 健壮性：ctx 不可用 / size 非法 / 圆心非法 → 只返回 token，不绘制也不抛错
+  if (!ctx || typeof ctx.save !== 'function' || typeof ctx.beginPath !== 'function') return token;
+  if (!Number.isFinite(s) || s <= 2 || !Number.isFinite(x) || !Number.isFinite(y)) return token;
+  const alpha = clamp(opts.alpha == null ? 1 : Number(opts.alpha) || 0);
+  if (alpha <= 0.002) return token;
+  const rings = Array.isArray(token.rings) ? token.rings.slice(0, MINI_RING_RF.length) : [];
+  const accent = token.accent || 'rgba(238,218,178,0.9)';
+  const accent2 = token.accent2 || accent;
+  const angle = opts.angle == null ? 0 : Number(opts.angle) || 0;
+
+  // save/restore 用 try/finally 兜底：同一帧多次调用也不会漏 restore 污染后续绘制
+  ctx.save();
+  try {
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+
+    // 可选柔光：默认关闭（30px 下柔光只会糊成一团）；只有调用方显式 opts.glow=true 才加
+    if (opts.glow === true && token.glow) {
+      softGlow(ctx, 0, 0, s * 0.56, token.glow, 0.16);
+    }
+
+    // ≤2 个同心环：token 前 2 个环按「内 → 外」映射到 26–30px 环带（颜色沿用 token.rings）
+    for (let i = 0; i < MINI_RING_RF.length; i += 1) {
+      const def = rings[i];
+      if (!def) continue;
+      ring(ctx, 0, 0, s * MINI_RING_RF[i], def.color || accent, miniRingWidth(def, s));
+    }
+
+    // ≤4 个简化纹样标记：只保留能一眼区分 kind 的形状，压在外环上
+    if (opts.showAccent !== false) {
+      const mr = s * MINI_MARK_RF;
+      const u = Math.max(1.05, s * 0.042);
+      const kind = token.kind || 'simple';
+      for (let i = 0; i < MINI_MARK_ANGLES.length; i += 1) {
+        const ang = MINI_MARK_ANGLES[i];
+        miniMark(ctx, kind, Math.cos(ang) * mr, Math.sin(ang) * mr, u, ang,
+          i % 2 === 0 ? accent : accent2, i % 2 === 0 ? accent2 : accent);
+      }
+    }
+  } finally {
+    ctx.restore();
+  }
   return token;
 }

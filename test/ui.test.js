@@ -10,7 +10,7 @@ import {
   pieceFaceColor, pieceRimColor, boardCenterColor, pieceLabelContrast, pieceRimContrast,
 } from '../src/render/skins.js';
 import {
-  FRAME_TOKENS, frameTokenById, drawAvatarFrame, DEFAULT_FRAME_ID,
+  FRAME_TOKENS, frameTokenById, drawAvatarFrame, drawAvatarFrameMini, DEFAULT_FRAME_ID,
 } from '../src/render/avatar-frames.js';
 import { createBoardPainter } from '../src/render/board.js';
 import { createPiecePainter } from '../src/render/pieces.js';
@@ -186,6 +186,63 @@ test('头像框：6 个 token 在 50px / 70px 绘制不抛、返回 token、只�
   assert.equal(frameTokenById(null).id, DEFAULT_FRAME_ID);
 });
 
+test('迷你头像框（对局 HUD 30px 卡）：6 token × 26/30px 不抛、返回 token、非法输入优雅降级', () => {
+  const canvas = createCanvas(120, 120);
+  const ctx = canvas.getContext('2d');
+  for (const token of FRAME_TOKENS) {
+    for (const size of [26, 30]) {
+      assert.doesNotThrow(() => drawAvatarFrameMini(ctx, 60, 60, size, token),
+        token.id + ' ' + size + 'px 迷你头像框渲染失败');
+    }
+    // play.js HUD 实际调用：28px + alpha；返回实际使用的 token
+    const used = drawAvatarFrameMini(ctx, 60, 60, 28, token.id, { alpha: 0.85 });
+    assert.equal(used.id, token.id, '迷你头像框应返回实际使用的 token');
+    // 可选 glow 只在显式开启时绘制，且不改变返回值
+    assert.doesNotThrow(() => drawAvatarFrameMini(ctx, 60, 60, 28, token, { glow: true, alpha: 0.5, angle: -0.045 }));
+  }
+  // 未知 id / null → 回退默认「素心环」，不抛
+  assert.equal(drawAvatarFrameMini(ctx, 60, 60, 28, 'frame.unknown-id').id, DEFAULT_FRAME_ID);
+  assert.equal(drawAvatarFrameMini(ctx, 60, 60, 28, null).id, DEFAULT_FRAME_ID);
+  // 非法 size / 圆心：只返回 token，不绘制、不抛
+  for (const bad of [0, -8, 2, NaN, Infinity, null]) {
+    assert.doesNotThrow(() => drawAvatarFrameMini(ctx, 60, 60, bad, 'frame.cloud'), 'size=' + bad);
+    assert.equal(drawAvatarFrameMini(ctx, 60, 60, bad, 'frame.cloud').id, 'frame.cloud');
+  }
+  // ctx 无效：不绘制、不抛错
+  for (const badCtx of [null, {}, { save() {} }]) {
+    assert.doesNotThrow(() => drawAvatarFrameMini(badCtx, 60, 60, 28, 'frame.gold'));
+    assert.equal(drawAvatarFrameMini(badCtx, 60, 60, 28, 'frame.gold').id, 'frame.gold');
+  }
+  assert.doesNotThrow(() => drawAvatarFrameMini(ctx, NaN, 60, 28, 'frame.gold'));
+  // alpha=0 → 不落笔；正常 alpha → 确实画出可见笔画（不是空转）
+  const cv = createCanvas(80, 80);
+  const c2 = cv.getContext('2d');
+  const countAlpha = () => {
+    const data = c2.getImageData(0, 0, 80, 80).data;
+    let n = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) n += 1;
+    return n;
+  };
+  drawAvatarFrameMini(c2, 40, 40, 28, 'frame.gold', { alpha: 0 });
+  assert.equal(countAlpha(), 0, 'alpha=0 不应绘制任何像素');
+  const drawn = drawAvatarFrameMini(c2, 40, 40, 28, 'frame.gold');
+  assert.equal(drawn.id, 'frame.gold');
+  assert.ok(countAlpha() > 100, '28px 迷你头像框应有可见笔画像素（实际画出 ' + countAlpha() + ' 像素）');
+  // 同一帧连续调用不泄漏：save/restore 成对，变换与 globalAlpha 必须复位
+  const cv2 = createCanvas(20, 20);
+  const c3 = cv2.getContext('2d');
+  c3.fillStyle = '#000000';
+  c3.fillRect(0, 0, 20, 20);
+  for (let i = 0; i < 50; i += 1) {
+    drawAvatarFrameMini(c3, 10, 10, 28, FRAME_TOKENS[i % FRAME_TOKENS.length], { alpha: 0.4 });
+  }
+  c3.fillStyle = '#ffffff';
+  c3.fillRect(0, 0, 1, 1);
+  const px = c3.getImageData(0, 0, 1, 1).data;
+  assert.deepEqual([px[0], px[1], px[2], px[3]], [255, 255, 255, 255],
+    '连续调用后画布状态未复位（save/restore 泄漏或 globalAlpha 未还原）');
+});
+
 // ---------------------------------------------------------------------------
 // 收藏页：三分类 + 装备 + 棋力档案外圈
 // ---------------------------------------------------------------------------
@@ -220,6 +277,9 @@ test('收藏页：三分类切换 / 点按装备头像框 / 棋力档案印章�
   assert.ok(cards.find((c) => c.id === 'frame.simple').equipped, '默认应装备素心环');
   const cloud = cards.find((c) => c.id === 'frame.cloud');
   assert.ok(cloud && cloud.unlocked, '通关 2 阶后流云纹应已解锁');
+  // v1.5-A：只对已装备的头像框卡标注「已装备 · 对局可见」（对局 HUD 联动说明）
+  assert.equal(cards.find((c) => c.id === 'frame.simple').note, '已装备 · 对局可见');
+  assert.equal(cloud.note, '', '未装备的头像框卡不应显示联动标注');
 
   // 点按已解锁头像框卡片 → 装备
   tapAt(game, cloud.x + cloud.w / 2, cloud.y + cloud.h / 2);
@@ -245,4 +305,66 @@ test('收藏页：三分类切换 / 点按装备头像框 / 棋力档案印章�
   game.render();
   assert.equal(scene.debug.getCategory(), 'frame');
   assert.equal(scene.debug.cardRects().length, FRAMES.length);
+  // 装备流云纹后：标注跟到已装备卡，未装备卡不显示
+  const finalCards = scene.debug.cardRects();
+  assert.equal(finalCards.find((c) => c.id === 'frame.cloud').note, '已装备 · 对局可见');
+  assert.equal(finalCards.find((c) => c.id === 'frame.simple').note, '');
+});
+
+test('棋缘设置面板：4 开关（复盘成长/今日手风/悔棋之约/对局指引）布局不溢出、点按同步 settings', async () => {
+  const { game, app } = await boot();
+  app.go('collection');
+  game.step(1 / 60);
+  game.render();
+  const scene = game.scene;
+  assert.equal(scene.debug.getTab(), 'profile');
+
+  const info = scene.debug.settingsInfo();
+  assert.deepEqual(Object.keys(info.toggles).sort(), ['guide', 'honor', 'learn', 'mood']);
+  // 状态与 app.settings 同步（防御式默认开启）
+  assert.equal(info.learn, app.settings.aiLearn !== false);
+  assert.equal(info.mood, app.settings.mood !== false);
+  assert.equal(info.honor, app.settings.honor !== false);
+  assert.equal(info.guide, app.settings.guide !== false);
+
+  // 布局：四行开关在 360×640 内、不压到 y=580 的导出/上传按钮、四行互不重叠
+  const order = ['learn', 'mood', 'honor', 'guide'];
+  let prev = null;
+  for (const key of order) {
+    const r = info.toggles[key];
+    assert.ok(r.w >= 40 && r.h >= 20, key + ' 开关热区过小');
+    assert.ok(r.x >= 14 && r.x + r.w <= 346, key + ' 开关横向溢出');
+    assert.ok(r.y >= 436 && r.y + r.h <= 580, key + ' 开关纵向越界或压到导出按钮');
+    if (prev) assert.ok(r.y >= prev.y + prev.h + 4, key + ' 与上一个开关重叠');
+    prev = r;
+  }
+
+  const tapToggle = (key) => {
+    const r = scene.debug.settingsInfo().toggles[key];
+    tapAt(game, r.x + r.w / 2, r.y + r.h / 2);
+  };
+  // 今日手风（既有开关）：真实点按命中 → 切换 → 再点恢复
+  const before = scene.debug.settingsInfo();
+  tapToggle('mood');
+  assert.equal(scene.debug.settingsInfo().mood, !before.mood, '点按今日手风开关应切换');
+  tapToggle('mood');
+  assert.equal(scene.debug.settingsInfo().mood, before.mood, '再次点按今日手风应恢复');
+  // 悔棋之约 / 对局指引：Lead 的 settings 提供 toggle 时验证联动（旧档无该 API 时跳过）
+  if (typeof app.settings.toggleHonor === 'function') {
+    const h0 = scene.debug.settingsInfo().honor;
+    tapToggle('honor');
+    assert.equal(scene.debug.settingsInfo().honor, !h0, '点按悔棋之约应同步 app.settings.honor');
+    assert.equal(app.settings.honor, !h0);
+    tapToggle('honor');
+    assert.equal(scene.debug.settingsInfo().honor, h0);
+  }
+  if (typeof app.settings.toggleGuide === 'function') {
+    const g0 = scene.debug.settingsInfo().guide;
+    tapToggle('guide');
+    assert.equal(scene.debug.settingsInfo().guide, !g0, '点按对局指引应同步 app.settings.guide');
+    tapToggle('guide');
+    assert.equal(scene.debug.settingsInfo().guide, g0);
+  }
+  // 四行开关完整重绘（含 toast）不抛
+  assert.doesNotThrow(() => { for (let i = 0; i < 4; i += 1) { game.step(1 / 60); game.render(); } });
 });
