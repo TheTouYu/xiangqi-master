@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T00:10:34+08:00",
+  "generatedAt": "2026-12-05T02:15:24+08:00",
   "git": {
-    "head": "8d01aa6",
+    "head": "014056f",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
-      "8d01aa6 chore(handoff): v1.5-B 交接包刷新（health/HEAD 同步，8000 预览待复核）",
-      "e238790 docs(v1.5-b): 契约 §16 / 体验验收清单 / README / AGENTS / 玩家反馈 §10 回填 + 反馈与任务收口 + 交接包",
-      "8dc8a7e feat(tools): 53 永久快照场景（含确定性修复）+ v1.5-B 浏览器 E2E + DEV_WATCH 验收模式；版本 1.6.0",
-      "d8e683d feat(game): 外观解锁稀缺性（单局≤1/条件曲线/下一件进度）+ 3 特效皮肤 + 战报与动效接入对局",
-      "6e8a0b5 feat(render): 战报大字/特效/抖动 + 军师 3 步推演层 + 面板精简 + 收藏特效分类与对局动效设置"
+      "014056f chore(health): v1.7.0 候选验收数据（201 测试/65 快照/E2E/迁移/bench/候选构建）",
+      "7185333 fix(game): settings v3→v4 迁移链补全 + v1.7 收尾（反馈/任务/状态/retro）",
+      "d0d5801 docs(v1.7): 契约 §17-§22 / 体验验收 65 场景 / TUNING AI 修复与段位 / 玩家反馈 §11 / README / AGENTS / 版本 1.7.0",
+      "e819035 feat(tools): v1.7 永久快照 12 场景 + 浏览器 E2E（时间档/段位/超时/复盘）",
+      "f862299 feat(game): v1.7 游戏层——战败复盘 + 时间档 3 档 + 段位积分 progress v3"
     ]
   },
-  "phase": "v1.6.0（v1.5 批次 B）已发布上线 8080（2026-12-05 00:05 +08）；线上观察中；下一步批次 C（决策点 2/3/5 待确认）",
+  "phase": "v1.7.0 候选已实施并验收（AI 修复/战败复盘/时间档/段位积分，200 测试 · 65 快照 · E2E 全绿）；8080 生产仍 v1.6.0 运行中，发布待用户确认；T-08 横屏下会话第一任务",
   "goals": [
     {
       "id": "G1",
@@ -178,27 +178,45 @@
       "title": "v1.6.0 首日线上观察 + 玩家反馈收集（8080 data/feedback.jsonl 现有 2 份真实上传）+ 异常回滚预案",
       "status": "active",
       "priority": 27
+    },
+    {
+      "id": "G28",
+      "title": "v1.7-B 时间档 3 档（5+3/15+5/30+10）：双方时间池/加秒/超时判负/HUD 双时钟/选关页选择；契约 §18",
+      "status": "done",
+      "priority": 28
+    },
+    {
+      "id": "G29",
+      "title": "v1.7-C 段位积分 progress v3：每阶 I/II/III×100 分 + 时间倍率 + 失败不降段 + III 段解锁；AI 子段 band 内；契约 §19",
+      "status": "done",
+      "priority": 29
+    },
+    {
+      "id": "G30",
+      "title": "v1.7.0 候选验收：200 测试 / 65 永久快照 / 浏览器 E2E 全绿（选关段时间档/段位、超时、快棋 3 胜通关、复盘）",
+      "status": "done",
+      "priority": 30
     }
   ],
   "nextActions": [
-    "线上观察（首日）：8080 v1.6.0 已上线；玩家刷新后收集反馈（feedback-report/tuning-report）；异常可原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391，不丢玩家存档）",
-    "批次 C 开工前确认决策点 2/3/5（时间档 5+3/15+5/30+10、段位积分不掉段、横屏范围先对局）→ T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分 progress v3 → T-20261204-08 横屏",
-    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-发布/（tar.gz + 关键截图 + 版本说明）；8000 预览服已停（8080 已是同内容 v1.6.0）",
-    "L6-L10 再校准：需 ≥20 局真实认真局（现有 2 局玩家上传，含 moves），多局后跑 npm run playoff/feedback-report 再评估",
-    "下个会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：线上观察 + 批次 C（先确认决策点 2/3/5）"
+    "v1.7.0 发布确认：用户复核发布候选（8000 预览 http://192.168.5.10:8000/ 或构建 .releases/v-2026-12-04T18-05-39-116）→ 确认后 npm run deploy；8080 现为 v1.6.0 运行中（回滚 .releases/v-2026-12-04T16-05-02-943）",
+    "T-08 横屏适配（批次 C 收尾，决策点 5 已定先对局）：config layoutFor/BOARD_LANDSCAPE/LAYOUT_LANDSCAPE + play 布局参数化 + frame.js 布局注入 + 方向切换 + landscape-* 快照 + E2E；契约 §20",
+    "L6-L10 再校准：需 ≥20 局真实认真局（现有 2 份上传）；v1.7 AI 修复后首日观察 → npm run playoff / tuning-report / feedback-report 再评估",
+    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.7.0-发布/（tar.gz + 关键截图 + 版本说明 + 二维码）",
+    "线上观察 8080 v1.6.0（运行中）：玩家新反馈 F-01/02 已修复，v1.7.0 发布后收集新数据；注意旧档迁移已实测通过",
+    "下会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.7.0 发布确认 → T-08 横屏 → L6-L10 再校准"
   ],
   "risks": [
-    "【线上观察】v1.6.0 已直接切换 8080（v1.5.0→v1.6.0）；首日若玩家反馈异常，可原子回滚 .releases/v-2026-12-04T13-52-05-391（v1.5.0），不丢玩家存档（localStorage 与版本无关）",
-    "【存档注意】玩家存档=同源 localStorage（xiangqi:*），发布/刷新不丢；手机 WiFi IP 变化会改变 origin（换地址看不到老档）；浏览器清数据/隐私模式会丢",
-    "【性能】战报特效+推演层已过 bench 4.85ms/帧与生产 E2E；低端真机粒子/抖动体感需首日观察（设置可关「对局动效」）",
-    "【批次 C 未做】时间限制 3 档 / AI 每阶 3 段×3 时间档积分（progress v3）/ 横屏适配；开前需确认决策点 2/3/5",
-    "【数据】L6-L10 再校准需 ≥20 局真实认真局；8080 现有 2 份玩家上传（含 moves），样本仍不足",
-    "【预览服】8000 预览已停止（会话临时）；8080 为唯一对外地址",
+    "【发布候选】v1.7.0 已实施验收但未发布；8080 生产仍 v1.6.0（运行中，uptime 32h+）。发布需用户确认，npm run deploy 原子切换，可回滚 v1.6.0 release",
+    "【T-08 未做】横屏适配顺延：play.js 竖屏硬编码布局需全量参数化，契约 §20 为草案；下会话第一任务，注意别在未完成时发布半成品",
+    "【AI 样本】L8/L9 相邻阶自对弈样本小（6-20 局）：L10>L9 稳定、L9>L8 均势开局 4-2 无系统性反转；L8/L9 参数未动，需 ≥20 局真实认真局再校准",
+    "【性能/热限速】手机 proot 连续自对弈会热限速（nps 3-5x 波动）：calibrate 墙钟 120s 容差、aibench 计时门禁需冷却后串行跑；test/ui.test.js 复盘像素断言高负载下偶发 flaky",
+    "【存档】progress v3 迁移：旧档赢过即视为已通关 300 分、解锁保留；玩家存档=同源 localStorage，换 IP/清数据会丢；发布/刷新不丢",
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-04-redeploy-v1.3.0.md",
-    "project/journal/2026-12-05-R-20261205-01.md"
+    "project/journal/2026-12-05-R-20261205-01.md",
+    "project/journal/2026-12-05-R-20261205-02.md"
   ],
   "decisions": [
     "ADR-0001",
@@ -308,14 +326,14 @@
     {
       "id": "T-20261204-06",
       "title": "【P2】v1.5-C 时间限制系统：标准 3 档（快棋/标准/长考，含加秒）",
-      "status": "open",
-      "owner": null
+      "status": "done",
+      "owner": "lead"
     },
     {
       "id": "T-20261204-07",
       "title": "【P2】v1.5-C AI 挡位细分：每阶 3 难度段 × 3 时间档积分升级（progress v3）",
-      "status": "open",
-      "owner": null
+      "status": "done",
+      "owner": "lead"
     },
     {
       "id": "T-20261204-08",
@@ -328,6 +346,18 @@
       "title": "【P1】v1.5 体验验收门禁：瞬时状态视觉清单 + 装备态联动 + 文案阶段断言 + feedback-report",
       "status": "done",
       "owner": null
+    },
+    {
+      "id": "T-20261205-01",
+      "title": "【P0】v1.7 AI 修复：L10 根着法排序 bug + 长将重复判定 + 阶梯校准",
+      "status": "done",
+      "owner": "lead"
+    },
+    {
+      "id": "T-20261205-02",
+      "title": "【P1】v1.7 战败复盘：结果页复盘入口 + 逐步回放 + 胜负手/军师指点",
+      "status": "done",
+      "owner": "lead"
     }
   ],
   "health": {
@@ -335,56 +365,56 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "164/164（rules 30 · ai 30 · app 55 · growth-view 9 · ui 20 · coach 20；含 v1.5-B 战报/推演/结算/稀缺性/迁移/动效断言）"
+        "detail": "201/201（rules 30 · ai 39 · app 60 · growth-view 9 · ui 28 · coach 20 · review 8 · progress 7；含 v1.7 AI 修复/时间档/段位/复盘/迁移断言）"
       },
       "verify": {
         "ok": true,
-        "detail": "npm run verify PASS（v1.6.0）：6/6 全绿（文件/引擎导出面/164 测试/53 截图 dpr1/LAN 数据通道/feedback-report）"
+        "detail": "npm run verify PASS（v1.7.0）：6/6 全绿（文件/引擎导出面/201 测试/65 截图 dpr1/LAN 数据通道/feedback-report）"
       },
       "snapshot": {
         "ok": true,
-        "detail": "53 场景 + contact.png（v1.5-B 新增 13：battle-* 7 / forecast-step* 3 / collection-effects / collection-next-cosmetic / result-unlock-next；单场景与 all 逐字节一致）"
+        "detail": "65 场景 + contact.png（v1.7 新增 12：time-* 5 / result-* 3 / review-* 4）；v1.7 13 场景双进程逐字节一致 determinism PASS；QA 逐张复核 65/65 无 P1/P2"
       },
       "browser": {
         "ok": true,
-        "detail": "生产 8080 v1.6.0 E2E 全绿零 console（--skip-upload）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量"
+        "detail": "开发 5175 与 8000 v1.7.0 候选构建浏览器 E2E 全绿零 console：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量"
       },
       "bench": {
         "ok": true,
-        "avgMs": 4.85,
-        "detail": "无头 canvas dpr2 90 帧 4.85ms（<12ms 门禁；并发会话峰值有波动）"
+        "detail": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
+        "avgMs": 5.88
       },
       "build": {
         "ok": true,
-        "detail": "v1.6.0 已发布上线 8080（.releases/v-2026-12-04T16-05-02-943，2026-12-05 00:05 +08 原子切换、零窗口、未重启 8080）；build.json version=1.6.0 builtAt=2026-12-04T16:05:03Z"
+        "detail": "v1.7.0 候选构建 .releases/v-2026-12-04T18-05-39-116（build.json version=1.7.0 builtAt=2026-12-04T18:05:40Z）；未切换 dist；8080 仍 v1.6.0 运行中"
       },
       "dataPersistence": {
         "ok": true,
-        "detail": "生产真浏览器实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，补 fx.flash+motion+新 stats=0）；刷新后进度/新统计/装备原样，零 console"
+        "detail": "真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console"
       },
       "aiCalibrate": {
         "ok": true,
-        "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.5-B 未调参未重跑"
+        "detail": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）"
       },
       "aiBench": {
         "ok": true,
-        "detail": "npm run aibench PASS 32 局面 1635ms · move 变化 0/32（coach 只加返回字段，configVersion 仍 4）"
+        "detail": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）"
       },
       "aiPlayoff": {
         "ok": true,
-        "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-B 未调参未重跑"
+        "detail": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%"
       },
       "lanFeedback": {
         "ok": true,
-        "detail": "8080 data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；E2E --skip-upload 未写入"
+        "detail": "8080 data/feedback.jsonl 保持 2 份玩家真实上传未动；8000 候选使用独立预览文件；verify 数据通道 PASS"
       },
       "release": {
         "ok": true,
-        "detail": "2026-12-05 00:05 发布 v1.6.0：npm run deploy --keep=8 原子切换；回滚目标 v1.5.0(.releases/v-2026-12-04T13-52-05-391) 保留；8000 预览服已停"
+        "detail": "未发布：发布候选 .releases/v-2026-12-04T18-05-39-116（v1.7.0）；8080 仍 v1.6.0 运行中；用户确认后 npm run deploy，回滚目标 .releases/v-2026-12-04T16-05-02-943"
       },
       "uiSkins": {
         "ok": true,
-        "detail": "test/ui.test.js 20 项：8/8/6 外观 id 对齐 + WCAG 对比度门禁 + 迷你头像框 + 特效分类/下一件进度 + 设置 5 行布局 + 战报/抖动/推演渲染"
+        "detail": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板"
       },
       "coachHint": {
         "ok": true,
@@ -401,14 +431,18 @@
       "preview": {
         "ok": false,
         "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
+      },
+      "review": {
+        "ok": true,
+        "detail": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试"
       }
     },
     "snapshots": null,
-    "gitHead": "8d01aa6",
-    "generatedAt": "2026-12-04T16:10:10.742Z"
+    "gitHead": "7185333",
+    "generatedAt": "2026-12-04T18:15:09.204Z"
   },
   "versions": {
-    "xiangqi-master": "1.6.0",
+    "xiangqi-master": "1.7.0",
     "node": "24",
     "toolkit": "game-forge 0.6.0"
   },
@@ -482,7 +516,7 @@
     "生产红线"
   ],
   "stats": {
-    "lines": 104,
-    "tokenEstimate": 3293
+    "lines": 103,
+    "tokenEstimate": 4159
   }
 }
