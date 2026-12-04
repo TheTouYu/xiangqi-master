@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04T23:48:03+08:00",
-  "phase": "v1.6.0（v1.5 批次 B）已实施并终验，8000 预览待玩家复核；发布待用户确认（8080 仍 v1.5.0）",
+  "updatedAt": "2026-12-04T16:10:10.739Z",
+  "phase": "v1.6.0（v1.5 批次 B）已发布上线 8080（2026-12-05 00:05 +08）；线上观察中；下一步批次 C（决策点 2/3/5 待确认）",
   "goals": [
     {
       "id": "G1",
@@ -149,15 +149,29 @@
     },
     {
       "id": "G25",
-      "title": "v1.6.0 8000 预览构建（.releases/preview-v1.6.0）待玩家复核 → 用户确认后 npm run deploy 发布",
-      "status": "active",
+      "title": "v1.6.0 8000 预览构建（.releases/preview-v1.6.0）+ 玩家复核确认发布",
+      "status": "done",
       "priority": 25
+    },
+    {
+      "id": "G26",
+      "title": "v1.6.0 发布 8080（2026-12-05 00:05 原子切换 .releases/v-2026-12-04T16-05-02-943 + 生产 E2E 全绿 + v1.5.0 旧档迁移/刷新持久化实测）",
+      "status": "done",
+      "priority": 26
+    },
+    {
+      "id": "G27",
+      "title": "v1.6.0 首日线上观察 + 玩家反馈收集（8080 data/feedback.jsonl 现有 2 份真实上传）+ 异常回滚预案",
+      "status": "active",
+      "priority": 27
     }
   ],
   "nextActions": [
-    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-预览/（tar.gz + 关键截图 + 版本说明）；8000 预览服随会话生命周期",
-    "v1.6.0 发布后首日线上观察：收集 feedback-report/tuning-report 上传；异常原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391）",
-    "下个会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.6.0 发布确认 → 批次 C（先确认决策点 2/3/5）"
+    "线上观察（首日）：8080 v1.6.0 已上线；玩家刷新后收集反馈（feedback-report/tuning-report）；异常可原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391，不丢玩家存档）",
+    "批次 C 开工前确认决策点 2/3/5（时间档 5+3/15+5/30+10、段位积分不掉段、横屏范围先对局）→ T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分 progress v3 → T-20261204-08 横屏",
+    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-发布/（tar.gz + 关键截图 + 版本说明）；8000 预览服已停（8080 已是同内容 v1.6.0）",
+    "L6-L10 再校准：需 ≥20 局真实认真局（现有 2 局玩家上传，含 moves），多局后跑 npm run playoff/feedback-report 再评估",
+    "下个会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：线上观察 + 批次 C（先确认决策点 2/3/5）"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -176,12 +190,12 @@
     "对局数据通道：exportData/上传快照必须含 moves（中文记谱，无个人信息），否则 bug 无法复盘"
   ],
   "knownRisks": [
-    "【预览待确认】v1.6.0 已构建 8000 预览（http://192.168.5.10:8000/），8080 生产仍 v1.5.0；发布需用户确认，回滚目标 .releases/v-2026-12-04T13-52-05-391（v1.5.0）",
+    "【线上观察】v1.6.0 已直接切换 8080（v1.5.0→v1.6.0）；首日若玩家反馈异常，可原子回滚 .releases/v-2026-12-04T13-52-05-391（v1.5.0），不丢玩家存档（localStorage 与版本无关）",
     "【存档注意】玩家存档=同源 localStorage（xiangqi:*），发布/刷新不丢；手机 WiFi IP 变化会改变 origin（换地址看不到老档）；浏览器清数据/隐私模式会丢",
-    "【验收环境】dev 5175 以 DEV_WATCH=0 验收模式运行中（随会话生命周期）；发布/真机预览前若需热更新要重启 dev server",
-    "【性能】战报特效 + 推演层已过 53 快照与 bench 4.85ms/帧；低端真机粒子/抖动需发布后观察（设置可关「对局动效」）",
+    "【性能】战报特效+推演层已过 bench 4.85ms/帧与生产 E2E；低端真机粒子/抖动体感需首日观察（设置可关「对局动效」）",
     "【批次 C 未做】时间限制 3 档 / AI 每阶 3 段×3 时间档积分（progress v3）/ 横屏适配；开前需确认决策点 2/3/5",
-    "【数据】L6-L10 再校准需 ≥20 局真实认真局；8080 现有 2 份玩家上传，样本仍不足"
+    "【数据】L6-L10 再校准需 ≥20 局真实认真局；8080 现有 2 份玩家上传（含 moves），样本仍不足",
+    "【预览服】8000 预览已停止（会话临时）；8080 为唯一对外地址"
   ],
   "metrics": {
     "version": "1.6.0",
@@ -196,14 +210,14 @@
     "l10Move": "2900.17ms / depth 7 / nodes 791,552（<3.5s 硬门禁）",
     "playerData": {
       "feedbackCount": 2,
-      "note": "8080 玩家真实上传 2 份；8000 预览 E2E 全部 --skip-upload 未写 data"
+      "note": "玩家真实上传 2 份（v1.3.0 时期 1 + 23:xx 新增 1）；发布/验收全程未写 data/feedback.jsonl"
     },
-    "productionVersion": "1.5.0（8080 未动，待 v1.6.0 发布确认）",
+    "productionVersion": "1.6.0（已上线 8080，2026-12-05 00:05 +08）",
     "productionUrl": "http://192.168.5.10:8080/",
-    "lanFeedback": "8080 data/feedback.jsonl 现有 2 份玩家真实上传（receivedAt 02:26:37Z / 14:33:28Z；QA 未污染）",
-    "productionRelease": ".releases/v-2026-12-04T13-52-05-391（v1.5.0，发布时以 --keep=8 保留 v1.3.0/v1.5.0 回滚）",
-    "productionRollback": "v1.2.0（.releases/v-2026-12-03T08-14-13-605）",
-    "browserE2E": "v1.5-B 浏览器 E2E 全绿零 console：dev 5175 + 8000 预览构建两次；覆盖推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度；旧 v1.5-A 步骤全保留",
+    "lanFeedback": "8080 data/feedback.jsonl 保持 2 份玩家真实上传（02:26:37Z / 14:33:28Z，含 moves）；发布前后 feedbackCount 2→2 未动；E2E --skip-upload 未写入",
+    "productionRelease": ".releases/v-2026-12-04T16-05-02-943（dist 符号链接；回滚目标 v1.5.0 = .releases/v-2026-12-04T13-52-05-391；keep=8 保留 v1.3.0/v1.5.0）",
+    "productionRollback": "v1.5.0（.releases/v-2026-12-04T13-52-05-391）；更早 v1.3.0（.releases/v-2026-12-04T02-22-22-098）",
+    "browserE2E": "v1.6.0 生产 8080 E2E 全绿零 console（同上 productionE2E）；此前 8000 预览构建 E2E 亦全绿",
     "coachHint": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；Node 兜底同步",
     "uiTests": "test/ui.test.js 9 项：外观 id 对齐/WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）",
     "verifyV14": "npm run verify PASS（文件/导出面/125 测试/26 截图/LAN 数据通道）",
@@ -226,15 +240,18 @@
     "v15ACommits": "19a2de2..cf2e82b（17 commits）：P0 core / UI 件 / T-09 工具 / 军师 phase / 将军修复 / 尾行修复 / 审计修复 / 快照与 E2E / docs",
     "independentAudit": "fresh-context verifier：pass-with-risks，0 P0；2 P1（被将页脚优先级/快照污染+恒真断言）+6 P2 已修复并回归（cf2e82b）；未覆盖：真机触屏/发布流程",
     "productionDeploy": "npm run deploy -- --keep=8 原子切换，零窗口；未重启 lan-server（本批未改 tools/lan-server.mjs）；已打开页面不受影响，刷新进新版",
-    "dataPersistence": "生产真浏览器实测：播种进度→刷新→解锁/胜场/棋力/外观/设置原样；伪 v1.3 老档（settings.v2+progress.v2）→ 自动迁移：进度/棋力保留，settings 旧开关保留+新增 honor/guide 默认开，v3 生成、v2 删除；零 console 错误",
-    "productionE2E": "node tools/browser-verify.mjs --url http://127.0.0.1:8080/ --skip-upload → 全绿、零 console 错误（引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves）",
+    "dataPersistence": "生产真浏览器实测：伪 v1.5.0 旧档（settings.v3 无 motion、progress.v2 无 effect/新 stats）→ 自动迁移：解锁/胜负/通关/棋力/已装备/旧设置/引导标记保留；自动补 cosmetics.equipped.effect=fx.flash、stats 新字段=0、settings.motion=true；刷新后进度/新统计/装备原样，零 console",
+    "productionE2E": "生产 8080 v1.6.0 浏览器 E2E 全绿、零 console 错误（--skip-upload 未写玩家数据）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量",
     "serverDataUntouched": "data/feedback.jsonl 未动（8080 feedbackCount=1 前后一致）；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照",
     "releaseArchive": "/sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/",
     "verifyV16": "npm run verify PASS（v1.6.0）：6/6 检查全绿（文件/引擎导出面/164 测试/53 截图 dpr1/LAN 数据通道/feedback-report）",
     "previewBuild": ".releases/preview-v1.6.0（v1.6.0 builtAt 2026-12-04T15:41:16Z）",
     "v15BCommits": "4d70e13 feat(ai) · 6e8a0b5 feat(render) · d8e683d feat(game) · 8dc8a7e feat(tools) · docs/交接提交见 git log",
     "playerFeedbackV15B": "批次 B 关闭 3 条（§2.3/§2.4/§2.6），决策点 4/6 按建议默认值落地；剩余批次 C（T-06/07/08）",
-    "determinism": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性"
+    "determinism": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性",
+    "previewStopped": "8000 预览服已停止（8080 为 v1.6.0 同内容）",
+    "v16ReleaseCommits": "发布相关：deploy 产物 .releases/v-2026-12-04T16-05-02-943；交接/状态提交见 git log",
+    "firstDayObservation": "v1.6.0 首日观察进行中（2026-12-05 起）"
   },
   "owner": {
     "lead": "lead",

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T15:58:38.564Z",
-  "gitHead": "e238790",
+  "generatedAt": "2026-12-04T16:10:10.742Z",
+  "gitHead": "8d01aa6",
   "ok": true,
   "checks": {
     "test": {
@@ -18,7 +18,7 @@
     },
     "browser": {
       "ok": true,
-      "detail": "v1.5-B E2E 全绿零 console：dev 5175 + 8000 预览构建；覆盖推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度；旧 v1.5-A 步骤全保留"
+      "detail": "生产 8080 v1.6.0 E2E 全绿零 console（--skip-upload）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量"
     },
     "bench": {
       "ok": true,
@@ -27,11 +27,11 @@
     },
     "build": {
       "ok": true,
-      "detail": "v1.6.0 预览构建 .releases/preview-v1.6.0（builtAt 2026-12-04T15:41:16Z，端口 8000）；8080 生产仍 v1.5.0，发布待用户确认"
+      "detail": "v1.6.0 已发布上线 8080（.releases/v-2026-12-04T16-05-02-943，2026-12-05 00:05 +08 原子切换、零窗口、未重启 8080）；build.json version=1.6.0 builtAt=2026-12-04T16:05:03Z"
     },
     "dataPersistence": {
       "ok": true,
-      "detail": "progress v2 增量迁移实测：旧档 cosmetics.equipped.effect 默认 fx.flash、stats 新字段默认 0、已拥有外观不丢；settings.v3 motion 默认开"
+      "detail": "生产真浏览器实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，补 fx.flash+motion+新 stats=0）；刷新后进度/新统计/装备原样，零 console"
     },
     "aiCalibrate": {
       "ok": true,
@@ -47,11 +47,11 @@
     },
     "lanFeedback": {
       "ok": true,
-      "detail": "8080 data/feedback.jsonl 现有 2 份玩家真实上传（02:26:37Z / 14:33:28Z）；QA 全程只打 5175/8000，未污染生产"
+      "detail": "8080 data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；E2E --skip-upload 未写入"
     },
     "release": {
       "ok": true,
-      "detail": "v1.6.0 未发布：8080 仍 v1.5.0（.releases/v-2026-12-04T13-52-05-391）；发布需 8000 预览复核 + 用户确认后 npm run deploy"
+      "detail": "2026-12-05 00:05 发布 v1.6.0：npm run deploy --keep=8 原子切换；回滚目标 v1.5.0(.releases/v-2026-12-04T13-52-05-391) 保留；8000 预览服已停"
     },
     "uiSkins": {
       "ok": true,
@@ -70,8 +70,8 @@
       "detail": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性"
     },
     "preview": {
-      "ok": true,
-      "detail": "8000 预览：http://192.168.5.10:8000/（v1.6.0 构建）；生产浏览器 E2E 已在构建产物上全绿"
+      "ok": false,
+      "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
     }
   }
 }

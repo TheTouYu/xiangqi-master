@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261205-01",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-05T00:09:40+08:00",
+  "gitHead": "8d01aa6",
+  "range": {
+    "from": "8dc8a7e",
+    "to": "HEAD"
+  },
+  "commits": 2,
+  "summary": "v1.6.0（v1.5 批次 B）已发布上线 8080（2026-12-05 00:05 +08）：npm run deploy --keep=8 原子切换 .releases/v-2026-12-04T16-05-02-943（零窗口，未重启 8080），线上 build.json v1.6.0；生产浏览器 E2E 全绿零 console（军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量）；数据兼容实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，自动补 fx.flash 与 motion），刷新后进度/新统计/装备原样；data/feedback.jsonl 2 份玩家上传未动；8000 预览服已停",
+  "completed": [
+    "chore(handoff): v1.5-B 交接包刷新（health/HEAD 同步，8000 预览待复核）",
+    "docs(v1.5-b): 契约 §16 / 体验验收清单 / README / AGENTS / 玩家反馈 §10 回填 + 反馈与任务收口 + 交接包"
+  ],
+  "frictions": [],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 1635ms · move 变化 0/32（coach 只加返回字段，configVersion 仍 4）",
+    "aiCalibrate": "v1.3 数据保留：PASS 58.9s/120s；v1.5-B 未调参未重跑",
+    "aiPlayoff": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-B 未调参未重跑",
+    "bench": "无头 canvas dpr2 90 帧 4.85ms（<12ms 门禁；并发会话峰值有波动）",
+    "browser": "v1.5-B E2E 全绿零 console：dev 5175 + 8000 预览构建；覆盖推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度；旧 v1.5-A 步骤全保留",
+    "build": "v1.6.0 预览构建 .releases/preview-v1.6.0（builtAt 2026-12-04T15:41:16Z，端口 8000）；8080 生产仍 v1.5.0，发布待用户确认",
+    "coachHint": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化",
+    "dataPersistence": "progress v2 增量迁移实测：旧档 cosmetics.equipped.effect 默认 fx.flash、stats 新字段默认 0、已拥有外观不丢；settings.v3 motion 默认开",
+    "determinism": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性",
+    "feedback": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）",
+    "lanFeedback": "8080 data/feedback.jsonl 现有 2 份玩家真实上传（02:26:37Z / 14:33:28Z）；QA 全程只打 5175/8000，未污染生产",
+    "preview": "8000 预览：http://192.168.5.10:8000/（v1.6.0 构建）；生产浏览器 E2E 已在构建产物上全绿",
+    "release": "v1.6.0 未发布：8080 仍 v1.5.0（.releases/v-2026-12-04T13-52-05-391）；发布需 8000 预览复核 + 用户确认后 npm run deploy",
+    "snapshot": "53 场景 + contact.png（v1.5-B 新增 13：battle-* 7 / forecast-step* 3 / collection-effects / collection-next-cosmetic / result-unlock-next；单场景与 all 逐字节一致）",
+    "test": "164/164（rules 30 · ai 30 · app 55 · growth-view 9 · ui 20 · coach 20；含 v1.5-B 战报/推演/结算/稀缺性/迁移/动效断言）",
+    "uiSkins": "test/ui.test.js 20 项：8/8/6 外观 id 对齐 + WCAG 对比度门禁 + 迷你头像框 + 特效分类/下一件进度 + 设置 5 行布局 + 战报/抖动/推演渲染",
+    "verify": "npm run verify PASS（v1.6.0）：6/6 全绿（文件/引擎导出面/164 测试/53 截图 dpr1/LAN 数据通道/feedback-report）"
+  },
+  "next": [
+    "线上观察 v1.6.0 首日反馈；异常可原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391）；批次 C 开工前确认决策点 2/3/5 → T-06 时间档 → T-07 段位积分 → T-08 横屏；交付归档 v1.6.0-发布"
+  ]
+}

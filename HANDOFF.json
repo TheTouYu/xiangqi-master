@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T23:58:39+08:00",
+  "generatedAt": "2026-12-05T00:10:34+08:00",
   "git": {
-    "head": "e238790",
+    "head": "8d01aa6",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "8d01aa6 chore(handoff): v1.5-B 交接包刷新（health/HEAD 同步，8000 预览待复核）",
       "e238790 docs(v1.5-b): 契约 §16 / 体验验收清单 / README / AGENTS / 玩家反馈 §10 回填 + 反馈与任务收口 + 交接包",
       "8dc8a7e feat(tools): 53 永久快照场景（含确定性修复）+ v1.5-B 浏览器 E2E + DEV_WATCH 验收模式；版本 1.6.0",
       "d8e683d feat(game): 外观解锁稀缺性（单局≤1/条件曲线/下一件进度）+ 3 特效皮肤 + 战报与动效接入对局",
-      "6e8a0b5 feat(render): 战报大字/特效/抖动 + 军师 3 步推演层 + 面板精简 + 收藏特效分类与对局动效设置",
-      "4d70e13 feat(ai): 军师推演 steps——lesson 增量 3 步结构化着法（回放校验/确定性，不调参）"
+      "6e8a0b5 feat(render): 战报大字/特效/抖动 + 军师 3 步推演层 + 面板精简 + 收藏特效分类与对局动效设置"
     ]
   },
-  "phase": "v1.6.0（v1.5 批次 B）已实施并终验，8000 预览待玩家复核；发布待用户确认（8080 仍 v1.5.0）",
+  "phase": "v1.6.0（v1.5 批次 B）已发布上线 8080（2026-12-05 00:05 +08）；线上观察中；下一步批次 C（决策点 2/3/5 待确认）",
   "goals": [
     {
       "id": "G1",
@@ -163,28 +163,42 @@
     },
     {
       "id": "G25",
-      "title": "v1.6.0 8000 预览构建（.releases/preview-v1.6.0）待玩家复核 → 用户确认后 npm run deploy 发布",
-      "status": "active",
+      "title": "v1.6.0 8000 预览构建（.releases/preview-v1.6.0）+ 玩家复核确认发布",
+      "status": "done",
       "priority": 25
+    },
+    {
+      "id": "G26",
+      "title": "v1.6.0 发布 8080（2026-12-05 00:05 原子切换 .releases/v-2026-12-04T16-05-02-943 + 生产 E2E 全绿 + v1.5.0 旧档迁移/刷新持久化实测）",
+      "status": "done",
+      "priority": 26
+    },
+    {
+      "id": "G27",
+      "title": "v1.6.0 首日线上观察 + 玩家反馈收集（8080 data/feedback.jsonl 现有 2 份真实上传）+ 异常回滚预案",
+      "status": "active",
+      "priority": 27
     }
   ],
   "nextActions": [
-    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-预览/（tar.gz + 关键截图 + 版本说明）；8000 预览服随会话生命周期",
-    "v1.6.0 发布后首日线上观察：收集 feedback-report/tuning-report 上传；异常原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391）",
-    "下个会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.6.0 发布确认 → 批次 C（先确认决策点 2/3/5）"
+    "线上观察（首日）：8080 v1.6.0 已上线；玩家刷新后收集反馈（feedback-report/tuning-report）；异常可原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391，不丢玩家存档）",
+    "批次 C 开工前确认决策点 2/3/5（时间档 5+3/15+5/30+10、段位积分不掉段、横屏范围先对局）→ T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分 progress v3 → T-20261204-08 横屏",
+    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-发布/（tar.gz + 关键截图 + 版本说明）；8000 预览服已停（8080 已是同内容 v1.6.0）",
+    "L6-L10 再校准：需 ≥20 局真实认真局（现有 2 局玩家上传，含 moves），多局后跑 npm run playoff/feedback-report 再评估",
+    "下个会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：线上观察 + 批次 C（先确认决策点 2/3/5）"
   ],
   "risks": [
-    "【预览待确认】v1.6.0 已构建 8000 预览（http://192.168.5.10:8000/），8080 生产仍 v1.5.0；发布需用户确认，回滚目标 .releases/v-2026-12-04T13-52-05-391（v1.5.0）",
+    "【线上观察】v1.6.0 已直接切换 8080（v1.5.0→v1.6.0）；首日若玩家反馈异常，可原子回滚 .releases/v-2026-12-04T13-52-05-391（v1.5.0），不丢玩家存档（localStorage 与版本无关）",
     "【存档注意】玩家存档=同源 localStorage（xiangqi:*），发布/刷新不丢；手机 WiFi IP 变化会改变 origin（换地址看不到老档）；浏览器清数据/隐私模式会丢",
-    "【验收环境】dev 5175 以 DEV_WATCH=0 验收模式运行中（随会话生命周期）；发布/真机预览前若需热更新要重启 dev server",
-    "【性能】战报特效 + 推演层已过 53 快照与 bench 4.85ms/帧；低端真机粒子/抖动需发布后观察（设置可关「对局动效」）",
+    "【性能】战报特效+推演层已过 bench 4.85ms/帧与生产 E2E；低端真机粒子/抖动体感需首日观察（设置可关「对局动效」）",
     "【批次 C 未做】时间限制 3 档 / AI 每阶 3 段×3 时间档积分（progress v3）/ 横屏适配；开前需确认决策点 2/3/5",
-    "【数据】L6-L10 再校准需 ≥20 局真实认真局；8080 现有 2 份玩家上传，样本仍不足",
+    "【数据】L6-L10 再校准需 ≥20 局真实认真局；8080 现有 2 份玩家上传（含 moves），样本仍不足",
+    "【预览服】8000 预览已停止（会话临时）；8080 为唯一对外地址",
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-04-R-20261204-05.md",
-    "project/journal/2026-12-04-redeploy-v1.3.0.md"
+    "project/journal/2026-12-04-redeploy-v1.3.0.md",
+    "project/journal/2026-12-05-R-20261205-01.md"
   ],
   "decisions": [
     "ADR-0001",
@@ -333,7 +347,7 @@
       },
       "browser": {
         "ok": true,
-        "detail": "v1.5-B E2E 全绿零 console：dev 5175 + 8000 预览构建；覆盖推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度；旧 v1.5-A 步骤全保留"
+        "detail": "生产 8080 v1.6.0 E2E 全绿零 console（--skip-upload）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量"
       },
       "bench": {
         "ok": true,
@@ -342,11 +356,11 @@
       },
       "build": {
         "ok": true,
-        "detail": "v1.6.0 预览构建 .releases/preview-v1.6.0（builtAt 2026-12-04T15:41:16Z，端口 8000）；8080 生产仍 v1.5.0，发布待用户确认"
+        "detail": "v1.6.0 已发布上线 8080（.releases/v-2026-12-04T16-05-02-943，2026-12-05 00:05 +08 原子切换、零窗口、未重启 8080）；build.json version=1.6.0 builtAt=2026-12-04T16:05:03Z"
       },
       "dataPersistence": {
         "ok": true,
-        "detail": "progress v2 增量迁移实测：旧档 cosmetics.equipped.effect 默认 fx.flash、stats 新字段默认 0、已拥有外观不丢；settings.v3 motion 默认开"
+        "detail": "生产真浏览器实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，补 fx.flash+motion+新 stats=0）；刷新后进度/新统计/装备原样，零 console"
       },
       "aiCalibrate": {
         "ok": true,
@@ -362,11 +376,11 @@
       },
       "lanFeedback": {
         "ok": true,
-        "detail": "8080 data/feedback.jsonl 现有 2 份玩家真实上传（02:26:37Z / 14:33:28Z）；QA 全程只打 5175/8000，未污染生产"
+        "detail": "8080 data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；E2E --skip-upload 未写入"
       },
       "release": {
         "ok": true,
-        "detail": "v1.6.0 未发布：8080 仍 v1.5.0（.releases/v-2026-12-04T13-52-05-391）；发布需 8000 预览复核 + 用户确认后 npm run deploy"
+        "detail": "2026-12-05 00:05 发布 v1.6.0：npm run deploy --keep=8 原子切换；回滚目标 v1.5.0(.releases/v-2026-12-04T13-52-05-391) 保留；8000 预览服已停"
       },
       "uiSkins": {
         "ok": true,
@@ -385,13 +399,13 @@
         "detail": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性"
       },
       "preview": {
-        "ok": true,
-        "detail": "8000 预览：http://192.168.5.10:8000/（v1.6.0 构建）；生产浏览器 E2E 已在构建产物上全绿"
+        "ok": false,
+        "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
       }
     },
     "snapshots": null,
-    "gitHead": "e238790",
-    "generatedAt": "2026-12-04T15:58:38.564Z"
+    "gitHead": "8d01aa6",
+    "generatedAt": "2026-12-04T16:10:10.742Z"
   },
   "versions": {
     "xiangqi-master": "1.6.0",
@@ -468,7 +482,7 @@
     "生产红线"
   ],
   "stats": {
-    "lines": 103,
-    "tokenEstimate": 3395
+    "lines": 104,
+    "tokenEstimate": 3293
   }
 }
