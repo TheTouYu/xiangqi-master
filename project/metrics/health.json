@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T18:15:09.204Z",
+  "generatedAt": "2026-12-04T18:16:26.324Z",
   "gitHead": "7185333",
   "ok": true,
   "checks": {
@@ -67,11 +67,11 @@
     },
     "determinism": {
       "ok": true,
-      "detail": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性"
+      "detail": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留"
     },
     "preview": {
-      "ok": false,
-      "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
+      "ok": true,
+      "detail": "8000 预览服运行中：v1.7.0 候选 .releases/v-2026-12-04T18-05-39-116（http://192.168.5.10:8000/，build.json 1.7.0）；8080 生产 v1.6.0 未动"
     },
     "review": {
       "ok": true,

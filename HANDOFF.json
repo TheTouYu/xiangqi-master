@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T02:15:49+08:00",
+  "generatedAt": "2026-12-05T02:16:26+08:00",
   "git": {
-    "head": "e1d87ec",
+    "head": "e375cb3",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "e375cb3 chore(handoff): v1.7.0 候选交接包同步（201 测试）",
       "e1d87ec chore(handoff): v1.7.0 候选交接包（AI 修复/复盘/时间档/段位积分验收，发布待确认，T-08 下会话第一任务）",
       "014056f chore(health): v1.7.0 候选验收数据（201 测试/65 快照/E2E/迁移/bench/候选构建）",
       "7185333 fix(game): settings v3→v4 迁移链补全 + v1.7 收尾（反馈/任务/状态/retro）",
-      "d0d5801 docs(v1.7): 契约 §17-§22 / 体验验收 65 场景 / TUNING AI 修复与段位 / 玩家反馈 §11 / README / AGENTS / 版本 1.7.0",
-      "e819035 feat(tools): v1.7 永久快照 12 场景 + 浏览器 E2E（时间档/段位/超时/复盘）"
+      "d0d5801 docs(v1.7): 契约 §17-§22 / 体验验收 65 场景 / TUNING AI 修复与段位 / 玩家反馈 §11 / README / AGENTS / 版本 1.7.0"
     ]
   },
   "phase": "v1.7.0 候选已实施并验收（AI 修复/战败复盘/时间档/段位积分，201 测试 · 65 快照 · E2E 全绿）；8080 生产仍 v1.6.0 运行中，发布待用户确认；T-08 横屏下会话第一任务",
@@ -426,11 +426,11 @@
       },
       "determinism": {
         "ok": true,
-        "detail": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性"
+        "detail": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留"
       },
       "preview": {
-        "ok": false,
-        "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
+        "ok": true,
+        "detail": "8000 预览服运行中：v1.7.0 候选 .releases/v-2026-12-04T18-05-39-116（http://192.168.5.10:8000/，build.json 1.7.0）；8080 生产 v1.6.0 未动"
       },
       "review": {
         "ok": true,
@@ -439,7 +439,7 @@
     },
     "snapshots": null,
     "gitHead": "7185333",
-    "generatedAt": "2026-12-04T18:15:09.204Z"
+    "generatedAt": "2026-12-04T18:16:26.324Z"
   },
   "versions": {
     "xiangqi-master": "1.7.0",
@@ -517,6 +517,6 @@
   ],
   "stats": {
     "lines": 103,
-    "tokenEstimate": 4159
+    "tokenEstimate": 4194
   }
 }

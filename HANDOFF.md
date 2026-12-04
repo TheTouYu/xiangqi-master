@@ -9,7 +9,7 @@
 
 xiangqi-master v1.7.0（game）· v1.7.0 候选已实施并验收（AI 修复/战败复盘/时间档/段位积分，201 测试 · 65 快照 · E2E 全绿）；8080 生产仍 v1.6.0 运行中，发布待用户确认；T-08 横屏下会话第一任务
 - 目标：active 4 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head e1d87ec · 工作区 有未提交改动
+- 交接：branch master · head e375cb3 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -65,8 +65,8 @@ xiangqi-master v1.7.0（game）· v1.7.0 候选已实施并验收（AI 修复/�
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）；aiCalibrate ok · v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）；aiPlayoff ok · v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%；bench ok · 无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）；browser ok · 开发 5175 与 8000 v1.7.0 候选构建浏览器 E2E 全绿零 console：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量；build ok · v1.7.0 候选构建 .releases/v-2026-12-04T18-05-39-116（build.json version=1.7.0 builtAt=2026-12-04T18:05:40Z）；未切换 dist；8080 仍 v1.6.0 运行中；coachHint ok · lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · 真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console；determinism ok · 同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性；feedback ok · v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）；lanFeedback ok · 8080 data/feedback.jsonl 保持 2 份玩家真实上传未动；8000 候选使用独立预览文件；verify 数据通道 PASS；preview 失败 · 8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）；release ok · 未发布：发布候选 .releases/v-2026-12-04T18-05-39-116（v1.7.0）；8080 仍 v1.6.0 运行中；用户确认后 npm run deploy，回滚目标 .releases/v-2026-12-04T16-05-02-943；review ok · src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试；snapshot ok · 65 场景 + contact.png（v1.7 新增 12：time-* 5 / result-* 3 / review-* 4）；v1.7 13 场景双进程逐字节一致 determinism PASS；QA 逐张复核 65/65 无 P1/P2；test ok · 201/201（rules 30 · ai 39 · app 60 · growth-view 9 · ui 28 · coach 20 · review 8 · progress 7；含 v1.7 AI 修复/时间档/段位/复盘/迁移断言）；uiSkins ok · test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板；verify ok · npm run verify PASS（v1.7.0）：6/6 全绿（文件/引擎导出面/201 测试/65 截图 dpr1/LAN 数据通道/feedback-report）
-- 健康数据 gitHead：7185333（当前 HEAD e1d87ec，已过期：重新验证并更新 health.json）
+- 检查：aiBench ok · npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）；aiCalibrate ok · v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）；aiPlayoff ok · v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%；bench ok · 无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）；browser ok · 开发 5175 与 8000 v1.7.0 候选构建浏览器 E2E 全绿零 console：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量；build ok · v1.7.0 候选构建 .releases/v-2026-12-04T18-05-39-116（build.json version=1.7.0 builtAt=2026-12-04T18:05:40Z）；未切换 dist；8080 仍 v1.6.0 运行中；coachHint ok · lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · 真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console；determinism ok · v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留；feedback ok · v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）；lanFeedback ok · 8080 data/feedback.jsonl 保持 2 份玩家真实上传未动；8000 候选使用独立预览文件；verify 数据通道 PASS；preview ok · 8000 预览服运行中：v1.7.0 候选 .releases/v-2026-12-04T18-05-39-116（http://192.168.5.10:8000/，build.json 1.7.0）；8080 生产 v1.6.0 未动；release ok · 未发布：发布候选 .releases/v-2026-12-04T18-05-39-116（v1.7.0）；8080 仍 v1.6.0 运行中；用户确认后 npm run deploy，回滚目标 .releases/v-2026-12-04T16-05-02-943；review ok · src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试；snapshot ok · 65 场景 + contact.png（v1.7 新增 12：time-* 5 / result-* 3 / review-* 4）；v1.7 13 场景双进程逐字节一致 determinism PASS；QA 逐张复核 65/65 无 P1/P2；test ok · 201/201（rules 30 · ai 39 · app 60 · growth-view 9 · ui 28 · coach 20 · review 8 · progress 7；含 v1.7 AI 修复/时间档/段位/复盘/迁移断言）；uiSkins ok · test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板；verify ok · npm run verify PASS（v1.7.0）：6/6 全绿（文件/引擎导出面/201 测试/65 截图 dpr1/LAN 数据通道/feedback-report）
+- 健康数据 gitHead：7185333（当前 HEAD e375cb3，已过期：重新验证并更新 health.json）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.7.0（game）· v1.7.0 候选已实施并验收（AI 修复/�
 
 ## 9. 交接元数据
 
-- git：branch master · head e1d87ec · dirty true
+- git：branch master · head e375cb3 · dirty true
 - versions：xiangqi-master 1.7.0 · node 24
 - toolkit：game-forge 0.6.0
-- generatedAt：2026-12-05T02:15:49+08:00
-- stats：lines 103 · tokenEstimate 4159
+- generatedAt：2026-12-05T02:16:26+08:00
+- stats：lines 103 · tokenEstimate 4194
 
