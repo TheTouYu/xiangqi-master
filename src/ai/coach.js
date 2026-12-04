@@ -8,7 +8,9 @@
 //     3) buildHintLesson 生成中文教学 lesson。
 //     不修改 pos、不访问 DOM/存储；异常时返回 {move:null,lesson:null,stats:null,analysis:null}，不抛。
 //   buildHintLesson(pos, analysis, opts?) -> Lesson
-//     纯函数：同一 (pos, analysis) 输出确定；reasons 只由真实局面事实推导（不编造）。
+//     纯函数：同一 (pos, analysis, opts) 输出确定；reasons 只由真实局面事实推导（不编造）。
+//     v1.5-B（契约 §16.1）：增量返回 steps 推演（第 1 步=最佳着法，第 2-3 步=forecast 依序；
+//     逐步 applyMove 回放校验，非法/侧别不连续/记谱为空即截断，不编造）。
 //
 // 事实来源（契约 §14.1 允许的类别）：将军 / 吃子价值 / 将死 / 解围 / 护子 / 占线 / 活子；
 // 另外用 L10 搜索本身给出的 depth / topMoves 作为「理」类兜底事实（真实数据，不臆测）。
@@ -126,6 +128,7 @@ function safeLesson() {
       { icon: '理', text: '多算一步，再定行止' },
     ],
     line: [],
+    steps: [],
     tip: '局势不明时，先补好自己的棋形',
     phase: 'midgame',
     mate: null,
@@ -458,6 +461,65 @@ function buildLine(pos, best, analysis, player) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 双方推演（steps）：v1.5-B 增量字段，契约 §16.1                        */
+/* ------------------------------------------------------------------ */
+
+// 被吃子的中文名：没吃子返回 null；吃子用 rules.pieceLabel（与契约一致）。
+function capturedLabelOf(piece) {
+  if (!piece) return null;
+  try {
+    return rules.pieceLabel(piece) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+// 第 1 步 = analysis.best；第 2-3 步 = analysis.forecast 依序（最多 2 步）。
+// 每步在真实局面上用 applyMove 回放校验：非法 / 侧别不连续 / 记谱为空 => 截断，不编造后续。
+function buildSteps(pos, analysis) {
+  const steps = [];
+  const best = analysis && analysis.best ? analysis.best : null;
+  if (!best) return steps;
+  const forecast = analysis && Array.isArray(analysis.forecast) ? analysis.forecast : [];
+  const candidates = [{ from: best.from, to: best.to }].concat(forecast.slice(0, 2));
+  let cur = pos;
+  for (let i = 0; i < candidates.length && steps.length < 3; i++) {
+    const cand = candidates[i];
+    if (!cur || !cand) break;
+    const from = cand.from;
+    const to = cand.to;
+    if (!Number.isInteger(from) || !Number.isInteger(to)) break;
+    if (from < 0 || from > 89 || to < 0 || to > 89 || from === to) break;
+    if (i > 0 && cand.side && cand.side !== cur.turn) break; // 侧别不连续：不硬接
+    if (!cur.board[from]) break;
+    if (!isLegalHintMove(cur, from, to)) break;
+    const notation = safeChinese(cur, { from, to });
+    if (!notation) break;
+    const captured = cur.board[to];
+    const after = safeApply(cur, { from, to });
+    if (!after) break;
+    const mover = cur.turn === 'black' ? 'black' : 'red';
+    const status = safeStatus(after);
+    // check = 走子后新的行棋方（对方）被将军；mate = 对方被将死/困毙且走子方胜。
+    const check = status ? !!status.check : safeInCheck(after, after.turn);
+    const mate = !!(status && (status.status === 'checkmate' || status.status === 'stalemate')
+      && status.winner === mover);
+    steps.push({
+      side: mover,
+      from,
+      to,
+      notation,
+      captured: captured ? captured : null,
+      capturedLabel: capturedLabelOf(captured),
+      check,
+      mate,
+    });
+    cur = after;
+  }
+  return steps;
+}
+
+/* ------------------------------------------------------------------ */
 /* 对外：纯函数 buildHintLesson                                       */
 /* ------------------------------------------------------------------ */
 
@@ -468,6 +530,8 @@ function buildLine(pos, best, analysis, player) {
  * @param {{ply?:number}} [opts]
  * @returns {{from:number|null,to:number|null,notation:string,verdict:string,tags:string[],
  *   reasons:Array<{icon:string,text:string}>,line:Array<{side:string,notation:string}>,
+ *   steps:Array<{side:string,from:number,to:number,notation:string,captured:number|null,
+ *   capturedLabel:string|null,check:boolean,mate:boolean}>,
  *   tip:string,phase:string,mate:number|null,score:number}}
  */
 export function buildHintLesson(pos, analysis, opts) {
@@ -558,6 +622,7 @@ export function buildHintLesson(pos, analysis, opts) {
     const verdict = clip(makeVerdict({ mate, checkmate, stalemateWin, tags, score }), 16);
     const tip = clip(makeTip(tags, phase), 24);
     const line = buildLine(pos, { from, to }, analysis, player);
+    const steps = buildSteps(pos, analysis);
 
     return {
       from,
@@ -567,6 +632,7 @@ export function buildHintLesson(pos, analysis, opts) {
       tags,
       reasons,
       line,
+      steps,
       tip,
       phase,
       mate,

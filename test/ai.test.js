@@ -814,6 +814,77 @@ function assertLessonShape(lesson, label) {
   assert.ok(HINT_PHASES.includes(lesson.phase), label + ' phase ' + lesson.phase);
   assert.ok(lesson.mate === null || typeof lesson.mate === 'number', label + ' mate');
   assert.ok(Number.isFinite(lesson.score), label + ' score');
+  // v1.5-B 增量字段 steps（契约 §16.1）：0-3 步；有最佳着法时至少 1 步
+  assert.ok(Array.isArray(lesson.steps) && lesson.steps.length <= 3, label + ' steps<=3');
+  for (const s of lesson.steps) {
+    assert.ok(s && typeof s === 'object', label + ' step 对象');
+    assert.deepEqual(Object.keys(s).sort(),
+      ['captured', 'capturedLabel', 'check', 'from', 'mate', 'notation', 'side', 'to'],
+      label + ' step 字段集合');
+    assert.ok(s.side === 'red' || s.side === 'black', label + ' step side ' + s.side);
+    assert.ok(Number.isInteger(s.from) && Number.isInteger(s.to), label + ' step from/to 整数');
+    assert.ok(s.from >= 0 && s.from <= 89 && s.to >= 0 && s.to <= 89 && s.from !== s.to,
+      label + ' step from/to 范围');
+    assert.ok(typeof s.notation === 'string' && s.notation.length > 0, label + ' step notation');
+    assert.equal(typeof s.check, 'boolean', label + ' step check 布尔');
+    assert.equal(typeof s.mate, 'boolean', label + ' step mate 布尔');
+    if (s.captured === null) {
+      assert.equal(s.capturedLabel, null, label + ' 未吃子 capturedLabel 应为 null');
+    } else {
+      assert.ok(Number.isInteger(s.captured) && s.captured !== 0, label + ' step captured 编码');
+      assert.ok(typeof s.capturedLabel === 'string' && s.capturedLabel.length > 0, label + ' step capturedLabel');
+    }
+  }
+  if (lesson.from !== null) {
+    assert.ok(lesson.steps.length >= 1, label + ' 有最佳着法时 steps>=1');
+    assert.equal(lesson.steps[0].from, lesson.from, label + ' steps[0] = 最佳着法 from');
+    assert.equal(lesson.steps[0].to, lesson.to, label + ' steps[0] = 最佳着法 to');
+    assert.equal(lesson.steps[0].notation, lesson.notation, label + ' steps[0] 记谱 = lesson.notation');
+  } else {
+    assert.deepEqual(lesson.steps, [], label + ' 降级 steps=[]');
+  }
+}
+
+// lesson 全文（用于 phase 文案断言：midgame/endgame 不得出现「开局」）
+function lessonFullText(lesson) {
+  const parts = [lesson.verdict, lesson.tip, lesson.notation];
+  for (const r of lesson.reasons || []) parts.push(r.text);
+  for (const s of lesson.steps || []) parts.push(s.notation);
+  return parts.join('|');
+}
+
+// steps 语义校验（契约 §16.1）：逐手在真实局面上回放，与 applyMove / getGameStatus 结果逐项对齐
+function assertStepsReplay(pos, analysis, lesson, label) {
+  const steps = lesson.steps;
+  assert.ok(Array.isArray(steps) && steps.length >= 1 && steps.length <= 3, label + ' steps 1-3');
+  const forecast = Array.isArray(analysis.forecast) ? analysis.forecast : [];
+  assert.ok(steps.length <= 1 + Math.min(2, forecast.length), label + ' steps 最多 最佳着法+forecast 2 步');
+  assert.equal(steps[0].from, analysis.best.from, label + ' steps[0] = analysis.best');
+  assert.equal(steps[0].to, analysis.best.to, label + ' steps[0] = analysis.best');
+  let cur = pos;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    assert.equal(step.side, cur.turn, label + ' steps[' + i + '] 侧别 = 真实行棋方');
+    if (i > 0) {
+      assert.notEqual(step.side, steps[i - 1].side, label + ' steps 侧别交替');
+      assert.equal(step.from, forecast[i - 1].from, label + ' steps[' + i + '] from = forecast[' + (i - 1) + ']');
+      assert.equal(step.to, forecast[i - 1].to, label + ' steps[' + i + '] to = forecast[' + (i - 1) + ']');
+    }
+    assert.ok(isLegal(cur, step), label + ' steps[' + i + '] 着法合法');
+    const raw = cur.board[step.to];
+    assert.equal(step.captured, raw === 0 ? null : raw, label + ' steps[' + i + '] captured = 走子前目标格棋子');
+    assert.equal(step.capturedLabel, raw === 0 ? null : rules.pieceLabel(raw),
+      label + ' steps[' + i + '] capturedLabel = pieceLabel(captured)');
+    assert.equal(step.notation, rules.moveToChinese(cur, { from: step.from, to: step.to }),
+      label + ' steps[' + i + '] 记谱真实');
+    const after = applyMove(cur, step);
+    assert.equal(step.check, rules.isInCheck(after, after.turn),
+      label + ' steps[' + i + '] check = 走子后新行棋方被将军');
+    const status = rules.getGameStatus(after);
+    const mate = (status.status === 'checkmate' || status.status === 'stalemate') && status.winner === cur.turn;
+    assert.equal(step.mate, mate, label + ' steps[' + i + '] mate = 对方被将死/困毙且走子方胜');
+    cur = after;
+  }
 }
 
 test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性 / 事实一致', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
@@ -845,8 +916,11 @@ test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性
     const analysis = makeAnalysis(c.pos, c.best);
     const a = buildHintLesson(c.pos, analysis);
     const b = buildHintLesson(c.pos, analysis);
-    assert.deepEqual(a, b, label + '：同 (pos, analysis) 输出必须确定');
+    assert.deepEqual(a, b, label + '：同 (pos, analysis) 输出必须确定（含 steps）');
     assertLessonShape(a, label);
+    assertStepsReplay(c.pos, analysis, a, label);
+    const stepsAgain = buildHintLesson(c.pos, analysis).steps;
+    assert.deepEqual(stepsAgain, a.steps, label + '：两步调用 steps 完全相同');
     assert.equal(a.from, c.best.from, label + ' from = 最佳着法');
     assert.equal(a.to, c.best.to, label + ' to = 最佳着法');
     assert.equal(a.score, c.best.score, label + ' score 透传分析');
@@ -857,6 +931,9 @@ test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性
     if (label === '吃子') {
       assert.ok(a.tags.includes('得子'), '安全吃子应打「得子」，tags=' + a.tags.join(','));
       assert.ok(texts.includes('车'), '吃子理由必须点出被吃的黑车，实为 ' + texts);
+      assert.equal(a.steps.length, 1, '吃子：无 forecast => steps 只含最佳着法');
+      assert.equal(a.steps[0].captured, PIECES.r, '吃子：captured = 走子前目标格黑车编码');
+      assert.equal(a.steps[0].capturedLabel, rules.pieceLabel(PIECES.r), '吃子：capturedLabel = pieceLabel(黑车)');
     } else if (label === '兑子') {
       // 可能被吃回的吃子：如实说「兑子抢先」，不得打「得子」夸大
       assert.ok(texts.includes('兑子'), '兑子理由必须说「兑子」，实为 ' + texts);
@@ -867,6 +944,8 @@ test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性
       assert.ok(isCheck(after), '将军着法走完对手应被将');
       assert.ok(a.tags.includes('先手'), '将军应打「先手」，tags=' + a.tags.join(','));
       assert.ok(texts.includes('将'), '将军理由必须包含「将」，实为 ' + texts);
+      assert.equal(a.steps[0].check, true, '将军：走子后对方被将军');
+      assert.equal(a.steps[0].mate, false, '将军：非将死');
     } else if (label === '解围') {
       assert.ok(a.tags.includes('解围'), '被将军时应打「解围」，tags=' + a.tags.join(','));
       assert.ok(texts.includes('解'), '解围理由必须包含「解」，实为 ' + texts);
@@ -874,6 +953,8 @@ test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性
       assert.ok(a.tags.includes('成杀'), '将死应打「成杀」，tags=' + a.tags.join(','));
       assert.ok(texts.includes('将死'), '将死理由必须包含「将死」，实为 ' + texts);
       assert.equal(a.mate, 1);
+      assert.equal(a.steps[0].check, true, '将死：走子后对方被将军');
+      assert.equal(a.steps[0].mate, true, '将死：mate 标记为真');
     }
   }
 
@@ -884,6 +965,14 @@ test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性
   assert.equal(buildHintLesson(capture.pos, capAnalysis, { ply: 60 }).phase, 'endgame');
   // 无 ply 时用 fullmove / 子力估算：将死残局不应被判成开局
   assert.equal(buildHintLesson(mate.pos, makeAnalysis(mate.pos, mate.best)).phase, 'endgame');
+
+  // phase 文案不回归（契约 §15.7）：midgame/endgame 的 lesson 全文不得出现「开局」
+  const midLesson = buildHintLesson(capture.pos, capAnalysis, { ply: 20 });
+  assert.equal(midLesson.phase, 'midgame');
+  assert.ok(!lessonFullText(midLesson).includes('开局'), 'midgame lesson 全文不得出现「开局」');
+  const endLesson = buildHintLesson(mate.pos, makeAnalysis(mate.pos, mate.best));
+  assert.equal(endLesson.phase, 'endgame');
+  assert.ok(!lessonFullText(endLesson).includes('开局'), 'endgame lesson 全文不得出现「开局」');
 });
 
 test('军师 lesson：脏数据/异常降级为安全 lesson，不抛', () => {
@@ -899,6 +988,7 @@ test('军师 lesson：脏数据/异常降级为安全 lesson，不抛', () => {
     assert.deepEqual(lesson.tags, ['稳势'], '降级 tags');
     assert.ok(lesson.reasons.length >= 2 && lesson.reasons.length <= 3, '降级 reasons 2-3');
     assert.deepEqual(lesson.line, [], '降级无预计变化');
+    assert.deepEqual(lesson.steps, [], '降级 steps 必为空数组（不编造推演）');
     assert.ok(HINT_PHASES.includes(lesson.phase));
     assert.equal(lesson.mate, null);
     assert.equal(lesson.score, 0);
@@ -927,6 +1017,12 @@ test('analyzeHint：L10 分析 / forecast 逐手合法且侧别交替 / lesson �
     for (const k of ['score', 'depth', 'nodes', 'timeMs', 'mate']) {
       assert.ok(k in mateHint.stats, 'stats 字段 ' + k);
     }
+    // steps：一步杀只有最佳着法 1 步；逐项与真实 applyMove 结果一致
+    assert.equal(mateHint.lesson.steps.length, 1, '将死局面没有应手 => steps 只含最佳着法');
+    assertStepsReplay(matePos, mateHint.analysis, mateHint.lesson, 'analyzeHint 一步杀');
+    // 同源一致：同一 analysis 交给 buildHintLesson，lesson（含 steps）必须完全一致
+    assert.deepEqual(buildHintLesson(matePos, mateHint.analysis), mateHint.lesson,
+      'analyzeHint 的 lesson 必须与 buildHintLesson(pos, analysis) 同源一致');
 
     // 两步杀：forecast = 对手最可能应手 + 我方后续；逐手在真实局面上合法、侧别交替
     const mate2Pos = rules.parseFen(HINT_MATE2_FEN);
@@ -946,6 +1042,15 @@ test('analyzeHint：L10 分析 / forecast 逐手合法且侧别交替 / lesson �
     for (const step of mate2Hint.lesson.line) {
       assert.ok(step.side === 'red' || step.side === 'black');
     }
+    // steps：最佳着法 + 全部 forecast 依序；末步即杀 => check/mate 为真
+    assert.equal(mate2Hint.lesson.steps.length, 1 + mate2Hint.analysis.forecast.length,
+      'steps = 最佳着法 + forecast 全部步');
+    assertStepsReplay(mate2Pos, mate2Hint.analysis, mate2Hint.lesson, 'analyzeHint 两步杀');
+    const lastStep = mate2Hint.lesson.steps[mate2Hint.lesson.steps.length - 1];
+    assert.equal(lastStep.check, true, '两步杀末步走完应将');
+    assert.equal(lastStep.mate, true, '两步杀末步走完应成杀');
+    assert.deepEqual(buildHintLesson(mate2Pos, mate2Hint.analysis), mate2Hint.lesson,
+      'analyzeHint 两步杀 lesson 与 buildHintLesson 同源一致');
   });
 
 test('worker coach：{type:coach} 回复 coach:true + lesson/stats；cancel/error 语义不变',
@@ -972,6 +1077,64 @@ test('worker coach：{type:coach} 回复 coach:true + lesson/stats；cancel/erro
     assert.equal(bad.type, 'error');
     // 未知 type 忽略
     assert.equal(handleWorkerMessage({ id: 80, type: 'nope' }), null);
+  });
+
+test('军师推演 steps：最佳着法 + forecast 依序 / 回放校验 / 非法即截断 / 确定性',
+  { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+    // 起始局面：取真实合法着法构造「红-黑-红」三步推演（不新增搜索）
+    const pos = parseFen(START_FEN);
+    const redMoves = legalMoveList(pos);
+    const best = { from: (redMoves[0] / 100) | 0, to: redMoves[0] % 100 };
+    const afterBest = applyMove(pos, best);
+    const blackMoves = legalMoveList(afterBest);
+    const f1 = { side: 'black', from: (blackMoves[0] / 100) | 0, to: blackMoves[0] % 100 };
+    const afterF1 = applyMove(afterBest, f1);
+    const redMoves2 = legalMoveList(afterF1);
+    const f2 = { side: 'red', from: (redMoves2[0] / 100) | 0, to: redMoves2[0] % 100 };
+    const afterF2 = applyMove(afterF1, f2);
+    const blackMoves2 = legalMoveList(afterF2);
+    const f3 = { side: 'black', from: (blackMoves2[0] / 100) | 0, to: blackMoves2[0] % 100 };
+
+    const analysis = makeAnalysis(pos, best, { forecast: [f1, f2] });
+    const lesson = buildHintLesson(pos, analysis);
+    const again = buildHintLesson(pos, analysis);
+    assert.deepEqual(lesson, again, '同 (pos, analysis) steps 必须确定');
+    assertLessonShape(lesson, '推演');
+    assertStepsReplay(pos, analysis, lesson, '推演');
+    assert.equal(lesson.steps.length, 3, '最佳着法 + forecast 2 步 = 3 步');
+    assert.deepEqual(lesson.steps.map((s) => s.side), ['red', 'black', 'red'], '侧别交替');
+
+    // 非法着法：截断，不编造后续（第 2 步的 from 是黑车，红方不可动 => 非法）
+    const badFirst = buildHintLesson(pos, makeAnalysis(pos, best, { forecast: [{ side: 'black', from: 0, to: 1 }] }));
+    assert.equal(badFirst.steps.length, 1, 'forecast 首步非法 => 只保留最佳着法');
+    assert.equal(badFirst.steps[0].from, best.from);
+    const badSecond = buildHintLesson(pos, makeAnalysis(pos, best, { forecast: [f1, { side: 'red', from: 0, to: 1 }] }));
+    assert.equal(badSecond.steps.length, 2, 'forecast 第 2 步非法 => 截断为 2 步');
+    assert.deepEqual(badSecond.steps, lesson.steps.slice(0, 2), '合法前缀与完整推演一致');
+
+    // 侧别不连续：不硬接
+    const wrongSide = Object.assign({}, f1, { side: 'red' });
+    const badSide = buildHintLesson(pos, makeAnalysis(pos, best, { forecast: [wrongSide] }));
+    assert.equal(badSide.steps.length, 1, 'forecast 侧别不连续 => 截断');
+
+    // 超过 2 条 forecast：第 3 步起不参与推演
+    const threeLesson = buildHintLesson(pos, makeAnalysis(pos, best, { forecast: [f1, f2, f3] }));
+    assert.equal(threeLesson.steps.length, 3, 'steps 最多 3 步（忽略 forecast 第 3 步）');
+    assert.deepEqual(threeLesson.steps, lesson.steps, 'forecast 第 3 步不参与 steps');
+
+    // 后手吃子：第 2 步 captured/capturedLabel 与真实局面一致
+    const cap2Pos = parseFen('4k4/9/9/9/9/9/4P4/N8/r8/3K5 w - - 0 1');
+    const cap2Best = { from: 58, to: 49 };
+    const cap2F1 = { side: 'black', from: 72, to: 63 };
+    assert.ok(isLegal(cap2Pos, cap2Best), '前提：红兵 58->49 合法');
+    assert.ok(isLegal(applyMove(cap2Pos, cap2Best), cap2F1), '前提：黑车可吃红马');
+    const cap2Analysis = makeAnalysis(cap2Pos, cap2Best, { forecast: [cap2F1] });
+    const cap2Lesson = buildHintLesson(cap2Pos, cap2Analysis);
+    assertStepsReplay(cap2Pos, cap2Analysis, cap2Lesson, '后手吃子');
+    assert.equal(cap2Lesson.steps[1].captured, PIECES.N, '第 2 步 captured = 走子前红马编码');
+    assert.equal(cap2Lesson.steps[1].capturedLabel, rules.pieceLabel(PIECES.N), 'capturedLabel = pieceLabel(红马)');
+    assert.equal(cap2Lesson.steps[1].check, false, '黑车吃马不将军');
+    assert.equal(cap2Lesson.steps[1].mate, false, '黑车吃马不成杀');
   });
 
 test('findBestMove 默认零变化；topMoves 只追加返回字段、不改变选择', () => {
