@@ -1218,3 +1218,45 @@ test('选关页：成长面板/成长热区在压缩行高后仍可打开关闭�
   assert.equal(scene.debug.growthInfo().open, false);
   assert.doesNotThrow(() => { for (let i = 0; i < 3; i += 1) { game.step(1 / 60); game.render(); } });
 });
+
+test('选关页：底部段位行不重复第二行「新手期」，已复盘阶才显示成长阶段', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.progress.recordWin(1);
+  app.progress.recordWin(2);
+  app.progress.recordMatch({
+    levelId: 3, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, timeControl: 'fast', day: '2026-12-01',
+  });
+  app.go('levels');
+  for (let i = 0; i < 12; i += 1) game.step(1 / 60);
+  game.render();
+  const rows = game.scene.debug.levelsInfo().rows;
+  // L1-L3 新手期：第二行胶囊已写「新手期 · 不施压」，底部段位行不再重复同一个词
+  for (const id of [1, 2, 3]) {
+    assert.equal(rows[id - 1].growthLine, false, '第 ' + id + ' 阶底部不应重复「新手期」');
+    assert.equal(rows[id - 1].growthLabel, '');
+    // 但 III + 段条 + points/300 仍完整保留
+    assert.equal(rows[id - 1].bars.length, 3);
+    assert.ok(rows[id - 1].roman);
+    assert.ok(rows[id - 1].points >= 0);
+  }
+  // 锁定阶不显示成长阶段
+  for (const id of [4, 10]) assert.equal(rows[id - 1].growthLine, false);
+
+  // 已复盘（learnable）阶：成长阶段与第二行不同（如「渐入佳境」），底部应显示
+  const second = await boot();
+  const g2 = second.game;
+  const app2 = second.app;
+  app2.progress.reset('all');
+  for (let id = 1; id <= 5; id += 1) app2.progress.recordWin(id);
+  app2.progress.setAiMemory(6, { reviews: 2, lines: [], badMoves: [], motif: { key: 'mabao', label: '马后炮' } });
+  app2.go('levels');
+  for (let i = 0; i < 12; i += 1) g2.step(1 / 60);
+  g2.render();
+  const rows2 = g2.scene.debug.levelsInfo().rows;
+  assert.equal(rows2[5].status, 'challenge', '第 6 阶应已解锁');
+  assert.equal(rows2[5].growthLine, true, '已复盘阶底部应显示成长阶段');
+  assert.ok(rows2[5].growthLabel && rows2[5].growthLabel !== '新手期',
+    '成长阶段文案不应与第二行重复：' + rows2[5].growthLabel);
+  assert.doesNotThrow(() => g2.render());
+});

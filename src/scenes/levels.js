@@ -643,7 +643,11 @@ export function createLevelSelectScene(game) {
     });
 
     // v1.3 成长阶段细条：段位信息右侧剩余空间（给「落子无悔」让位）。
-    if (unlocked && view) {
+    // v1.7-C 去重：L1-L3 第二行胶囊已写「新手期·不施压」、关闭时也已写「成长关闭」，
+    // 底部不再重复同一个词（v1.5 手风重复同类问题）；L4+ 已复盘/阶段变化时才显示。
+    const stage = unlocked && view ? stageMeta(view, unlocked) : null;
+    const stageDuplicated = !!stage && (stage.key === 'rookie' || stage.key === 'off');
+    if (unlocked && view && stage && !stageDuplicated) {
       const labelX = ptsX + measure(ctx, ptsText, 6.6, 600) + 10;
       const barEnd = tag ? tag.x - 6 : b.x + b.w - 48;
       if (barEnd - labelX > 34) {
@@ -1078,6 +1082,10 @@ export function createLevelSelectScene(game) {
           fill: clamp((pts - k * SEG_SIZE) / SEG_SIZE),
         });
       }
+      // 底部行是否再画成长阶段（与第二行胶囊去重：新手期/成长关闭不重复）。
+      const view = views[i] || null;
+      const stage = unlocked && view ? stageMeta(view, unlocked) : null;
+      const growthLine = !!(stage && stage.key !== 'rookie' && stage.key !== 'off');
       rows.push({
         levelId: id,
         rect: { x: b.x, y: b.y, w: b.w, h: b.h },
@@ -1092,6 +1100,10 @@ export function createLevelSelectScene(game) {
         bars,
         lockHint: unlocked ? '' : (id > 1 ? '通关第 ' + (id - 1) + ' 阶解锁' : '完成前序棋阶解锁'),
         growthRect: growthRect(i),
+        // v1.7-C：底部成长阶段去重状态（快照/E2E 断言：L1-L3 新手期不应重复）。
+        growthStage: stage ? stage.key : '',
+        growthLabel: growthLine && stage ? stage.label : '',
+        growthLine,
       });
     }
     return {
