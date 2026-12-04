@@ -279,7 +279,10 @@ function isMain() {
 }
 
 if (isMain()) {
-  const server = createDevServer();
+  // 验收/自动化场景：DEV_WATCH=0 关闭 live-reload 文件监听，避免截图/测试产物写入触发页面重载，
+  // 让 browser E2E 与 snapshot 全量渲染可以并行执行（默认仍开启）。
+  const watchFiles = process.env.DEV_WATCH !== '0';
+  const server = createDevServer({ watchFiles });
   server.on('error', (error) => {
     if (error && error.code === 'EADDRINUSE') {
       console.error('端口 ' + PORT + ' 已被占用，换端口：PORT=' + (PORT + 1) + ' npm run dev');
@@ -294,5 +297,6 @@ if (isMain()) {
     console.log('  工作室: http://127.0.0.1:' + PORT + '/studio/');
     console.log('  健康:   http://127.0.0.1:' + PORT + '/__health');
     console.log('  引擎:   ' + FORGE);
+    console.log('  监听:   ' + (watchFiles ? '开启（live-reload）' : '已关闭（DEV_WATCH=0，验收模式）'));
   });
 }

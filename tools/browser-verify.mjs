@@ -173,6 +173,14 @@ async function main() {
   const beforeUnlock = await page.evaluate(() => window.__APP__.progress.unlocked);
   // 清空成就/收藏，让结算仪式里的「成就解锁 / 新外观」真实出现（也验证 reset('all')）
   await page.evaluate(() => window.__APP__.progress.reset('all'));
+  // v1.5-B（契约 §16.4）：条件曲线拉长后第 3 局胜利才解锁第一件外观（水墨宣纸）—— 先补 2 局胜，
+  // 并把前置两局的未读标为已看，保证「本局收获」只统计本局、看完后未读归零。
+  await page.evaluate(() => {
+    const p = window.__APP__.progress;
+    p.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-03' });
+    p.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-03' });
+    p.markAllSeen();
+  });
   await page.evaluate(() => window.__GAME__.scene.debug.finish('win'));
   await page.evaluate(() => window.__GAME__.scene.debug.setAutoRewards(false)); // 手动控制收获弹层便于断言
   await page.waitForTimeout(1400);
@@ -383,6 +391,10 @@ async function main() {
     const app = window.__APP__;
     app.progress.reset('all');
     for (let id = 1; id <= 6; id += 1) app.progress.recordWin(id);
+    // v1.5-B（契约 §16.4）：单局最多解锁 1 件外观 + 条件曲线拉长 —— 继续多打几局把更高稀有度的鎏金蟠龙补出来
+    for (let i = 0; i < 20 && !app.progress.cosmetics.owned.includes('frame.gold'); i += 1) {
+      app.progress.recordMatch({ levelId: 1 + (i % 6), kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-03' });
+    }
     app.progress.equipCosmetic('board.ink');
     app.progress.equipCosmetic('piece.porcelain');
     app.progress.equipCosmetic('frame.gold');
@@ -532,6 +544,337 @@ async function main() {
   console.log('导出最近一局 moves:', JSON.stringify(exported));
   if (!Array.isArray(exported.moves) || exported.moves.length !== 2) errors.push('导出数据最近一局 moves 长度应为 2: ' + JSON.stringify(exported));
   else if (!exported.moves.some((m) => /[炮马兵车相仕帅]/.test(String(m)))) errors.push('导出 moves 应为中文记谱: ' + JSON.stringify(exported.moves));
+
+  // ===========================================================================
+  // v1.5-B 批次 B（契约 §16.7）：军师 3 步推演 / 战报大字 / 对局动效 / 特效皮肤 /
+  // 收藏「特效」分类 + 设置第 5 行 / 结算单局最多 1 件外观 + 下一件外观进度。
+  // 坐标一律由 debug 钩子给出（重播/收起热区、分类/卡片/开关 rect），不硬编码易碎布局坐标。
+  // ===========================================================================
+  const B_CHECK_GIVE_FEN = '4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1';
+  const B_CHECK_TAKE_FEN = '4k4/9/9/9/9/9/9/9/r8/4K4 b - - 0 1';
+  const B_CAPTURE_FEN = '3k5/9/9/9/9/R3n4/9/9/9/4K4 w - - 0 1';
+  const B_MATE_FEN = '3k5/9/2R1R4/9/9/9/9/9/9/4K4 w - - 0 1';
+  const B_RESULT_MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
+  // 3 步双方推演 lesson（与 src/ai/coach.js 的 Lesson 形状一致；①炮二平五 ②马8进7 ③马二进三）
+  const B_COACH_LESSON = {
+    from: 70, to: 67, notation: '炮二平五', verdict: '抢占中路，先手在握',
+    tags: ['制中', '先手'],
+    reasons: [
+      { icon: '攻', text: '炮镇中路，遥指中军' },
+      { icon: '理', text: '引擎推演 9 层，此手最稳' },
+    ],
+    line: [{ side: 'black', notation: '马8进7' }],
+    tip: '车炮占要道，威力才发挥',
+    phase: 'opening', mate: null, score: 40,
+    steps: [
+      { side: 'red', from: 70, to: 67, notation: '炮二平五', captured: null, capturedLabel: null, check: false, mate: false },
+      { side: 'black', from: 7, to: 24, notation: '马8进7', captured: null, capturedLabel: null, check: false, mate: false },
+      { side: 'red', from: 88, to: 69, notation: '马二进三', captured: null, capturedLabel: null, check: false, mate: false },
+    ],
+  };
+
+  // 进入干净的第 3 阶对局（当前可能停在上一步的结算态；startMatch 会重新 enter）
+  await page.evaluate(() => window.__APP__.startMatch(3));
+  await page.waitForTimeout(900);
+  let bScene = await page.evaluate(() => window.__GAME__.sceneName);
+  if (bScene !== 'play') {
+    await page.evaluate(() => window.__APP__.go('play'));
+    await page.waitForTimeout(800);
+    bScene = await page.evaluate(() => window.__GAME__.sceneName);
+  }
+  if (bScene !== 'play') throw new Error('v1.5-B 无法进入对局场景: ' + bScene);
+  const bLevel = await page.evaluate(() => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setAutoAi(false);
+    scene.debug.setAnimating(false);
+    scene.debug.setGuideSeen(true);
+    scene.debug.setLevel(3);
+    return scene.debug.status().levelId;
+  });
+  if (bLevel !== 3) errors.push('v1.5-B 对局应停在第 3 阶，实际 ' + bLevel);
+
+  // (1) 军师推演：lesson.steps=3 → 固定揭示 ①②③ → 重播热区可重播 → 点面板收起
+  const forecast0 = await page.evaluate((lesson) => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.loadFen('rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1');
+    dbg.playUserMove(70, 67); // 炮二平五
+    dbg.playUserMove(7, 24);  // 马8进7
+    dbg.setCoach(lesson, 2);
+    const info = dbg.forecastInfo();
+    return {
+      steps: info.steps, reveal: info.reveal, forced: info.forced, title: info.title,
+      replay: info.replay, dismiss: info.dismiss,
+      stepsData: info.stepsData.map((s) => s.side + ':' + s.notation),
+      coachOpen: dbg.rulesInfo().coachOpen,
+    };
+  }, B_COACH_LESSON);
+  console.log('v1.5-B 军师推演:', JSON.stringify({ steps: forecast0.steps, title: forecast0.title, replay: forecast0.replay, dismiss: forecast0.dismiss, stepsData: forecast0.stepsData }));
+  if (forecast0.steps !== 3) errors.push('军师推演层未识别 3 步 steps: ' + JSON.stringify(forecast0.stepsData));
+  if (!forecast0.coachOpen) errors.push('setCoach(lesson) 后底部面板未打开');
+  if (forecast0.title !== '军师推演 · 3 步') errors.push('推演层标题异常: ' + forecast0.title);
+  if (!forecast0.replay || forecast0.replay.w < 30) errors.push('推演层缺少可点「重播推演」热区: ' + JSON.stringify(forecast0.replay));
+  const bReveals = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    const out = [];
+    for (const n of [1, 2, 3]) { dbg.setForecastReveal(n); out.push(dbg.forecastInfo().reveal); }
+    return out;
+  });
+  console.log('推演揭示步数:', JSON.stringify(bReveals));
+  if (bReveals[0] !== 1 || bReveals[1] !== 2 || bReveals[2] !== 3) errors.push('setForecastReveal 1/2/3 揭示步数异常: ' + JSON.stringify(bReveals));
+  await tap(forecast0.replay.x + forecast0.replay.w / 2, forecast0.replay.y + forecast0.replay.h / 2, 150); // 点「重播推演」
+  const bReplay = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    const info = dbg.forecastInfo();
+    return { forced: info.forced, reveal: info.reveal, steps: info.steps, coachOpen: dbg.rulesInfo().coachOpen };
+  });
+  console.log('推演重播:', JSON.stringify(bReplay));
+  if (bReplay.forced !== null) errors.push('点「重播推演」后 forced 应恢复 null（时间驱动）: ' + JSON.stringify(bReplay));
+  if (!bReplay.coachOpen || bReplay.steps !== 3) errors.push('重播后军师推演不应关闭: ' + JSON.stringify(bReplay));
+  if (bReplay.reveal >= 3) errors.push('点「重播推演」后揭示应从 ① 重新开始（reveal<3）: ' + JSON.stringify(bReplay));
+  await page.evaluate(() => window.__GAME__.scene.debug.setForecastReveal(3)); // 截图固定为 3 步全亮
+  await page.waitForTimeout(120);
+  await shot('10-forecast-step3');
+  const forecastDismiss = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    return { dismiss: dbg.forecastInfo().dismiss, coachOpen: dbg.rulesInfo().coachOpen };
+  });
+  if (forecastDismiss.dismiss) await tap(forecastDismiss.dismiss.x + forecastDismiss.dismiss.w / 2, forecastDismiss.dismiss.y + forecastDismiss.dismiss.h / 2, 250);
+  const bForecastClosed = await page.evaluate(() => ({
+    coachOpen: window.__GAME__.scene.debug.rulesInfo().coachOpen,
+    steps: window.__GAME__.scene.debug.forecastInfo().steps,
+  }));
+  console.log('推演收起:', JSON.stringify(bForecastClosed));
+  if (bForecastClosed.coachOpen || bForecastClosed.steps !== 0) errors.push('点面板收起后军师推演未关闭: ' + JSON.stringify(bForecastClosed));
+
+  // (2) 战报大字：真实走子触发 将军「将！」/ 被将「解将！」/ 吃大子「吃！」/ 绝杀「绝杀！」
+  const B_BATTLES = [
+    { key: 'check-give', fen: B_CHECK_GIVE_FEN, from: 45, to: 49, kind: 'check-give', big: '将！' },
+    { key: 'check-take', fen: B_CHECK_TAKE_FEN, from: 72, to: 76, kind: 'check-take', big: '解将！' },
+    { key: 'capture', fen: B_CAPTURE_FEN, from: 45, to: 49, kind: 'capture', big: '吃！' },
+    { key: 'mate', fen: B_MATE_FEN, from: 20, to: 21, kind: 'mate', big: '绝杀！' },
+  ];
+  for (const cs of B_BATTLES) {
+    const b = await page.evaluate((c) => {
+      const dbg = window.__GAME__.scene.debug;
+      dbg.setAutoAi(false);
+      dbg.setAnimating(false);
+      dbg.loadFen(c.fen);
+      dbg.battleClear();
+      const ok = dbg.playUserMove(c.from, c.to);
+      const info = dbg.battleInfo();
+      return {
+        ok,
+        kind: info.active ? info.active.kind : null,
+        big: info.active ? info.active.big : null,
+        small: info.active ? info.active.small : null,
+        reduced: info.reduced,
+        effect: info.effect,
+        shake: info.shake,
+        result: dbg.status().result,
+      };
+    }, cs);
+    console.log('战报[' + cs.key + ']:', JSON.stringify({ ok: b.ok, kind: b.kind, big: b.big, small: b.small, reduced: b.reduced, shake: b.shake }));
+    if (!b.ok) errors.push('战报用例 ' + cs.key + ' 真实走子被拒绝');
+    if (b.kind !== cs.kind || b.big !== cs.big) errors.push('战报用例 ' + cs.key + ' 大字/类型异常: ' + JSON.stringify({ kind: b.kind, big: b.big }));
+    if (b.reduced !== false) errors.push('默认开动效时 battleInfo().reduced 应为 false: ' + JSON.stringify(b));
+    if (!b.shake || ['x', 'y', 'rot'].some((k) => typeof b.shake[k] !== 'number')) errors.push('战报抖动应含数值 x/y/rot: ' + JSON.stringify(b.shake));
+    else if (Math.abs(b.shake.x) + Math.abs(b.shake.y) + Math.abs(b.shake.rot) === 0) errors.push('默认动效下战报抖动不应恒为 0: ' + JSON.stringify(b.shake));
+    if (cs.key === 'mate' && (!b.result || b.result.kind !== 'win')) errors.push('绝杀后结算 kind 应为 win: ' + JSON.stringify(b.result));
+    await page.waitForTimeout(80);
+    await shot('10-battle-' + cs.key);
+  }
+
+  // (3) 对局动效开关：关闭 → reduced=true、shake 恒 0、effectInfo().motion=false；再开回 true
+  const bMotionOff = await page.evaluate(() => {
+    const scene = window.__GAME__.scene;
+    const dbg = scene.debug;
+    window.__APP__.settings.setMotion(false);
+    dbg.setLevel(3);
+    dbg.battleClear();
+    dbg.battleFx('check-give'); // 确定性注入一条战报（不依赖对局时序）
+    const bi = dbg.battleInfo();
+    return {
+      reduced: bi.reduced, shake: bi.shake, kind: bi.active ? bi.active.kind : null,
+      effect: dbg.effectInfo(), hudMotion: dbg.hudInfo().motion,
+    };
+  });
+  console.log('关闭对局动效:', JSON.stringify(bMotionOff));
+  if (bMotionOff.reduced !== true) errors.push('关闭「对局动效」后 battleInfo().reduced 应为 true: ' + JSON.stringify(bMotionOff));
+  if (!bMotionOff.shake || bMotionOff.shake.x !== 0 || bMotionOff.shake.y !== 0 || bMotionOff.shake.rot !== 0) errors.push('关闭「对局动效」后抖动应恒为 {0,0,0}: ' + JSON.stringify(bMotionOff.shake));
+  if (!bMotionOff.effect || bMotionOff.effect.motion !== false) errors.push('关闭「对局动效」后 effectInfo().motion 应为 false: ' + JSON.stringify(bMotionOff.effect));
+  if (bMotionOff.hudMotion !== false) errors.push('关闭「对局动效」后 hudInfo().motion 应为 false: ' + JSON.stringify(bMotionOff.hudMotion));
+  if (bMotionOff.kind !== 'check-give') errors.push('关闭动效时注入的战报未生效: ' + JSON.stringify(bMotionOff.kind));
+  await shot('10-battle-reduced');
+  const bMotionOn = await page.evaluate(() => {
+    const scene = window.__GAME__.scene;
+    const dbg = scene.debug;
+    window.__APP__.settings.setMotion(true);
+    dbg.battleClear();
+    dbg.battleFx('mate');
+    const bi = dbg.battleInfo();
+    return { reduced: bi.reduced, motion: dbg.effectInfo().motion, kind: bi.active ? bi.active.kind : null };
+  });
+  console.log('恢复对局动效:', JSON.stringify(bMotionOn));
+  if (bMotionOn.reduced !== false || bMotionOn.motion !== true) errors.push('重新开启「对局动效」后 reduced/motion 未恢复: ' + JSON.stringify(bMotionOn));
+
+  // (4) 特效皮肤：累计吃子 20 解锁「墨溅」fx.ink → 装备 → 真实战报 effectInfo().applied 生效 → 换回「闪击」
+  const bInk = await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.progress.recordMatch({ levelId: 1, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, captures: 20, mateDelivered: false, checked: 0, day: '2026-12-01' });
+    const owned = app.progress.cosmetics.owned.includes('fx.ink');
+    const equipOk = app.progress.equipCosmetic('fx.ink');
+    return { owned, equipOk, equipped: app.progress.cosmetics.equipped.effect };
+  });
+  console.log('解锁/装备特效皮肤:', JSON.stringify(bInk));
+  if (!bInk.owned) errors.push('累计吃子 20 未解锁「墨溅」fx.ink');
+  if (!bInk.equipOk || bInk.equipped !== 'fx.ink') errors.push('装备 fx.ink 失败: ' + JSON.stringify(bInk));
+  const bInkApplied = await page.evaluate((fen) => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setLevel(3);
+    dbg.loadFen(fen);
+    dbg.battleClear();
+    const ok = dbg.playUserMove(45, 49);
+    const bi = dbg.battleInfo();
+    return { ok, kind: bi.active ? bi.active.kind : null, effect: bi.effect, applied: dbg.effectInfo().applied, equipped: dbg.effectInfo().equipped };
+  }, B_CHECK_GIVE_FEN);
+  console.log('特效皮肤生效:', JSON.stringify(bInkApplied));
+  if (!bInkApplied.ok) errors.push('特效皮肤用例真实走子被拒绝');
+  if (bInkApplied.applied !== 'fx.ink' || bInkApplied.effect !== 'fx.ink') errors.push('战报未使用已装备特效皮肤 fx.ink: ' + JSON.stringify(bInkApplied));
+  await shot('10-battle-ink');
+  const bFlash = await page.evaluate(() => {
+    const app = window.__APP__;
+    const ok = app.progress.equipCosmetic('fx.flash');
+    const dbg = window.__GAME__.scene.debug;
+    dbg.battleClear();
+    dbg.battleFx('check-give');
+    return { ok, applied: dbg.effectInfo().applied, battleEffect: dbg.battleInfo().effect, hudEffect: dbg.hudInfo().effect };
+  });
+  console.log('切回默认特效:', JSON.stringify(bFlash));
+  if (!bFlash.ok || bFlash.applied !== 'fx.flash' || bFlash.battleEffect !== 'fx.flash') errors.push('切回默认特效 fx.flash 后未生效: ' + JSON.stringify(bFlash));
+
+  // (5) 收藏页：第 4 类「特效」可点可装备；棋力档案设置第 5 行「对局动效」存在且可点
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.progress.recordMatch({ levelId: 1, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, captures: 20, mateDelivered: false, checked: 0, day: '2026-12-01' }); // 解锁 fx.ink
+    app.openCollection('skins');
+  });
+  await page.waitForTimeout(900);
+  const bColl0 = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    return {
+      scene: window.__GAME__.sceneName,
+      cats: dbg.categoryRects().map((c) => ({ id: c.id, label: c.label, x: c.x, y: c.y, w: c.w, h: c.h })),
+      category: dbg.getCategory(),
+    };
+  });
+  console.log('收藏页分类:', JSON.stringify({ scene: bColl0.scene, category: bColl0.category, cats: bColl0.cats.map((c) => c.id + ':' + c.label) }));
+  if (bColl0.scene !== 'collection') errors.push('v1.5-B 收藏页无法进入: ' + bColl0.scene);
+  const effectCat = (bColl0.cats || []).find((c) => c.id === 'effect');
+  if (!effectCat || !effectCat.w || !effectCat.h) errors.push('收藏页缺少第 4 类「特效」分类热区: ' + JSON.stringify(bColl0.cats));
+  if (effectCat) await tap(effectCat.x + effectCat.w / 2, effectCat.y + effectCat.h / 2, 350); // 真实点按分类
+  const bColl1 = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    return {
+      category: dbg.getCategory(),
+      cards: dbg.cardRects().map((c) => ({ id: c.id, type: c.type, unlocked: c.unlocked, equipped: c.equipped, x: c.x, y: c.y, w: c.w, h: c.h })),
+    };
+  });
+  console.log('收藏「特效」分类:', JSON.stringify({ category: bColl1.category, cards: bColl1.cards.map((c) => c.id + (c.unlocked ? '(已解锁)' : '(锁)')) }));
+  if (bColl1.category !== 'effect') errors.push('点按第 4 类「特效」后分类未切换: ' + bColl1.category);
+  const effectCards = bColl1.cards || [];
+  const needEffects = ['fx.flash', 'fx.ink', 'fx.seal', 'fx.ripple'];
+  if (effectCards.length !== needEffects.length) errors.push('特效分类卡片数应为 4: ' + JSON.stringify(effectCards.map((c) => c.id)));
+  for (const id of needEffects) {
+    const card = effectCards.find((c) => c.id === id);
+    if (!card) errors.push('特效分类缺少卡片 ' + id);
+    else if (!card.w || !card.h) errors.push('特效卡片 ' + id + ' 热区无效: ' + JSON.stringify(card));
+  }
+  const inkCard = effectCards.find((c) => c.id === 'fx.ink');
+  if (!inkCard || !inkCard.unlocked) errors.push('累计吃子 20 后「墨溅」卡片应已解锁: ' + JSON.stringify(inkCard));
+  if (inkCard && inkCard.unlocked) {
+    await tap(inkCard.x + inkCard.w / 2, inkCard.y + inkCard.h / 2, 350); // 点按已解锁特效 = 装备
+    const bEquip = await page.evaluate(() => ({ effect: window.__APP__.progress.cosmetics.equipped.effect, category: window.__GAME__.scene.debug.getCategory() }));
+    console.log('点按特效卡片装备:', JSON.stringify(bEquip));
+    if (bEquip.effect !== 'fx.ink') errors.push('点按已解锁「墨溅」卡片未装备: ' + JSON.stringify(bEquip));
+  }
+  await shot('10-collection-effects');
+  await page.evaluate(() => window.__GAME__.scene.debug.setTab('profile'));
+  await page.waitForTimeout(400);
+  const bSettings = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    const info = dbg.settingsInfo();
+    return { motion: info.motion, toggles: info.toggles, tab: dbg.getTab() };
+  });
+  console.log('设置面板:', JSON.stringify({ tab: bSettings.tab, motion: bSettings.motion, toggles: Object.keys(bSettings.toggles || {}) }));
+  if (typeof bSettings.motion !== 'boolean') errors.push('collection.debug.settingsInfo() 缺少 motion 字段: ' + JSON.stringify(bSettings));
+  const motionToggle = bSettings.toggles && bSettings.toggles.motion;
+  if (!motionToggle || !motionToggle.w || !motionToggle.h) errors.push('设置面板缺少第 5 行「对局动效」开关热区: ' + JSON.stringify(bSettings.toggles));
+  else {
+    await shot('10-settings-motion');
+    await tap(motionToggle.x + motionToggle.w / 2, motionToggle.y + motionToggle.h / 2, 300); // 真实点按第 5 行开关
+    const bToggleOff = await page.evaluate(() => ({ motion: window.__APP__.settings.motion, ui: window.__GAME__.scene.debug.settingsInfo().motion }));
+    console.log('点按第 5 行「对局动效」:', JSON.stringify(bToggleOff));
+    if (bToggleOff.motion !== false || bToggleOff.ui !== false) errors.push('点按设置第 5 行「对局动效」未关闭动效: ' + JSON.stringify(bToggleOff));
+    await tap(motionToggle.x + motionToggle.w / 2, motionToggle.y + motionToggle.h / 2, 300);
+    const bToggleOn = await page.evaluate(() => ({ motion: window.__APP__.settings.motion, ui: window.__GAME__.scene.debug.settingsInfo().motion }));
+    if (bToggleOn.motion !== true || bToggleOn.ui !== true) errors.push('再次点按设置第 5 行「对局动效」未恢复: ' + JSON.stringify(bToggleOn));
+  }
+  await page.evaluate(() => { try { window.__APP__.settings.setMotion(true); } catch (err) { /* 恢复默认 */ } });
+
+  // (6) 结算：先播 2 局胜，第 3 阶 finish('win') → 单局最多 1 件外观 + 下一件外观进度（结算/收获弹层）
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+    app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+    app.startMatch(3);
+  });
+  await page.waitForTimeout(900);
+  let bResultScene = await page.evaluate(() => window.__GAME__.sceneName);
+  if (bResultScene !== 'play') {
+    await page.evaluate(() => window.__APP__.go('play'));
+    await page.waitForTimeout(800);
+    bResultScene = await page.evaluate(() => window.__GAME__.sceneName);
+  }
+  if (bResultScene !== 'play') throw new Error('v1.5-B 结算场景无法进入对局: ' + bResultScene);
+  const bResult = await page.evaluate((fen) => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setAutoAi(false);
+    dbg.setAnimating(false);
+    dbg.setLevel(3);
+    dbg.loadFen(fen);
+    dbg.finish('win', true, 'checkmate');
+    dbg.setAutoRewards(false);
+    const info = dbg.resultInfo();
+    const ri = dbg.rewardInfo();
+    return {
+      kind: info.kind, cosmetics: info.cosmetics,
+      nextCosmetic: info.nextCosmetic, cosmeticsQueued: info.cosmeticsQueued,
+      rewardNextCosmetic: ri.nextCosmetic, rewardOpen: ri.open,
+    };
+  }, B_RESULT_MATE_FEN);
+  console.log('v1.5-B 结算:', JSON.stringify(bResult));
+  if (bResult.kind !== 'win') errors.push('v1.5-B 结算 kind 应为 win: ' + JSON.stringify(bResult.kind));
+  if (!Array.isArray(bResult.cosmetics) || bResult.cosmetics.length !== 1) errors.push('单局最多 1 件外观断言失败: ' + JSON.stringify(bResult.cosmetics));
+  if (!bResult.nextCosmetic || !bResult.nextCosmetic.id) errors.push('结算缺少「下一件外观」进度: ' + JSON.stringify(bResult.nextCosmetic));
+  if (!bResult.rewardNextCosmetic || !bResult.rewardNextCosmetic.id) errors.push('收获弹层缺少「下一件外观」进度: ' + JSON.stringify(bResult.rewardNextCosmetic));
+  await page.waitForTimeout(700); // 结算仪式淡入
+  await shot('10-result-unlock-next');
+  const bRewards = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.openRewards();
+    const ri = dbg.rewardInfo();
+    return { open: ri.open, nextCosmetic: ri.nextCosmetic, items: ri.items.map((it) => it.type + ':' + it.id) };
+  });
+  await page.waitForTimeout(400);
+  console.log('本局收获（v1.5-B）:', JSON.stringify({ open: bRewards.open, next: bRewards.nextCosmetic && bRewards.nextCosmetic.id, items: bRewards.items }));
+  if (!bRewards.open) errors.push('结算后「本局收获」弹层未打开: ' + JSON.stringify(bRewards));
+  if (!bRewards.nextCosmetic || !bRewards.nextCosmetic.id) errors.push('收获弹层「下一件外观」进度缺失: ' + JSON.stringify(bRewards));
+  await shot('10-result-rewards-next');
+  await page.evaluate(() => window.__GAME__.scene.debug.closeRewards());
+  console.log('v1.5-B 步骤完成: 军师推演 / 战报大字 / 对局动效 / 特效皮肤 / 收藏特效 / 结算单局 1 件外观');
 
   const workerOk = await page.evaluate(() => !!(window.__APP__ && window.__APP__.ai && window.__APP__.ai.isWorker));
   if (winState.unlocked !== 4) errors.push('解锁异常：期望 4，实际 ' + winState.unlocked);

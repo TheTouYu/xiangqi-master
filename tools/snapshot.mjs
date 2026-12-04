@@ -22,7 +22,7 @@ const CAPTURE_FEN = '3k5/9/9/9/9/R3n4/9/9/9/4K4 w - - 0 1';
 // game-checkmate：黑方被将死（红双车错），结算大卡应显示「将死对手，拿下本局」
 const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
 
-/** v1.4 军师点拨确定性样例（与 src/ai/coach.js 的 Lesson 形状一致）。 */
+/** v1.4 军师点拨确定性样例（与 src/ai/coach.js 的 Lesson 形状一致；v1.5-B 增加 3 步推演 steps）。 */
 const COACH_LESSON = {
   from: 88, to: 69, notation: '马二进三', verdict: '出子争先，马活车通',
   tags: ['先手', '活子'],
@@ -34,6 +34,13 @@ const COACH_LESSON = {
   line: [{ side: 'black', notation: '马8进7' }, { side: 'red', notation: '车九平八' }],
   tip: '开局：马要活、车要通、炮占中',
   phase: 'opening', mate: null, score: 46,
+  // v1.5-B 军师推演 3 步（渲染层只消费结构化着法，不从中文反解）：
+  // ① 马二进三 · ② 卒7进1 · ③ 车九平八（走子前局面依次回放）
+  steps: [
+    { side: 'red', from: 88, to: 69, notation: '马二进三', captured: null, capturedLabel: null, check: false, mate: false },
+    { side: 'black', from: 7, to: 24, notation: '马8进7', captured: null, capturedLabel: null, check: false, mate: false },
+    { side: 'red', from: 89, to: 88, notation: '车九平八', captured: null, capturedLabel: null, check: false, mate: false },
+  ],
 };
 
 function frames(game, n = 6) {
@@ -49,6 +56,10 @@ function tapAt(game, x, y) {
 }
 
 function freshPlay(app, game) {
+  // v1.5-B 确定性：固定匿名设备 ID 与日期 → 「今日手风」HUD 文案稳定，避免随机 deviceId
+  // 让同一场景两次运行出现不同手风/像素（玩家可见文案必须可复现）。
+  app.deviceId = 'shot-device';
+  app.today = () => '2026-12-03';
   app.match = { levelId: 3 };
   game.setScene('play');
   frames(game, 2);
@@ -129,13 +140,22 @@ function seedGrowth(app, game) {
 /** v1.4 外观：造一个「全外观已解锁」的存档，用于皮肤实拍/收藏页截图。 */
 function seedAllCosmetics(app) {
   app.progress.reset('all');
-  // 通关 10 阶 + 累计胜 22 局 + 每日首胜连 3 天 + 五连胜（解锁全部新外观/头像框）
+  // v1.5-B 新曲线 + 单局最多解锁 1 件外观：累计足够局数把 8 棋盘 / 8 棋子 / 6 头像框 / 4 特效全部解锁。
+  // （通关 10 阶 + 累计胜 50 局 + 每日首胜连 3 天 + 五连胜 + 吃子/绝杀/被将反杀里程碑）
   const days = ['2026-12-01', '2026-12-02', '2026-12-03'];
   for (let id = 1; id <= 10; id += 1) {
-    app.progress.recordMatch({ levelId: id, kind: 'win', reason: 'checkmate', plies: 30 + id, seconds: 90, undo: 0, hint: 0, day: days[id % 3] });
+    app.progress.recordMatch({
+      levelId: id, kind: 'win', reason: 'checkmate', plies: 30 + id, seconds: 90,
+      undo: 0, hint: 0, captures: 2, mateDelivered: true,
+      checked: id === 5 ? 11 : 0, day: days[id % 3],
+    });
   }
-  for (let i = 0; i < 12; i += 1) {
-    app.progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 28, seconds: 80, undo: 0, hint: 0, day: days[i % 3] });
+  for (let i = 0; i < 42; i += 1) {
+    app.progress.recordMatch({
+      levelId: 1 + (i % 10), kind: 'win', reason: 'checkmate', plies: 28, seconds: 80,
+      undo: 0, hint: 0, captures: 1, mateDelivered: true,
+      checked: 0, day: days[i % 3],
+    });
   }
   app.deviceId = 'shot-device';
   app.today = () => '2026-12-03';
@@ -666,6 +686,180 @@ const SCENARIOS = [
       frames(game, 10);
     },
   },
+  // ---------------- v1.5-B 批次 B：战报大字/特效/抖动（6 状态 + 减弱动效） ----------------
+  {
+    name: 'battle-check-give', title: '战报 · 我方将军「将！」大字 + 光晕 + 屏幕轻抖',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(CHECK_GIVE_FEN);
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      if (!scene.debug.playUserMove(45, 49)) console.warn('battle-check-give move rejected');
+      frames(game, 12); // 战报大字入场完成（0.2s）+ 抖动衰减中
+    },
+  },
+  {
+    name: 'battle-check-take', title: '战报 · 被将军「解将！」大字（冷银蓝 + 抖动）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      // 黑车 a2 → e2 将红帅 e1：AI 走子触达「被将军」播报
+      scene.debug.loadFen('4k4/9/9/9/9/9/9/9/r8/4K4 b - - 0 1');
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      if (!scene.debug.playUserMove(72, 76)) console.warn('battle-check-take move rejected');
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'battle-capture', title: '战报 · 吃大子「吃！」大字（得马 + 吃子特效）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(CAPTURE_FEN);
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      if (!scene.debug.playUserMove(45, 49)) console.warn('battle-capture move rejected'); // 红车吃黑马
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'battle-mate', title: '战报 · 绝杀「绝杀！」大字 + 结算落印',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen('3k5/9/2R1R4/9/9/9/9/9/9/4K4 w - - 0 1');
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      if (!scene.debug.playUserMove(20, 21)) console.warn('battle-mate move rejected'); // 双车错一步杀
+      scene.debug.setAutoRewards(false);
+      frames(game, 20); // 结算卡延迟 0.62s 入场：此时只见「绝杀！」大字，不叠落印
+    },
+  },
+  {
+    name: 'battle-draw', title: '战报 · 和棋「和棋」大字 + 原因小字（三次重复局面）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      scene.debug.battleFx('draw', { reasonText: '三次重复局面', clear: true });
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'battle-timeout', title: '战报 · 超时「超时」大字（时间档系统预留视觉，批次 C 接入判负）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      scene.debug.battleFx('timeout', { clear: true });
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'battle-mate-reduced', title: '战报 · 减弱动态效果：绝杀大字无抖动（设置关闭对局动效）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setMotion(false);
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen('3k5/9/2R1R4/9/9/9/9/9/9/4K4 w - - 0 1');
+      scene.debug.setThinking(false);
+      scene.debug.battleClear();
+      if (!scene.debug.playUserMove(20, 21)) console.warn('reduced mate move rejected');
+      scene.debug.setAutoRewards(false);
+      frames(game, 20);
+      app.settings.setMotion(true);
+    },
+  },
+  // ---------------- v1.5-B 批次 B：军师 3 步双方推演（①②③ 三个揭示态） ----------------
+  {
+    name: 'forecast-step1', title: '军师推演 · ① 我方着法金色实线箭头（第 1 步点亮）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67); // 炮二平五
+      scene.debug.playUserMove(7, 24);  // 马8进7
+      scene.debug.setCoach(COACH_LESSON, 2);
+      scene.debug.setForecastReveal(1);
+      frames(game, 6);
+    },
+  },
+  {
+    name: 'forecast-step2', title: '军师推演 · ② 对方应手冷银蓝虚线（前 2 步点亮）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      scene.debug.setCoach(COACH_LESSON, 2);
+      scene.debug.setForecastReveal(2);
+      frames(game, 6);
+    },
+  },
+  {
+    name: 'forecast-step3', title: '军师推演 · ③ 我方后续金色细虚线（3 步全亮 + 底部结论/棋理/重播）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      scene.debug.setCoach(COACH_LESSON, 2);
+      scene.debug.setForecastReveal(3);
+      frames(game, 8);
+    },
+  },
+  // ---------------- v1.5-B 批次 B：收藏特效分类 / 下一件外观进度 / 结算单局 1 件 ----------------
+  {
+    name: 'collection-effects', title: '棋缘 · 收藏「特效」分类（闪击/墨溅/金印/涟漪 4 套播报特效）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      try { app.progress.equipCosmetic('fx.ink'); } catch (err) { /* 保持默认 */ }
+      app.collectionTab = 'skins';
+      app.go('collection');
+      frames(game, 10);
+      if (game.scene.debug && typeof game.scene.debug.setCategory === 'function') game.scene.debug.setCategory('effect');
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'collection-next-cosmetic', title: '棋缘 · 收藏「下一件外观」进度条（制造期待感）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+      app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+      app.collectionTab = 'skins';
+      app.go('collection');
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'result-unlock-next', title: '结算 · 本局收获单局最多 1 件外观 + 「下一件外观」进度条',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+      app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true, 'checkmate');
+      scene.debug.setAutoRewards(false);
+      frames(game, 90);
+      scene.debug.openRewards();
+      frames(game, 26);
+    },
+  },
 ];
 
 function scenarioList(arg) {
@@ -679,7 +873,7 @@ function scenarioList(arg) {
  * 避免 --scenario all 时前序场景（如 seedGrowth 的 recordWin(5) 曲线触发 clean5）污染当前场景，
  * 保证「单场景运行」与「all 运行」产物一致、可复现。
  */
-const PLAY_SCENARIO_PREFIXES = ['game-', 'result-', 'no-undo', 'undo-', 'record-', 'hint', 'ai-thinking', 'play-', 'board-skin-', 'skin-'];
+const PLAY_SCENARIO_PREFIXES = ['game-', 'result-', 'no-undo', 'undo-', 'record-', 'hint', 'ai-thinking', 'play-', 'board-skin-', 'skin-', 'battle-', 'forecast-'];
 function needsDeterministicReset(name) {
   return PLAY_SCENARIO_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
@@ -701,11 +895,17 @@ async function main() {
   const boot = await createHeadlessApp({ dpr });
   const { game } = boot;
   const app = game.app;
+  // v1.5-B 确定性：默认固定设备/日期（seed* 函数会再设一次），保证 HUD「今日手风」等随机字段可复现。
+  app.deviceId = 'shot-device';
+  app.today = () => '2026-12-03';
   const meta = { version: VERSION, dpr, now: nowIso(), git: gitShortHash(), width: 360, height: 640, scenarios: [] };
   const shots = [];
 
   for (const scenario of list) {
     try {
+      // v1.5-B 确定性：每个场景从 time=0 开始，避免 --scenario all 累积的 game.time 影响
+      // 场景内脉动/入场动画像素（单场景与 all 产物必须逐字节一致）。
+      game.time = 0;
       if (needsDeterministicReset(scenario.name)) {
         app.progress.reset('all');
         try { game.save.delete('guide.noUndo.v1'); } catch (err) { /* 无本地存档时忽略 */ }
