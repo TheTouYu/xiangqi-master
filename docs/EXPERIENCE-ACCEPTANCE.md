@@ -1,6 +1,7 @@
 # 体验验收门禁（EXPERIENCE-ACCEPTANCE）
 
 - 生效：v1.5 起（T-20261204-09）；关联 `docs/PLAYER-FEEDBACK-2026-12-04.md` §4 流程复盘、`AGENTS.md` §4。
+- v1.5-A 已落地 40 个永久快照场景（含本表全部行）；表中标注「批次 B T-04 待做」的播报/特效项随 T-20261204-04 升级，届时同步改本表。
 - 目的：**玩家可感知的瞬时状态必须有永久快照场景 + 汇报贴图**。
   逻辑测试/浏览器 E2E 全绿 ≠ 玩家看得见、看得懂；没有截图证据的功能视为未验收。
 - 场景名 = `tools/snapshot.mjs --scenario <name>` 的 `name`，也是截图文件名 `shots/<name>.png`。场景名冻结，不改名。
@@ -9,12 +10,13 @@
 
 | 状态 | 永久 snapshot 场景名 | 视觉验收标准 | 证据路径 | 自动化断言 |
 | --- | --- | --- | --- | --- |
-| 将军（我方将死对方） | `game-check-give` | 播报层大字「将！」出现在屏幕中上 1/3，描边/光晕清晰；不与 HUD 时钟、头像框、操作区重叠 | `shots/game-check-give.png` | 场景在 `SCENARIOS` 中且出图成功；播报文案映射单测（将/解将/吃/绝杀/和棋） |
-| 被将军（对方将军我方） | `game-check` | HUD **不再有**红色「被将军」小胶囊，不允许任何元素盖住时钟；改由播报/提示表达「解将！」 | `shots/game-check.png` | 场景存在；HUD 元素矩形互不相交单测（chip × 时钟） |
-| 吃子 | `game-capture` | 播报「吃！」+ 被吃子名；交叉点吃子粒子可见；不遮挡 HUD | `shots/game-capture.png` | 场景存在；吃子记录/播报队列单测；出图成功 |
-| 绝杀 | `game-checkmate` | 播报「绝杀！」与结算大卡同帧语义一致（将军/绝杀不叠加、不重复） | `shots/game-checkmate.png` | 场景存在；终局状态与播报优先级单测 |
-| 和棋（三次重复） | `result-draw-repetition` | 结算显示原因「三次重复局面」+「本局棋谱」入口；入口可打开棋谱 | `shots/result-draw-repetition.png` | reason→中文映射单测；导出/上传含 `moves` 断言 |
-| 和棋（自然限着） | `result-draw-move50` | 结算显示原因「60 回合自然限着」+「本局棋谱」入口 | `shots/result-draw-move50.png` | 同上；构造 60 回合局面单测 |
+| 将军（我方将死对方） | `game-check-give` | **v1.5-A 现状**：走子将军触发「将军！」toast + 音效 + 将帅红雾 ring + 棋谱「!」；不与 HUD 时钟/头像框/操作区重叠。大气播报大字/抖动 = 批次 B T-04 待做（届时升级本行） | `shots/game-check-give.png` | 场景存在且出图；将军 toast/checkSide/长将接线回归单测（test/app.test.js） |
+| 被将军（对方将军我方） | `game-check` | **v1.5-A 现状**：HUD **不再有**红色「被将军」小胶囊；整卡红边 + 页脚「你正被将军，请解将」；任何元素不得盖住时钟。播报/大字 = 批次 B T-04 待做 | `shots/game-check.png` | 场景存在；hudInfo().checkChip=false；时钟完整断言 |
+| 吃子 | `game-capture` | **v1.5-A 现状**：交叉点吃子粒子 + 信息区被吃子列表可见，不遮挡 HUD。播报「吃！」= 批次 B T-04 待做 | `shots/game-capture.png` | 场景存在且出图；吃子记录单测 |
+| 绝杀 | `game-checkmate` | **v1.5-A 现状**：将死局面/结算大卡与「将死」原因语义一致。播报「绝杀！」大字 = 批次 B T-04 待做 | `shots/game-checkmate.png` | 场景存在；终局状态单测 |
+| 和棋（三次重复） | `result-draw-repetition` | 结算大字原因「三次重复局面」+ 规则说明 + 「本局棋谱」入口；入口可打开棋谱 | `shots/result-draw-repetition.png` | reason→中文映射单测；棋谱面板开/关断言；导出/上传含 `moves` 断言 |
+| 和棋（自然限着） | `result-draw-move50` | 结算大字原因「自然限着已满」+ 「本局棋谱」入口 | `shots/result-draw-move50.png` | 同上；构造 60 回合局面单测 |
+| 长将判负 | `result-longcheck` | 负局结算大字「长将判负」+ 规则说明；长将为负局，无「本局棋谱」按钮（棋谱入口仅和棋） | `shots/result-longcheck.png` | 实战长将回归测试（3 次重复 + historyChecks）；结算尾行不与难度票标题重叠 |
 | 无悔引导 · 首次进第 4 阶 | `no-undo-guide-card` | 半屏「棋士之约」卡片：金印 + 两行正向文案 + 「知道了」；不与页脚/toast 重叠 | `shots/no-undo-guide-card.png` | 场景存在；「只出现一次 + 设置可关闭」条件单测；browser E2E |
 | 无悔引导 · 点击说明 | `no-undo-guide-tap` | 点击锁形「落子无悔」按钮弹出完整说明面板（不是 2 行 toast），不压页脚 | `shots/no-undo-guide-tap.png` | 场景存在；说明面板布局单测 |
 | 无悔按钮锁态 | `no-undo-guide-lock` | 按钮为锁形图标 + 角标「约」；1-3 阶仍显示「悔棋」，第 4 阶起切换 | `shots/no-undo-guide-lock.png` | `NO_UNDO_FROM_LEVEL` 单测；按钮 label/图标单测 |
@@ -41,7 +43,7 @@
 ```bash
 npm test                                       # 逻辑/布局/文案断言（含 phase 断言、HUD 不重叠）
 node tools/snapshot.mjs --scenario game-check,game-check-give,game-capture,game-checkmate --dpr 2
-node tools/snapshot.mjs --scenario result-draw-repetition,result-draw-move50 --dpr 2
+node tools/snapshot.mjs --scenario result-draw-repetition,result-draw-move50,result-longcheck,record-panel --dpr 2
 node tools/snapshot.mjs --scenario no-undo-guide-card,no-undo-guide-tap,no-undo-guide-lock --dpr 2
 node tools/snapshot.mjs --scenario play-hud-frame,collection-skins-frames,menu-frame,collection-profile-frame --dpr 2
 npm run browser-verify                         # dev 5175 真浏览器 E2E

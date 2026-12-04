@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04T11:10:05.226Z",
-  "phase": "v1.5 批次 A 已拍板（用户选择「按建议默认值先开」），交接完成，等新会话实施 T-20261204-01/02/09",
+  "updatedAt": "2026-12-04T12:29:21.014Z",
+  "phase": "v1.5 批次 A（P0 修复）已实施完成，8000 预览 v1.5.0 待用户复核；发布 8080 需用户确认",
   "goals": [
     {
       "id": "G1",
@@ -101,7 +101,7 @@
     },
     {
       "id": "G17",
-      "title": "v1.5 批次 A（P0 修复）：无悔引导/对局头像框/将军 chip/手风重复 + 悔棋之约确认/立约/可关闭 + 和棋原因与棋谱导出 + 体验门禁",
+      "title": "v1.5 批次 A（P0 修复）：无悔引导/对局头像框/将军提示/手风重复/开局空态 + 悔棋之约二次确认可关闭 + 和棋原因与棋谱导出 + 体验门禁（40 永久场景/feedback-report）已实施，待发布确认",
       "status": "active",
       "priority": 17
     },
@@ -116,15 +116,27 @@
       "title": "v1.5 批次 C（系统）：时间限制 3 档 + AI 每阶 3 段×3 时间档积分 + 横屏适配",
       "status": "active",
       "priority": 19
+    },
+    {
+      "id": "G20",
+      "title": "v1.5-A 验证：143 测试 / 40 快照场景 / 8000 浏览器 E2E 全绿 / verify 81 检查 / aibench 零变化 / bench 3.22ms",
+      "status": "done",
+      "priority": 20
+    },
+    {
+      "id": "G21",
+      "title": "v1.5.0 8000 预览构建（.releases/v-2026-12-04T12-16-58-909）待用户实玩复核",
+      "status": "active",
+      "priority": 21
     }
   ],
   "nextActions": [
-    "用户已拍板：按建议默认值实施 v1.5 批次 A（悔棋之约用 A+C 方案：重开二次确认 + 设置可关闭；B/C 的时间档/段位曲线/特效强度/横屏范围/新皮肤条件届时再确认）；新会话直接从 T-20261204-01/02/09 开工",
-    "批次 A（P0）：T-20261204-01 接口修复 + T-20261204-02 规则沟通修复 + T-20261204-09 体验门禁/feedback-report；每步出截图并用 8000 预览复核，再谈发布",
-    "批次 B：T-20261204-03 军师 3 步棋盘推演 + T-20261204-04 战报特效 + T-20261204-05 解锁稀缺性",
-    "批次 C：T-20261204-06 时间限制 3 档 → T-20261204-07 AI 段位积分（依赖计时）→ T-20261204-08 横屏",
-    "数据：用 npm run feedback-report（v1.5 新建）与 tuning-report 汇总新增玩家上传；多局真实数据后再评估 L6-L10 校准",
-    "发布：8080 仍 v1.3.0；v1.4.0 已构建待发布（需用户确认）；8000 预览服为本会话临时服务"
+    "用户 8000 预览复核（http://192.168.5.10:8000/，v1.5.0）→ 确认后执行 npm run deploy 发布 8080（当前生产仍 v1.3.0，可回滚）",
+    "发布后归档交付物：/sdcard/Download/DSH-Go/棋圣象棋/（截图 shots/contact.png + 关键 dpr2 图 + 版本说明）",
+    "批次 B（T-20261204-03/04/05）：军师 3 步棋盘推演（phase/ply 已在 A 修好）+ 战报大字/特效/抖动 + 3 新皮肤条件 + 外观解锁稀缺性（单局≤1/曲线重排）；开前确认决策点 4/6",
+    "批次 C（T-20261204-06/07/08）：时间限制 3 档 → AI 每阶 3 段×3 时间档积分（progress v3）→ 横屏适配；开前确认决策点 2/3/5",
+    "数据：npm run feedback-report / tuning-report 汇总 8000 预览复核与上线后的玩家上传（v1.5 起快照含 moves，可逐手复盘）",
+    "8000 预览服随会话停止；8080 生产发布需用户确认（发布后重启 8080 进程仅当 lan-server 有改动——本批未改）"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -143,55 +155,36 @@
     "对局数据通道：exportData/上传快照必须含 moves（中文记谱，无个人信息），否则 bug 无法复盘"
   ],
   "knownRisks": [
-    "【P0】悔棋之约静默触发：第 4 阶起 undo 恒 0 → 第 5 阶无提示获胜即 clean5 → 1-3 阶悔棋变无确认重开（玩家已报告，待 v1.5-A 修）",
-    "【P0】和棋（三次重复/60 回合）只有「和棋」二字，无原因/无棋谱；上传快照缺 moves，真实和棋无法复核（v1.5-A 修）",
-    "军师点拨残局出现「开局」字样：coach.js:402「活子」tip 硬编码；phase 字段未用于文案；3 步预测仍为文字（v1.5-B 修）",
-    "外观稀缺性不足：实测单局同时间戳解锁 3 件（board.ink/frame.cloud/board.night）；对局 HUD 头像框未接、被将军 chip 遮时钟、HUD「手风手风」重复（v1.5-A/B 修）",
-    "体验验收缺口：瞬时状态与装备态未纳入视觉门禁，小功能只测逻辑/E2E → 玩家先发现问题（v1.5 T-09 修）",
-    "8000 预览服随本会话结束停止；8080 生产仍 v1.3.0，v1.4.0/v1.5 发布都需用户确认"
+    "【已修·待发布】悔棋之约静默重开（v1.5-A：二次确认+设置可关闭；143 测试与 E2E 两分支覆盖）",
+    "【已修·待发布】和棋无原因/无棋谱（v1.5-A：原因大字+本局棋谱面板+moves 导出/上传；三次重复/自然限着/长将判负）",
+    "【已修·待发布】将军判定方向 bug（v1.0 起潜伏：将军 toast/音效/棋谱 !/长将判负接线失效；v1.5-A 修复+回归测试）",
+    "【A 现状】第 4 阶起被将军只靠整卡红边+页脚（页脚位被「落子无悔」占用），且「将军！」toast 仅 1.4s——玩家可能错过，批次 B T-04 大字播报/抖动补强",
+    "外观稀缺性未修：单局仍可能同时解锁多件（批次 B T-05：单局≤1 + 曲线重排 + 下一件进度）",
+    "军师 3 步棋盘推演未做（批次 B T-03；phase 文案与 ply 透传已在本批修好）",
+    "系统级时间限制/段位积分/横屏未做（批次 C），需先确认 5 个决策点（时间档/积分曲线/特效强度/横屏范围/新皮肤条件）",
+    "8000 预览服随本会话结束停止；8080 生产仍 v1.3.0（v1.4.0 未发布直接并入 v1.5.0 发布）"
   ],
   "metrics": {
-    "version": "1.4.0",
-    "tests": 125,
-    "snapshotScenarios": 26,
-    "headlessFrameMsDpr2": 7.3,
-    "benchNote": "并发会话负载下测；v1.2 空闲基线 2.96ms",
+    "version": "1.5.0",
+    "tests": 143,
+    "snapshotScenarios": 40,
+    "headlessFrameMsDpr2": 3.22,
+    "benchNote": "v1.5-A 空闲串行测 3.22ms/帧（90 帧 dpr2）；v1.4 并发负载下 6-7ms 基线",
     "levelsConfigVersion": 4,
     "calibrate": "PASS 58.9s / 120s（无 FAIL；L9→L10 3:2 未反转；WARN：L4→L5/L6→L7/L7→L8/L8→L9 未达 75%）",
-    "aibench": "PASS 32 局面 1805ms；move 变化 0/32；score Δ 0.0（v1.4 未调参）",
+    "aibench": "PASS 32 局面 1780ms；move 变化 0；score Δ 0.0（v1.5-A 未调参，仅 coach 文案）",
     "playoff": "PASS 30 局：新胜 16 / 旧胜 7 / 和 7 → 得分率 65.0%、决出胜率 69.6%（v1.3 vs v1.2.0 快照，同 200ms/步）",
     "l10Move": "2900.17ms / depth 7 / nodes 791,552（<3.5s 硬门禁）",
     "playerData": {
-      "exportPath": "/sdcard/Download/xiangqi-v1.2-数据.json",
-      "exportPathV13": "/sdcard/Download/xiangqi-数据.json（v1.3 起固定名）",
-      "exportedAt": "2026-12-03T08:26:56Z",
-      "matches": 23,
-      "clearedLevels": "1-8",
-      "playerRating": 1480,
-      "seriousMatches": 14,
-      "seriousByLevel": {
-        "6": "1W1L",
-        "7": "1W",
-        "8": "1W3L",
-        "9": "0W6L"
-      },
-      "difficultyVotes": {
-        "tooEasy": 3,
-        "justRight": 0,
-        "tooHard": 0
-      },
-      "aiMemory": {
-        "6": "1 次/闷宫",
-        "7": "1 次/双车错",
-        "8": "1 次/双车错"
-      }
+      "previewSnapshots": 2,
+      "feedbackCount": "8000 全程保持 2（E2E --skip-upload 未污染）"
     },
-    "productionVersion": "1.3.0（v1.4.0 已构建待发布；8000 预览服为临时）",
-    "productionUrl": "http://192.168.5.6:8080/",
+    "productionVersion": "1.3.0（8080 未动；v1.5.0 已构建待发布，dist 仍指向 .releases/v-2026-12-04T02-22-22-098）",
+    "productionUrl": "http://192.168.5.10:8080/",
     "lanFeedback": "线上 v1.3.0 已启用（POST /api/feedback 写 data/feedback.jsonl，feedbackCount=0；E2E 测试数据已清理）",
     "productionRelease": ".releases/v-2026-12-03T09-41-53-608",
     "productionRollback": "v1.2.0（.releases/v-2026-12-03T08-14-13-605）",
-    "browserE2E": "dev(5175) v1.4 全绿：军师点拨真实 worker 面板/hintUses 2/hintLevel 10、第 4 阶 noUndo 引导、头像框/收藏三分类、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误",
+    "browserE2E": "8000 预览 v1.5.0 E2E 全绿（--skip-upload，零 console 错误）：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军 toast/导出 moves",
     "coachHint": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；Node 兜底同步",
     "uiTests": "test/ui.test.js 9 项：外观 id 对齐/WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）",
     "verifyV14": "npm run verify PASS（文件/导出面/125 测试/26 截图/LAN 数据通道）",
@@ -206,13 +199,21 @@
     "feedbackRecorded": 11,
     "v15Tasks": "T-20261204-01..09（批次 A/B/C + 体验门禁）",
     "v15PlanDoc": "docs/PLAYER-FEEDBACK-2026-12-04.md",
-    "v15Decision": "2026-12-04 19:06 用户选择：按建议默认值先开批次 A（推荐项）；本会话不实施，交给新会话"
+    "v15Decision": "2026-12-04 19:06 用户选择：按建议默认值先开批次 A（推荐项）；本会话不实施，交给新会话",
+    "verifyV15": "npm run verify PASS：81 检查 0 失败（文件/导出面/143 测试/40 截图/LAN 数据通道/feedback-report）",
+    "snapshotV15": "node tools/snapshot.mjs --scenario all --dpr 2 → 40/40 ✓（shots/contact.png，meta.git 最新）",
+    "feedbackReport": "npm run feedback-report --file data/feedback-preview.jsonl → 2 份快照可读：L2 1 胜/L3 1胜1负1和，认真局 3/快速 1，难度票 刚好1/太简单2，逐局含原因/悔棋/提示",
+    "previewUrl": "http://192.168.5.10:8000/（v1.5.0，root=.releases/v-2026-12-04T12-16-58-909，本会话临时）",
+    "v15ACommits": "19a2de2..eb59cbb：core P0/UI 件/T-09 工具/军师 phase/将军修复/长将尾行修复/快照与 E2E"
   },
   "owner": {
     "lead": "lead",
     "teammates": [
+      "ui-dev",
+      "tooling-dev",
       "ai-dev",
-      "ui-dev"
+      "qa-dev",
+      "verifier"
     ]
   }
 }
