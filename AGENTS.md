@@ -2,7 +2,8 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> v1.3 已交付并上线 8080（v1.3.0，2026-12-03）；后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0002-v1.1-direction.md`。
+> v1.3.0 已上线 8080；v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）；
+> 后续方向见 HANDOFF.md §2 与 `project/decisions/ADR-0003-v1.4-coach-skins-honor.md`。
 
 ## 0. 会话开局（必做）
 
@@ -36,7 +37,7 @@
   - 其余（`src/app.js`、`src/main.js`、`src/game/**`、`src/scenes/play.js`、`tools/**`、`docs/**`、`project/**`、`test/app.test.js`）：Lead
 - 同一写域一个队友；Lead 只改集成接口文件。用 `npm run forge -- task new/claim/close` 管理任务卡。
 
-## 3. 第二轮目标（v1.1 → v1.3 已交付，v1.4 待定）
+## 3. 第二轮目标（v1.1 → v1.4 已交付，v1.5 待定）
 
 1. **P1 数据闭环**：每局记录 + 结算难度反馈（太难/刚好/太简单）+ 局域网 `POST /api/feedback` + 本地导出 + `tuning-report` 工具。
 2. **P1 校准门禁**：`calibrate`（目标胜率带 × bot 玩家模型）、`aibench`（局面基线）、levels `configVersion`。
@@ -55,14 +56,22 @@
       独立「成长」热区 + 成长详情面板 + 顶部成长总览横幅；结算同阶连败 ≥2 给「换低一阶建议」。
    3) **数据通道（P1 收尾）**：导出名固定 `xiangqi-数据.json`；`tools/lan-server.mjs` 新增 `POST /api/feedback`
       （匿名快照 → data/feedback.jsonl，仅局域网）+ 棋缘「上传对局数据」按钮 + `npm run tuning-report` 汇总。
-8. **v1.4 候选（待用户确认后立项）**：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、
+8. **v1.4 已交付待发布（2026-12-04）**：
+   1) **军师点拨**：提示固定第 10 阶（HINT_LEVEL_ID=10）+ `src/ai/coach.js` 纯函数中文教学 lesson
+      （走法/结论/2-3 条真实事实理由/预计变化/棋理）+ worker `coach` 消息 + 对局底部卷轴面板（契约 §14.1/§14.4）；
+      每局仍 3 次；reasons 必须由真实局面事实推导（test/ai.test.js 门禁）；不改变对局 AI。
+   2) **外观可读性 + 扩充**：8 棋盘/8 棋子/6 头像框；棋子字底衬/字晕/加粗描边；`test/ui.test.js` WCAG 对比度门禁
+      （字色≥4.0、外缘×每个棋盘底色≥1.6）；收藏页棋盘/棋子/头像框三分类 + 主菜单与棋力档案印章头像框。
+   3) **第 4 阶起落子无悔**：`NO_UNDO_FROM_LEVEL=4` 唯一来源；按钮「落子无悔」+ 正向引导 toast / 开局 / 页脚三处软披露；
+      1-3 阶保留悔棋与「悔棋之约」；菜单玩法说明与选关页同步披露。
+9. **v1.5 候选**：对局中断恢复/切后台保局、PWA 离线、真机耗电与 L10 长局体验、提示二期（复盘/错题本）、
    拿到 ≥20 局新认真局后 L6-L10 再校准、成长可视化二期（成长时间线/棋士关系）。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 94 项，全绿
-node tools/snapshot.mjs --scenario all --dpr 2 # 18 场景 → shots/contact.png，用 read_image 亲眼看
+npm test                                      # 当前 125 项，全绿（含 test/ui.test.js / test/coach.test.js）
+node tools/snapshot.mjs --scenario all --dpr 2 # 26 场景 → shots/contact.png，用 read_image 亲眼看
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
@@ -102,7 +111,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：收集 v1.3.0 新认真局（LAN 上传/tuning-report）→ 下一轮数据驱动校准」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md 和 AGENTS.md，按 §2 继续：发布/观察 v1.4.0（军师点拨/外观/落子无悔）→ 收集玩家反馈与认真局 → 下一轮决策」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

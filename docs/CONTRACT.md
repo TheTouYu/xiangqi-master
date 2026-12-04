@@ -385,4 +385,111 @@ GrowthView 字段（冻结；新字段只能增量追加）：
 - `src/game/player-model.js` 的 `OPPONENT_RATINGS` 同步为 `[1285,1420,1550,1700,1845,1985,2120,2250,2355,2455]`
   （唯一本写域外同步改动；test/app.test.js 有断言）。
 - 门禁：`npm test` + `npm run playoff`（新 vs v1.2.0 快照同时间自对弈）+ `npm run calibrate` + `npm run aibench`；
-  调参记录见 docs/TUNING.md「v1.3 实测数据（configVersion=4）」。
+  调参记录见 docs/TUNING.md「v1.3 实测数据（configVersion=4）」
+
+---
+
+## 14. v1.4 增量契约：「军师点拨」+ 外观扩充 + 落子无悔（向后兼容）
+
+> 主题三件事：① 提示升级为**最强棋力（第 10 阶 L10）+ 可学习讲解**（军师点拨）；
+> ② 外观可读性修复、扩充可解锁皮肤、新增**头像框**；③ 第 4 阶起**取消悔棋**并给正向引导。
+> 红线不变：外观只展示、不影响棋局与信息量；提示不改变对局 AI 强度；不做动态放水。
+> 本节全部是增量接口，§1-§13 不变。
+
+### 14.1 AI：军师点拨（src/ai，ai-dev）
+
+- `src/ai/levels.js` 新增 `export const HINT_LEVEL_ID = 10;`（提示固定用第 10 阶参数；LEVELS/configVersion 不动）。
+- 新增纯函数模块 `src/ai/coach.js`：
+  `buildHintLesson(pos, analysis, opts?) -> Lesson`。不读 DOM/存储、不用 Math.random、不抛异常（异常降级为安全 lesson）；
+  同一 `(pos, analysis)` 输出确定。opts 可选 `{ ply?:number }`（用于开局/中局/残局阶段判断）。
+- analysis 形状（worker 分析输出，见下）：
+  `{ best:{from,to,score,mate}, topMoves:[{from,to,score}], forecast:[{side,from,to,score}],
+     depth, nodes, timeMs, inCheck }`
+  - `best`：L10 搜索最佳着法（与对局同级参数，timeMs 用 L10 的 timeMs）。
+  - `topMoves`：L10 根着法前 2-3 条（用于讲「为什么是这手」）。
+  - `forecast`：0-2 步浅层推演（对手最可能应手 + 我方后续，depth≥4 / 每步 ≤150ms，确定性搜索）。
+- Lesson 字段（冻结；只可增量追加）：
+  ```
+  { from, to, notation,            // 中文记谱（红方视角）
+    verdict,                       // 一句话结论，≤16 字，例「抢占中路，先手在握」
+    tags: string[],                // 1-3 个，∈ '先手'|'制中'|'得子'|'解围'|'成杀'|'稳势'|'活子'|'护子'
+    reasons: [{ icon:'攻'|'守'|'变'|'理', text }],  // 2-3 条，每条 ≤22 字；必须由真实局面事实推出
+    line: [{ side:'red'|'black', notation }],       // 0-4 步预计变化
+    tip,                           // 一句可迁移棋理，≤24 字
+    phase: 'opening'|'midgame'|'endgame',
+    mate: number|null, score:number }
+  ```
+  约束：reasons 每条必须对应可验证事实（将军/吃子价值/将死/解围/护子/占线/活子之一），不得编造；
+  合作目标「玩家看完能理解为什么这样落子」，文案简洁、正向，不贬低玩家。
+- `src/ai/worker.js` 新增消息：`{id,type:'coach',fen,keys?}` →
+  回复 `{id,type:'result',coach:true,move,lesson,stats}`；默认 levelId=HINT_LEVEL_ID。search/cancel 语义不变。
+- 兼容：`findBestMove` 默认返回与行为不变（可选 options.topMoves 只影响返回字段）；
+  `npm run aibench` 必须仍 0 步差异。不 bump LEVELS_CONFIG_VERSION（不调参）。
+- `src/game/ai-controller.js`（Lead）新增 `coach(pos, options?)`：
+  Promise<{move,lesson,stats,cancelled}>；浏览器走 worker 'coach'，Node/Worker 不可用时同步兜底；超时/异常降级。
+
+### 14.2 对局规则：落子无悔（src/config.js，Lead）
+
+- `export const NO_UNDO_FROM_LEVEL = 4;`（唯一来源；菜单玩法说明/选关页/对局文案都引用它）。
+- levelId >= NO_UNDO_FROM_LEVEL：悔棋不可用；按钮 label「落子无悔」；点击给出正向引导 toast，
+  回退/快照/计数一律不变化。1-3 阶保持悔棋与「悔棋之约」。
+- play.debug 新增 `rulesInfo() -> { noUndo:boolean, noUndoFromLevel:number, hintLevel:10, hintUses, coachOpen:boolean }`。
+
+### 14.3 收藏数据：扩充皮肤 + 头像框（src/game/cosmetics.js / progress.js，Lead）
+
+新增 id（旧 id/条件/名称/desc 不改；顺序：新项追加在各自数组末尾）：
+
+| 类型 | id | 名称 | 条件 |
+| --- | --- | --- | --- |
+| pieces | `piece.porcelain` | 月白青瓷 | 通关 4 阶 |
+| pieces | `piece.iron` | 玄铁银钩 | 累计胜 15 局 |
+| pieces | `piece.amber` | 琥珀鎏金 | 通关 8 阶 |
+| board | `board.bamboo` | 竹影清风 | 通关 5 阶 |
+| board | `board.dusk` | 赤霞晚照 | 累计胜 20 局 |
+| frame | `frame.simple` | 素心环 | 默认拥有 |
+| frame | `frame.cloud` | 流云纹 | 通关 2 阶 |
+| frame | `frame.bamboo` | 竹节环 | 累计胜 8 局 |
+| frame | `frame.gold` | 鎏金蟠龙 | 通关 6 阶 |
+| frame | `frame.star` | 星穹环 | 达成「五连胜」成就 |
+| frame | `frame.crane` | 仙鹤衔芝 | 通关 10 阶 |
+
+- cosmetics.js：新增 `FRAMES` 数组（字段同棋盘/棋子：id/name/desc/conditionText/condition）；
+  `export const COSMETIC_TYPES = ['board','pieces','frame'];`；`cosmeticDefs(type)`/`cosmeticDef(id)`/
+  `evaluateCosmetics(snapshot, owned)` 支持 frame（解锁顺序 board → pieces → frame，旧测试顺序不变）。
+- progress.js：`cosmetics.equipped -> { board, pieces, frame }`（默认 frame.simple）；
+  sanitize 补默认拥有 `frame.simple`；`equipCosmetic('frame.*')` 可用；`cosmeticList('frame')` 可用；
+  未读/时间线/导出对 frame 与其它外观同规则。存档 schema 仍为 2（增量字段，旧档自动迁移）。
+
+### 14.4 渲染接口（src/render，UI 负责）
+
+- 新增 `src/render/avatar-frames.js`：
+  `FRAME_TOKENS`（id 必须与 cosmetics FRAMES 一一对应，启动期自检）、`frameTokenById(id)`、
+  `drawAvatarFrame(ctx, cx, cy, size, tokenOrId, opts={angle, alpha, glow})`。
+  头像框只画在印章/头像**外圈**，不遮挡字；50px 与 70px 下都清晰；纯装饰。
+- 新增 `src/render/coach-panel.js`：
+  `drawCoachPanel(ctx, { lesson, remaining, t, enterT }) -> { panel:{x,y,w,h}, dismiss:{x,y,w,h} } | null`
+  （lesson 为空返回 null）。画在逻辑画布底部 y∈[446,620]、x=10,w=340 区域，不遮挡棋盘（y<444）；
+  入场 0.18s 上滑淡入；内容：标题「军师点拨」+ 剩余次数 + 关闭 ×（dismiss 热区 ≥32×32）、
+  走法记谱 + verdict、2-3 条理由、预计变化、棋理 tip；360×640 不溢出、不压字。
+- 收藏页「收藏」tab 改为分类切换（棋盘 / 棋子 / 头像框），旧卡片交互保留（点按已解锁即装备）；
+  「棋力档案」称号卡印章外圈按已装备头像框绘制；主菜单印章同样按已装备头像框绘制。
+- 可读性硬门禁（test/ui.test.js）：每个棋子 token 的字色对子面中位色对比度 ≥ 4.0（大字标准 3.0 上再加严）；
+  棋子外缘色对**每个**棋盘中心区底色对比度 ≥ 1.6；新增/改色后仍满足。用 WCAG 相对亮度公式，纯函数可测。
+- 菜单玩法说明 / 选关页：披露「第 4 阶起落子无悔」与「提示=军师点拨（L10 棋力 + 讲解）」，文案正向。
+
+### 14.5 play.js（Lead）
+
+- 提示流程：点击提示 → 先置 hinting（按钮禁用、页脚「军师推演中…」）→ `app.ai.coach(pos,{keys})`；
+  返回后画棋盘箭头 + 底部军师点拨面板（hint 保持到玩家落子或面板关闭后约 4s）。
+  提示次数仍为每局 3 次；失败给正向文案，不扣次数以外的任何东西。
+- 落子无悔：见 §14.2；开局 3.4s intro 文案与页脚、按钮 label 同步；「悔棋之约」（clean5）低阶文案保持，
+  高阶（clean5 只在第 5 阶达成）文案改为说明「低阶对局悔棋化为重开」，不再误导为当前局可用。
+- play.debug 新增（快照/测试）：`setCoach(lesson|null, remaining?)`（确定性摆拍，同时设箭头）、`rulesInfo()`。
+
+### 14.6 v1.4 验收
+
+- `npm test` 全绿（新增 test/ui.test.js 可读性门禁、test/coach.test.js 面板布局、ai.test.js 军师点拨）。
+- `npm run snapshot --scenario all --dpr 2` 新增场景：军师点拨、收藏-头像框、各棋子皮肤可读性（棋盘上实拍）。
+- `npm run aibench` PASS（默认对局着法零变化）；不调参 → 不需要 calibrate/playoff（在记录里说明）。
+- `npm run browser-verify`（dev 5175）：提示/军师面板/装备头像框/第 5 阶无悔按钮 可点、零 console 错误。
+- 公平红线复核：外观和解说只展示，不改规则/信息量/AI 强度。。

@@ -30,7 +30,12 @@ export function createAiController(game) {
         pending.delete(data.id);
         if (entry.timer) clearTimeout(entry.timer);
         if (data.type === 'error') entry.reject(new Error(data.message || 'AI error'));
-        else entry.resolve({ move: data.move || null, stats: data.stats || null, cancelled: false });
+        else entry.resolve({
+          move: data.move || null,
+          lesson: data.lesson || null,
+          stats: data.stats || null,
+          cancelled: false,
+        });
       };
       worker.onerror = () => retireWorker();
     } catch (err) {
@@ -47,6 +52,29 @@ export function createAiController(game) {
       console.error('[ai] search failed', err);
       return { move: null, stats: null, cancelled: false, error: String(err && err.message || err) };
     }
+  }
+
+  // v1.4 军师点拨：Node/无 Worker 时用 ai/coach.js 的同步 analyzeHint 兜底。
+  // 用动态 import 是为了让 AI 侧模块晚于本文件落地时应用仍能启动（集成期解耦）。
+  let coachModule = null;
+  function loadCoachModule() {
+    if (!coachModule) {
+      coachModule = import('../ai/coach.js').catch(() => null);
+    }
+    return coachModule;
+  }
+  function coachFallback(snapshot, options) {
+    return loadCoachModule().then((mod) => {
+      if (!mod || typeof mod.analyzeHint !== 'function') {
+        return { move: null, lesson: null, stats: null, cancelled: false, error: 'coach module unavailable' };
+      }
+      try {
+        const r = mod.analyzeHint(snapshot, { keys: options.keys || [] });
+        return Object.assign({ move: null, lesson: null, stats: null, cancelled: false }, r || {});
+      } catch (err) {
+        return { move: null, lesson: null, stats: null, cancelled: false, error: String(err && err.message || err) };
+      }
+    });
   }
 
   const api = {
@@ -94,9 +122,46 @@ export function createAiController(game) {
         }
       });
     },
-    /** 提示：用固定中高等级引擎给一手好棋。 */
+    /** 提示：用固定中高等级引擎给一手好棋（v1.4 对局已改用 coach；保留兼容旧调用）。 */
     hint(pos, levelId = 5, options = {}) {
       return api.think(pos, levelId, options);
+    },
+    /**
+     * 军师点拨（契约 §14.1）：最强棋力（ai/coach.js 的 HINT_LEVEL_ID=10）分析一手，
+     * 并返回结构化中文教学 lesson。浏览器走 module Worker（type:'coach'）；Node/无 Worker 同步兜底。
+     * @returns Promise<{move, lesson, stats, cancelled, error?}>
+     */
+    coach(pos, options = {}) {
+      const snapshot = clonePosition(pos);
+      const w = ensureWorker();
+      if (!w) return coachFallback(snapshot, options);
+      const id = ++seq;
+      const timeoutMs = Math.max(4000, Number(options.timeoutMs) || 30000);
+      return new Promise((resolve) => {
+        const entry = {
+          resolve,
+          reject: resolve,
+          fallback: () => { coachFallback(snapshot, options).then(resolve); },
+          timer: null,
+        };
+        entry.timer = setTimeout(() => {
+          if (!pending.has(id)) return;
+          pending.delete(id);
+          // Worker 长时间无响应：放弃它，走同步兜底（不重试、不阻塞玩家）
+          try { if (worker) worker.terminate(); } catch (err) {}
+          worker = null;
+          workerBroken = true;
+          coachFallback(snapshot, options).then(resolve);
+        }, timeoutMs);
+        pending.set(id, entry);
+        try {
+          w.postMessage({ id, type: 'coach', fen: toFen(snapshot), keys: options.keys || [] });
+        } catch (err) {
+          pending.delete(id);
+          clearTimeout(entry.timer);
+          coachFallback(snapshot, options).then(resolve);
+        }
+      });
     },
     cancel() {
       for (const [id, entry] of pending.entries()) {

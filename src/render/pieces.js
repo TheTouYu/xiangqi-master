@@ -91,11 +91,11 @@ function paintDisc(ctx, piece, t) {
   }
   ctx.restore();
 
-  // 外圈 + 内圈
+  // 外圈 + 内圈（外圈线宽可按 token 加粗：浅色棋盘上保证外缘看得见）
   ctx.beginPath();
   ctx.arc(0, 0, r - 0.6, 0, TAU);
   ctx.strokeStyle = t.outerRing;
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = t.outerRingWidth == null ? 1.25 : t.outerRingWidth;
   ctx.stroke();
 
   ctx.beginPath();
@@ -132,17 +132,43 @@ function paintDisc(ctx, piece, t) {
     ctx.restore();
   }
 
-  // 阴刻汉字：下沉浅色边 + 主色字 + 细描加粗
+  // 字底衬（可选）：在字口周围压暗/提亮一档，深色子面与浅色子面都更清楚。
+  // 默认 piece.ivory 不带该字段 → 完全保持 v1.0 原观感。
+  if (t.labelPad) {
+    const padRgb = isRed ? t.labelPad.red : t.labelPad.black;
+    if (padRgb) {
+      const peak = t.labelPad.alpha == null ? 0.4 : t.labelPad.alpha;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.clip();
+      const pad = ctx.createRadialGradient(0, r * 0.04, r * 0.02, 0, r * 0.04, r * 0.96);
+      pad.addColorStop(0, 'rgba(' + padRgb + ',' + peak + ')');
+      pad.addColorStop(0.58, 'rgba(' + padRgb + ',' + peak * 0.46 + ')');
+      pad.addColorStop(1, 'rgba(' + padRgb + ',0)');
+      ctx.fillStyle = pad;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+    }
+  }
+
+  // 阴刻汉字：可选的暗/亮字晕 + 下沉浅色边 + 主色字 + 细描加粗
   const size = Math.round(r * 1.5);
   ctx.font = '700 ' + size + 'px ' + FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = t.engraveHi;
   ctx.fillText(label, 0.6, 0.85);
+  const halo = t.labelHalo ? (isRed ? t.labelHalo.red : t.labelHalo.black) : null;
+  if (halo) {
+    ctx.strokeStyle = halo;
+    ctx.lineWidth = 2.3;
+    ctx.strokeText(label, 0, 0.2);
+  }
   ctx.fillStyle = labelColor;
   ctx.fillText(label, 0, 0.2);
   ctx.strokeStyle = labelStroke;
-  ctx.lineWidth = 0.55;
+  ctx.lineWidth = t.labelStrokeWidth == null ? 0.55 : t.labelStrokeWidth;
   ctx.strokeText(label, 0, 0.2);
 }
 

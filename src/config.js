@@ -17,6 +17,9 @@ export const LAYOUT = {
 
 export const LEVEL_UNLOCK_DEFAULT = 3;
 
+/** v1.4 落子无悔：该阶及以上（4-10）不再提供悔棋；1-3 阶保留悔棋与「悔棋之约」。 */
+export const NO_UNDO_FROM_LEVEL = 4;
+
 export function squarePoint(sq) {
   return {
     x: BOARD.x + (sq % 9) * BOARD.cell,

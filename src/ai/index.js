@@ -122,10 +122,14 @@ function mateOf(score) {
  * @param {object} pos 契约 Pos（不修改）
  * @param {number} levelId 1..10
  * @param {{keys?:string[],timeMs?:number,maxDepth?:number,seed?:number,blunder?:boolean,useBook?:boolean,
+ *   topMoves?:number,
  *   persona?:{timeMs?:number,depth?:number,blunder?:number,noise?:number,seed?:number,
  *             avoidBook?:boolean,badMoves?:Array<{key:string,from:number,to:number}>,
  *             motifKey?:string|null}}} [options]
- * @returns {{move:{from:number,to:number}|null, score:number, depth:number, nodes:number, timeMs:number, mate:number|null}}
+ *   topMoves：v1.4 增量可选参数（契约 §14.1）——传正整数时仅在返回对象追加 topMoves 字段
+ *   （根着法前 N 条 [{from,to,score}]，N≤5），不改变默认行为/选择/随机数序列。
+ * @returns {{move:{from:number,to:number}|null, score:number, depth:number, nodes:number, timeMs:number, mate:number|null,
+ *   topMoves?:Array<{from:number,to:number,score:number}>}}
  */
 export function findBestMove(pos, levelId, options = {}) {
   const level = getLevel(levelId) || LEVELS[0];
@@ -158,19 +162,31 @@ export function findBestMove(pos, levelId, options = {}) {
     noise: pNoise !== null ? pNoise : level.noise,
   };
 
+  // v1.4 军师点拨：可选 topMoves 只追加返回字段（根着法前 N 条），
+  // 在选择逻辑之后采样，不消耗 rng、不改变默认返回与选择。
+  const topN = (() => {
+    const n = Number(opts.topMoves);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(5, Math.max(1, Math.floor(n)));
+  })();
+
   // 换谱：人格要求避开已让玩家赢过的开局时，跳过开局库直接搜索
   const avoidBook = !!(persona && persona.avoidBook);
   if (!avoidBook && opts.useBook !== false && level.id >= 5 && level.id <= 7) {
     const bookMove = lookupBook(pos);
     if (bookMove) {
-      return {
-        move: { from: bookMove & 127, to: (bookMove >>> 7) & 127 },
+      const bookFrom = bookMove & 127;
+      const bookTo = (bookMove >>> 7) & 127;
+      const bookResult = {
+        move: { from: bookFrom, to: bookTo },
         score: 0,
         depth: 1,
         nodes: 1,
         timeMs: 0.01,
         mate: null,
       };
+      if (topN > 0) bookResult.topMoves = [{ from: bookFrom, to: bookTo, score: 0 }];
+      return bookResult;
     }
   }
 
@@ -199,7 +215,9 @@ export function findBestMove(pos, levelId, options = {}) {
   });
 
   if (!res.move) {
-    return { move: null, score: res.score | 0, depth: res.depth, nodes: res.nodes, timeMs: res.timeMs, mate: null };
+    const noMove = { move: null, score: res.score | 0, depth: res.depth, nodes: res.nodes, timeMs: res.timeMs, mate: null };
+    if (topN > 0) noMove.topMoves = [];
+    return noMove;
   }
 
   // 坏着记忆：命中当前局面 key 时排除会重蹈覆辙的根着法（全部被排除则保留兜底）
@@ -214,7 +232,7 @@ export function findBestMove(pos, levelId, options = {}) {
     if (filtered.length > 0) candidates = filtered;
   }
   const chosen = pickRoot({ rootMoves: candidates }, eff, pos, opts, rng) || res.rootMoves[0];
-  return {
+  const result = {
     move: { from: chosen.move & 127, to: (chosen.move >>> 7) & 127 },
     score: chosen.score | 0,
     depth: res.depth,
@@ -222,6 +240,14 @@ export function findBestMove(pos, levelId, options = {}) {
     timeMs: res.timeMs,
     mate: mateOf(chosen.score),
   };
+  if (topN > 0) {
+    result.topMoves = candidates.slice(0, topN).map((rm) => ({
+      from: rm.move & 127,
+      to: (rm.move >>> 7) & 127,
+      score: rm.score | 0,
+    }));
+  }
+  return result;
 }
 
 export { bookSize };

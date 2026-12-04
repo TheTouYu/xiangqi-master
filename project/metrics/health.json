@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T09:44:13.859Z",
-  "gitHead": "6d5e9e6",
+  "generatedAt": "2026-12-04T08:47:26.697Z",
+  "gitHead": "b8c11b6",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）"
+      "detail": "125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）"
     },
     "verify": {
       "ok": true,
-      "detail": "文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）"
+      "detail": "npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿"
     },
     "snapshot": {
       "ok": true,
-      "detail": "18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）"
+      "detail": "26 场景 + contact.png（新增 hint-coach / skin-iron-night / skin-porcelain-snow / skin-amber-ink / collection-skins-pieces/frames / collection-profile-frame / menu-frame）"
     },
     "browser": {
       "ok": true,
-      "detail": "dev(5175)+生产(8080) v1.3.0 E2E：成长面板/锁阶/换低一阶建议/上传成功 count=1/Worker=true/导出 xiangqi-数据.json · 零 console 错误"
+      "detail": "dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误"
     },
     "bench": {
       "ok": true,
@@ -27,19 +27,19 @@
     },
     "build": {
       "ok": true,
-      "detail": "v1.3.0 已发布 8080：.releases/v-2026-12-03T09-41-53-608 原子切换；回滚 v1.2.0（v-2026-12-03T08-14-13-605）"
+      "detail": "v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）"
     },
     "aiCalibrate": {
       "ok": true,
-      "detail": "npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）"
+      "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑"
     },
     "aiBench": {
       "ok": true,
-      "detail": "npm run aibench PASS 32 局面 2738ms · move 变化 0/32"
+      "detail": "npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）"
     },
     "aiPlayoff": {
       "ok": true,
-      "detail": "npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%"
+      "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑"
     },
     "lanFeedback": {
       "ok": true,
@@ -48,18 +48,27 @@
     "release": {
       "ok": true,
       "detail": "2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验"
+    },
+    "uiSkins": {
+      "ok": true,
+      "detail": "test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）"
+    },
+    "coachHint": {
+      "ok": true,
+      "detail": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化"
     }
   },
   "snapshots": {
-    "count": 18,
+    "count": 26,
     "contact": "shots/contact.png"
   },
   "production": {
-    "url": "http://192.168.5.6:8080/",
+    "url": "http://192.168.5.10:8080/",
     "version": "1.3.0",
-    "release": ".releases/v-2026-12-03T09-41-53-608",
-    "rollback": "v1.2.0（.releases/v-2026-12-03T08-14-13-605）",
-    "server": "tools/lan-server.mjs（已重启，含 POST /api/feedback）",
-    "feedbackCount": 0
+    "release": ".releases/v-2026-12-04T02-22-22-098",
+    "rollback": "v1.3.0（旧 release v-2026-12-03T09-41-53-608）",
+    "server": "tools/lan-server.mjs（含 POST /api/feedback）",
+    "feedbackCount": 0,
+    "pendingRelease": "v1.4.0 待用户确认发布"
   }
 }

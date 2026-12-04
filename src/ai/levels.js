@@ -125,6 +125,10 @@ export const LEVELS = [
   },
 ];
 
+// v1.4 军师点拨（契约 §14.1）：提示固定使用第 10 阶（棋圣）参数的棋力。
+// 仅作为提示入口的引用常量，不改变 LEVELS 与 LEVELS_CONFIG_VERSION（不调参）。
+export const HINT_LEVEL_ID = 10;
+
 export const DEFAULT_UNLOCKED = 3;
 
 export function getLevel(id) {

@@ -10,6 +10,8 @@ export const BOARDS = [
   { id: 'board.night', name: '夜弈星河', desc: '深蓝夜空下的枰，星子落在棋路上', conditionText: '无悔棋赢下一局', condition: { type: 'stat', key: 'noUndoWins', count: 1 } },
   { id: 'board.snow', name: '雪梅寒局', desc: '雪地红梅，冷香入棋', conditionText: '连续 3 天每日首胜', condition: { type: 'stat', key: 'dailyStreak', count: 3 } },
   { id: 'board.gold', name: '金漆御盘', desc: '御用金漆，落子生辉', conditionText: '通关全部 10 阶', condition: { type: 'clear', count: 10 } },
+  { id: 'board.bamboo', name: '竹影清风', desc: '竹青格线、素宣底色，清透护目', conditionText: '通关 5 阶', condition: { type: 'clear', count: 5 } },
+  { id: 'board.dusk', name: '赤霞晚照', desc: '晚霞赤金，落子如残阳入局', conditionText: '累计胜 20 局', condition: { type: 'wins', count: 20 } },
 ];
 
 /** 棋子皮肤：id 与 src/render/skins.js 的 token 一一对应。 */
@@ -19,7 +21,26 @@ export const PIECES = [
   { id: 'piece.jade', name: '青玉描金', desc: '青玉子描金边，温润生光', conditionText: '累计胜 10 局', condition: { type: 'wins', count: 10 } },
   { id: 'piece.cinnabar', name: '朱砂金书', desc: '朱砂底金字，锋芒毕露', conditionText: '无提示、无悔棋赢下第 5 阶', condition: { type: 'achievement', id: 'clean5' } },
   { id: 'piece.glass', name: '琉璃夜光', desc: '琉璃透光，夜弈生辉', conditionText: '通关 7 阶', condition: { type: 'clear', count: 7 } },
+  { id: 'piece.porcelain', name: '月白青瓷', desc: '月白釉色、深青字口，浅底深字最耐看', conditionText: '通关 4 阶', condition: { type: 'clear', count: 4 } },
+  { id: 'piece.iron', name: '玄铁银钩', desc: '玄铁沉底、银钩亮字，深色棋盘也清楚', conditionText: '累计胜 15 局', condition: { type: 'wins', count: 15 } },
+  { id: 'piece.amber', name: '琥珀鎏金', desc: '琥珀暖光、深褐字口，温润不刺眼', conditionText: '通关 8 阶', condition: { type: 'clear', count: 8 } },
 ];
+
+/**
+ * 头像框（v1.4 新增外观类别）：只装饰「称号印章」，不影响字与信息。
+ * id 与 src/render/avatar-frames.js 的 FRAME_TOKENS 一一对应（启动期自检）。
+ */
+export const FRAMES = [
+  { id: 'frame.simple', name: '素心环', desc: '一圈素环，静气自持', conditionText: '默认拥有', condition: { type: 'default' } },
+  { id: 'frame.cloud', name: '流云纹', desc: '云纹回环，行棋如云卷云舒', conditionText: '通关 2 阶', condition: { type: 'clear', count: 2 } },
+  { id: 'frame.bamboo', name: '竹节环', desc: '竹节四立，节节向上', conditionText: '累计胜 8 局', condition: { type: 'wins', count: 8 } },
+  { id: 'frame.gold', name: '鎏金蟠龙', desc: '蟠龙鎏金，落座生威', conditionText: '通关 6 阶', condition: { type: 'clear', count: 6 } },
+  { id: 'frame.star', name: '星穹环', desc: '星子环列，静夜棋心', conditionText: '达成「五连胜」成就', condition: { type: 'achievement', id: 'streak5' } },
+  { id: 'frame.crane', name: '仙鹤衔芝', desc: '仙鹤衔芝，国手风仪', conditionText: '通关全部 10 阶', condition: { type: 'clear', count: 10 } },
+];
+
+/** 外观类别（顺序即解锁/展示顺序；旧 board/pieces 在前，保持旧测试顺序）。 */
+export const COSMETIC_TYPES = ['board', 'pieces', 'frame'];
 
 /** 称号：按通关阶数晋升，顺序即成长线。 */
 export const TITLES = [
@@ -60,7 +81,7 @@ export const ACHIEVEMENTS = [
   { id: 'draw1', name: '棋盘上的和', desc: '与棋士下成和棋', icon: '和', test: (s) => (s.draws || 0) >= 1 },
 ];
 
-const ALL_DEFS = { board: BOARDS, pieces: PIECES };
+const ALL_DEFS = { board: BOARDS, pieces: PIECES, frame: FRAMES };
 
 /** 当前通关阶数对应的称号。 */
 export function titleFor(clearedCount) {
@@ -71,11 +92,11 @@ export function titleFor(clearedCount) {
 }
 
 export function cosmeticDefs(type) {
-  return (type === 'board' || type === 'pieces') ? ALL_DEFS[type].slice() : [];
+  return COSMETIC_TYPES.indexOf(type) >= 0 ? ALL_DEFS[type].slice() : [];
 }
 
 export function cosmeticDef(id) {
-  for (const type of ['board', 'pieces']) {
+  for (const type of COSMETIC_TYPES) {
     for (const def of ALL_DEFS[type]) if (def.id === id) return { type, def };
   }
   return null;
@@ -110,7 +131,7 @@ export function evaluateAchievements(snapshot) {
 export function evaluateCosmetics(snapshot, owned) {
   const have = new Set(Array.isArray(owned) ? owned : []);
   const out = [];
-  for (const type of ['board', 'pieces']) {
+  for (const type of COSMETIC_TYPES) {
     for (const def of ALL_DEFS[type]) {
       if (have.has(def.id)) continue;
       if (conditionMet(def.condition, snapshot)) out.push({ id: def.id, name: def.name, type, desc: def.desc });
@@ -119,4 +140,4 @@ export function evaluateCosmetics(snapshot, owned) {
   return out;
 }
 
-export default { BOARDS, PIECES, TITLES, ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics };
+export default { BOARDS, PIECES, FRAMES, COSMETIC_TYPES, TITLES, ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics };

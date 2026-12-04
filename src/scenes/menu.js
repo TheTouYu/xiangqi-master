@@ -1,16 +1,19 @@
 // 主菜单：印章式 Logo + 开始对弈 + 棋力进程 + 音效/玩法/重置。
 // 只使用 game.app（progress/settings/audio/go）与 game.input.taps；全中文文案。
-import { VIEW } from '../config.js';
+import { VIEW, NO_UNDO_FROM_LEVEL } from '../config.js';
 import {
   C, TAU, FONT, text, drawButton, drawSeal, drawIcon, drawToast, drawModalFrame,
   fillRR, strokeRR, fillCircle, ring, goldRule, diamond, softGlow,
   clamp, easeOutCubic, easeOutBack, pulse, createCachedLayer, paintSceneBackdrop, mulberry32,
 } from '../render/theme.js';
 import { drawCountBadge } from '../render/badges.js';
+import { frameTokenById, drawAvatarFrame, DEFAULT_FRAME_ID } from '../render/avatar-frames.js';
 
 const LEVEL_NAMES = ['新手', '入门', '业余', '三级棋士', '二级棋士', '一级棋士', '棋协大师', '国家大师', '特级大师', '棋圣'];
 
-const HELP_SECTIONS = [
+// 玩法说明（v1.4：提示升级为「军师点拨」L10 棋力 + 讲解；第 4 阶起落子无悔正向披露）。
+// NO_UNDO_FROM_LEVEL 是规则唯一来源（契约 §14.2），文案用模板引用，避免改规则后文案过期。
+export const HELP_SECTIONS = [
   {
     title: '行棋',
     body: '红先黑后。帅将九宫一步，仕士斜行，相象走田，马走日，车走直线，炮隔子吃，兵过河可横走。',
@@ -24,17 +27,35 @@ const HELP_SECTIONS = [
     body: '点选己方棋子，再点落点。金色光圈为选中，金色圆点为可走位，红环表示可吃子。',
   },
   {
+    title: '提示',
+    body: '军师点拨：用第 10 阶最强棋力为你算一手，并讲清为什么这样落子（每局 3 次）。',
+  },
+  {
     title: '十阶 · 棋士',
-    body: '共十阶，每胜一阶解锁下一阶；前三阶默认开放。第 4 阶起棋士会复盘你的赢法，但不超过本阶水平；可在棋缘查看、设置关闭。',
+    body: '共十阶，每胜一阶解锁下一阶；前三阶默认开放。第 ' + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔，棋士也会复盘你的赢法（不超过本阶水平）。',
   },
   {
     title: '本局收获',
-    body: '结算后自动弹出本局解锁的皮肤/成就与棋力变化，点「一键装备」立即换装。「悔棋之约」：首次达成「一子定乾坤」后，悔棋按钮变为重开本局。',
+    body: '结算后自动弹出本局解锁的皮肤/成就与棋力变化，点「一键装备」立即换装。「悔棋之约」只在 1-' + (NO_UNDO_FROM_LEVEL - 1) + ' 阶生效：首次达成「一子定乾坤」后，悔棋按钮变为重开本局。',
   },
 ];
 
+/**
+ * 主菜单印章外圈用哪个头像框：读已装备 frame，缺字段/旧档/异常一律兜底默认「素心环」。
+ * 纯函数（progress 快照 → id），便于单测；frameTokenById 内部还有未知 id 兜底。
+ */
+export function menuFrameId(progress) {
+  try {
+    const cosmetics = progress && progress.cosmetics;
+    const id = cosmetics && cosmetics.equipped && cosmetics.equipped.frame;
+    // 未知 id / 脏数据由 frameTokenById 回退默认 token；.id 保证返回值一定是合法 frame id。
+    if (typeof id === 'string' && id) return frameTokenById(id).id;
+  } catch (err) { /* 降级到默认框 */ }
+  return DEFAULT_FRAME_ID;
+}
+
 const LAYOUT_MENU = {
-  seal: { cx: 180, cy: 121, size: 70 },
+  seal: { cx: 180, cy: 107, size: 70 },
   titleY: 192,
   subtitleY: 220,
   ornamentY: 244,
@@ -329,7 +350,8 @@ export function createMenuScene(game) {
     const cands = [
       { size: 10.5, step: 17, gap: 12, titleGap: 20, w: 500 },
       { size: 10, step: 15.5, gap: 9, titleGap: 18, w: 500 },
-      { size: 9.5, step: 14.5, gap: 8, titleGap: 17, w: 500 },
+      { size: 9.5, step: 14.5, gap: 6.5, titleGap: 16, w: 500 },
+      { size: 9, step: 13.8, gap: 5.5, titleGap: 15, w: 500 },
     ];
     let layout = null;
     for (const cand of cands) {
@@ -453,27 +475,15 @@ export function createMenuScene(game) {
         drawCountBadge(ctx, col.x + col.w - 3, col.y + 3 + colPress * 1.6, unread, { r: 6.4 });
       }
 
-      // 印章 Logo：金色细框 + 朱红印
+      // 印章 Logo：v1.4 起外圈画「已装备头像框」（默认素心环，纯装饰不遮字，契约 §14.4）。
       const sealK = clamp((t - 0.02) / 0.24);
       const sealEase = easeOutBack(sealK);
       const sz = L.seal.size * (0.86 + sealEase * 0.14);
       ctx.save();
       ctx.globalAlpha *= clamp(sealK * 1.4);
       ctx.translate(L.seal.cx, L.seal.cy);
-      ctx.rotate(-0.045);
-      strokeRR(ctx, -sz / 2 - 6, -sz / 2 - 6, sz + 12, sz + 12, 13, 'rgba(232,186,105,0.30)', 1.1);
-      ctx.strokeStyle = 'rgba(232,186,105,0.45)';
-      ctx.lineWidth = 1.2;
-      const tick = 7;
-      const edge = sz / 2 + 6;
-      for (const sgn of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        ctx.beginPath();
-        ctx.moveTo(sgn[0] * (edge - tick), sgn[1] * edge);
-        ctx.lineTo(sgn[0] * edge, sgn[1] * edge);
-        ctx.lineTo(sgn[0] * edge, sgn[1] * (edge - tick));
-        ctx.stroke();
-      }
-      ctx.rotate(0.045);
+      // 同圆心同角度：先画框、再画朱印（印章会盖住框内侧装饰，保证不压字/不花）。
+      drawAvatarFrame(ctx, 0, 0, sz * 0.97, menuFrameId(app.progress), { angle: -0.045, glow: true });
       drawSeal(ctx, 0, 0, sz, '弈', { angle: -0.045, glow: true, charSize: sz * 0.6 });
       ctx.restore();
 

@@ -217,7 +217,7 @@ test('AI 思考中打开确认框会暂停 AI，继续对局后恢复', async ()
 import { createProgress } from '../src/game/progress.js';
 import { createSettings } from '../src/game/settings.js';
 import {
-  BOARDS, PIECES, TITLES, ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics,
+  BOARDS, PIECES, FRAMES, TITLES, ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics,
 } from '../src/game/cosmetics.js';
 import {
   defaultPlayer, applyResult, playerLabel, recommendLevel, opponentRating, OPPONENT_RATINGS,
@@ -348,8 +348,9 @@ test('cosmetics：称号随通关阶数晋升，成就条件确定性', () => {
   assert.equal(titleFor(10).name, '十阶棋圣');
   assert.equal(TITLES.length, 6);
   assert.equal(ACHIEVEMENTS.length, 20);
-  assert.equal(BOARDS.length, 6);
-  assert.equal(PIECES.length, 5);
+  assert.equal(BOARDS.length, 8);
+  assert.equal(PIECES.length, 8);
+  assert.equal(FRAMES.length, 6);
   const snap = {
     winsTotal: 1, plays: 1, clearedCount: 1, maxWinStreak: 1, noHintWins: 1,
     noUndoWins: 0, quickMateWins: 0, clean5: false, aiReviews: 0,
@@ -515,14 +516,15 @@ test('v1.2 收获弹层：胜利后自动弹出，可一键装备并清除未读
   scene.debug.closeRewards();
 });
 
-test('v1.2 悔棋之约：达成一子定乾坤后，悔棋=直接重开本局', async () => {
+test('v1.2 悔棋之约：达成一子定乾坤后，低阶悔棋=直接重开本局', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   // 先造出 clean5 成就（无提示、无悔棋赢下第 5 阶）
   const clean = app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
   assert.ok(clean.achievements.some((a) => a.id === 'clean5'));
   assert.equal(app.progress.hasHonor(), true);
-  app.match = { levelId: 5 };
+  // v1.4：第 4 阶起落子无悔（悔棋本就不可用），悔棋之约只影响 1-3 阶
+  app.match = { levelId: 3 };
   game.setScene('play');
   const scene = game.scene;
   scene.debug.setAutoAi(false);
@@ -533,7 +535,7 @@ test('v1.2 悔棋之约：达成一子定乾坤后，悔棋=直接重开本局',
   tapAt(game, 57, 566); // 此时按钮语义为「重开」
   const st = scene.debug.status();
   assert.equal(st.moveCount, 0, '重开后手数归零');
-  assert.equal(st.levelId, 5, '重开仍停在本阶');
+  assert.equal(st.levelId, 3, '重开仍停在本阶');
   assert.equal(app.progress.stats.restarts, restartsBefore + 1, '重开次数应记录');
 });
 
@@ -684,4 +686,88 @@ test('v1.3 换低一阶建议：同阶连败 >=2 的输局在结算面板给出�
   scene2.debug.finish('lose');
   for (let i = 0; i < 30; i += 1) game.step(1 / 60);
   assert.equal(scene2.debug.resultInfo().suggestLevel, null, '本阶首败不劝退');
+});
+
+// ===========================================================================
+// v1.4「军师点拨」+「落子无悔」+ 头像框
+// ===========================================================================
+
+test('v1.4 落子无悔：第 4 阶起悔棋按钮只给正向引导，不回退', async () => {
+  const { game, app } = await boot();
+  app.startMatch(3);
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setLevel(4);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(70, 67);
+  assert.equal(scene.debug.rulesInfo().noUndo, true);
+  assert.equal(scene.debug.rulesInfo().noUndoFromLevel, 4);
+  assert.equal(scene.debug.status().moveCount, 1);
+  tapAt(game, 57, 566); // 落子无悔按钮
+  const st = scene.debug.status();
+  assert.equal(st.moveCount, 1, '第 4 阶起悔棋不可用（不回退）');
+  assert.equal(st.levelId, 4);
+  // 1-3 阶仍保留悔棋
+  scene.debug.setLevel(3);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(70, 67);
+  assert.equal(scene.debug.rulesInfo().noUndo, false);
+  scene.undo();
+  assert.equal(scene.debug.status().moveCount, 0, '低阶悔棋仍可用');
+});
+
+test('v1.4 军师点拨：提示走 app.ai.coach（第 10 阶）并展示教学 lesson', async () => {
+  const { game, app } = await boot();
+  app.startMatch(3);
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  let called = null;
+  app.ai.coach = (pos, options) => {
+    called = { hintLevel: scene.debug.rulesInfo().hintLevel, keys: options && options.keys };
+    return Promise.resolve({
+      move: { from: 88, to: 69 },
+      lesson: {
+        from: 88, to: 69, notation: '马二进三', verdict: '出子争先，马活车通',
+        tags: ['先手', '活子'],
+        reasons: [
+          { icon: '攻', text: '马落要道，随时策应中炮' },
+          { icon: '理', text: '开局先出大子，抢在对方之前' },
+        ],
+        line: [{ side: 'black', notation: '马8进7' }],
+        tip: '开局：马要活、车要通、炮占中',
+        phase: 'opening', mate: null, score: 40,
+      },
+      stats: { score: 40, depth: 9, nodes: 1000, timeMs: 2400, mate: null },
+      cancelled: false,
+    });
+  };
+  assert.equal(scene.debug.rulesInfo().coachOpen, false);
+  scene.requestHint();
+  await new Promise((r) => setTimeout(r, 20));
+  const info = scene.debug.rulesInfo();
+  assert.equal(called && called.hintLevel, 10, '提示必须用最强第 10 阶');
+  assert.ok(Array.isArray(called.keys), '提示应携带重复局面 keys');
+  assert.equal(info.hintUses, 2, '每局 3 次提示，用掉 1 次');
+  assert.equal(info.hinting, false);
+  assert.equal(info.coachOpen, true, '应展示军师点拨面板');
+  // 点面板区域应收起（棋盘仍可落子）
+  tapAt(game, 180, 560);
+  assert.equal(scene.debug.rulesInfo().coachOpen, false);
+});
+
+test('v1.4 收藏：头像框解锁与装备（equipped.frame）', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  assert.equal(progress.cosmetics.equipped.frame, 'frame.simple');
+  assert.equal(progress.equipCosmetic('frame.cloud'), false, '未解锁不能装备头像框');
+  progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  assert.ok(progress.cosmetics.owned.includes('frame.cloud'), '通关 2 阶应解锁流云纹');
+  assert.equal(progress.equipCosmetic('frame.cloud'), true);
+  assert.equal(progress.cosmetics.equipped.frame, 'frame.cloud');
+  const frames = progress.cosmeticList('frame');
+  assert.equal(frames.length, FRAMES.length);
+  assert.ok(frames.find((f) => f.id === 'frame.cloud').equipped);
 });

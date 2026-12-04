@@ -1,4 +1,4 @@
-// src/render/skins.js — 皮肤 token（棋盘 6 套 / 棋子 5 套）。
+// src/render/skins.js — 皮肤 token（棋盘 8 套 / 棋子 8 套；v1.4 扩充）。
 // 只影响展示：不动规则、不动棋子阵营信息，纯 Canvas 2D + 静态数据，Node / 浏览器双端安全。
 // 默认 token（board.wood / piece.ivory）与 v1.0 观感 1:1；其余套皮只覆盖差异字段。
 // 当前装备读取 app.progress.cosmetics.equipped（缺失/旧档时回退默认），由 board/pieces/frame 每帧校验 id：
@@ -560,6 +560,176 @@ const SNOW = merge(WOOD, {
   },
 });
 
+/** 竹影清风：竹青格线 + 素宣底色，清透护目（v1.4）。 */
+const BAMBOO = merge(WOOD, {
+  id: 'board.bamboo',
+  name: '竹影清风',
+  frame: {
+    grad: ['#7c8a52', '#61703d', '#48552b', '#313b1c', '#1b220f'],
+    grainDark: 'rgba(20,28,10,0.26)',
+    grainLight: 'rgba(212,228,158,0.07)',
+    knot: 'rgba(22,30,12,0.28)',
+    edge: 'rgba(9,13,4,0.6)',
+    goldEdge: 'rgba(206,196,130,0.34)',
+    rimTop: 'rgba(232,242,196,0.24)',
+    rimLeft: 'rgba(232,242,196,0.15)',
+    rimBottom: 'rgba(0,0,0,0.38)',
+    seam: 'rgba(16,22,8,0.46)',
+    innerTop: 'rgba(236,244,204,0.22)',
+    innerBottom: 'rgba(0,0,0,0.4)',
+    plate: { on: false },
+  },
+  surface: {
+    grad: ['#f3f7e8', '#e9f0d8', '#dce7c4', '#c6d5aa'],
+    washLight: 'rgba(255,255,240,0.22)',
+    washDark: 'rgba(96,130,70,0.06)',
+    washDeep: 'rgba(70,104,52,0.05)',
+    grainDark: 'rgba(110,136,80,',
+    grainLight: 'rgba(255,255,242,',
+    fiberLight: 'rgba(255,255,244,0.15)',
+    fiberDark: 'rgba(102,128,72,0.07)',
+    edgeShadow: 'rgba(84,108,60,0.17)',
+    edgeShadowDeep: 'rgba(64,86,44,0.2)',
+    edgeShadowSide: 'rgba(84,108,60,0.15)',
+    vignette: 'rgba(72,96,50,0.13)',
+    border: 'rgba(48,68,34,0.44)',
+    goldBorder: 'rgba(178,170,104,0.3)',
+    deco: 'rgba(78,104,52,0.32)',
+    decoDot: 'rgba(78,104,52,0.42)',
+    pattern: { kind: 'ink', colors: ['rgba(92,128,64,0.055)', 'rgba(122,154,88,0.045)'] },
+  },
+  grid: {
+    hi: 'rgba(255,255,240,0.35)',
+    line: 'rgba(58,82,40,0.84)',
+    outer: 'rgba(46,66,30,0.9)',
+    mark: 'rgba(60,84,42,0.55)',
+    riverTop: 'rgba(255,255,240,0.18)',
+    riverBottom: 'rgba(70,96,50,0.06)',
+    riverText: 'rgba(50,70,34,0.9)',
+    riverTextHi: 'rgba(255,255,240,0.55)',
+    diamondGold: 'rgba(180,158,92,0.3)',
+    diamondVerm: 'rgba(168,54,36,0.4)',
+    water: 'rgba(74,102,52,0.13)',
+  },
+  wear: {
+    light: 'rgba(255,255,244,0.12)',
+    dark: 'rgba(74,100,52,0.1)',
+    stain: 'rgba(74,100,52,',
+  },
+  fx: {
+    lastFromFill: 'rgba(146,116,52,0.06)',
+    lastFromLine: 'rgba(146,116,52,0.5)',
+    lastToFill: 'rgba(178,132,60,0.12)',
+    lastToLine: 'rgba(158,112,44,0.9)',
+    targetFill: 'rgba(168,44,30,0.10)',
+    targetRing: 'rgba(176,50,34,0.92)',
+    targetTicks: 'rgba(176,50,34,0.7)',
+    emptyHalo: 'rgba(150,106,42,ALPHA)',
+    emptyShadow: 'rgba(90,62,24,0.3)',
+    emptyDot: 'rgba(154,108,42,0.92)',
+    emptyHi: 'rgba(255,248,228,0.95)',
+    selectGlow: 'rgba(172,126,54,ALPHA)',
+    selectRing: 'rgba(152,106,40,0.95)',
+    selectDash: 'rgba(162,116,46,0.85)',
+    selectFlash: 'rgba(190,142,68,0.9)',
+    checkGlow: 'rgba(168,44,30,ALPHA)',
+    checkRing: 'rgba(176,50,34,0.9)',
+    checkFlash: 'rgba(214,116,88,0.9)',
+  },
+  preview: {
+    surface: '#e9f0d8',
+    frame: '#48552b',
+    line: 'rgba(58,82,40,0.84)',
+    river: 'rgba(50,70,34,0.9)',
+    label: '#61703d',
+  },
+});
+
+/** 赤霞晚照：晚霞赤金纸面 + 暖橙棋路 + 赤檀框（v1.4）。 */
+const DUSK = merge(WOOD, {
+  id: 'board.dusk',
+  name: '赤霞晚照',
+  frame: {
+    grad: ['#704233', '#573025', '#41231a', '#2b1510', '#170a07'],
+    grainDark: 'rgba(24,8,4,0.30)',
+    grainLight: 'rgba(236,190,148,0.07)',
+    knot: 'rgba(22,8,4,0.30)',
+    edge: 'rgba(8,3,2,0.64)',
+    goldEdge: 'rgba(220,168,108,0.4)',
+    rimTop: 'rgba(248,214,180,0.22)',
+    rimLeft: 'rgba(248,214,180,0.13)',
+    rimBottom: 'rgba(0,0,0,0.42)',
+    seam: 'rgba(20,8,4,0.5)',
+    innerTop: 'rgba(250,220,186,0.20)',
+    innerBottom: 'rgba(0,0,0,0.42)',
+    plate: { on: false },
+  },
+  surface: {
+    grad: ['#fbe6cf', '#f5d5b6', '#eabf99', '#d6a279'],
+    washLight: 'rgba(255,246,232,0.22)',
+    washDark: 'rgba(196,104,62,0.06)',
+    washDeep: 'rgba(160,74,40,0.05)',
+    grainDark: 'rgba(176,104,66,',
+    grainLight: 'rgba(255,248,236,',
+    fiberLight: 'rgba(255,248,238,0.15)',
+    fiberDark: 'rgba(168,102,64,0.07)',
+    edgeShadow: 'rgba(130,72,40,0.17)',
+    edgeShadowDeep: 'rgba(104,52,28,0.21)',
+    edgeShadowSide: 'rgba(130,72,40,0.15)',
+    vignette: 'rgba(120,58,30,0.14)',
+    border: 'rgba(92,42,22,0.46)',
+    goldBorder: 'rgba(206,152,86,0.3)',
+    deco: 'rgba(126,60,32,0.32)',
+    decoDot: 'rgba(126,60,32,0.42)',
+    pattern: { kind: 'ink', colors: ['rgba(206,110,62,0.06)', 'rgba(240,168,104,0.05)'] },
+  },
+  grid: {
+    hi: 'rgba(255,246,230,0.34)',
+    line: 'rgba(104,48,28,0.84)',
+    outer: 'rgba(88,38,22,0.9)',
+    mark: 'rgba(108,52,30,0.55)',
+    riverTop: 'rgba(255,246,230,0.18)',
+    riverBottom: 'rgba(120,58,32,0.06)',
+    riverText: 'rgba(96,40,22,0.9)',
+    riverTextHi: 'rgba(255,246,232,0.5)',
+    diamondGold: 'rgba(200,150,84,0.32)',
+    diamondVerm: 'rgba(178,52,32,0.42)',
+    water: 'rgba(132,64,36,0.13)',
+  },
+  wear: {
+    light: 'rgba(255,246,232,0.12)',
+    dark: 'rgba(132,64,36,0.1)',
+    stain: 'rgba(132,64,36,',
+  },
+  fx: {
+    lastFromFill: 'rgba(146,110,48,0.06)',
+    lastFromLine: 'rgba(146,110,48,0.5)',
+    lastToFill: 'rgba(182,128,52,0.12)',
+    lastToLine: 'rgba(162,108,40,0.9)',
+    targetFill: 'rgba(170,44,28,0.10)',
+    targetRing: 'rgba(180,52,32,0.92)',
+    targetTicks: 'rgba(180,52,32,0.7)',
+    emptyHalo: 'rgba(152,106,42,ALPHA)',
+    emptyShadow: 'rgba(92,60,22,0.3)',
+    emptyDot: 'rgba(156,108,40,0.92)',
+    emptyHi: 'rgba(255,248,230,0.95)',
+    selectGlow: 'rgba(174,124,50,ALPHA)',
+    selectRing: 'rgba(154,104,36,0.95)',
+    selectDash: 'rgba(164,112,42,0.85)',
+    selectFlash: 'rgba(192,140,64,0.9)',
+    checkGlow: 'rgba(172,44,28,ALPHA)',
+    checkRing: 'rgba(180,52,32,0.9)',
+    checkFlash: 'rgba(218,118,90,0.9)',
+  },
+  preview: {
+    surface: '#f5d5b6',
+    frame: '#573025',
+    line: 'rgba(104,48,28,0.84)',
+    river: 'rgba(96,40,22,0.9)',
+    label: '#704233',
+  },
+});
+
 // ---------------------------------------------------------------------------
 // 默认棋子 token：等于 v1.0 pieces.js 的写死色值（1:1）。
 // ---------------------------------------------------------------------------
@@ -605,6 +775,10 @@ const EBONY = merge(IVORY, {
   engraveHi: 'rgba(255,220,190,0.12)',
   label: { red: '#ff8a68', black: '#f0e4c8' },
   labelStroke: { red: 'rgba(24,4,2,0.62)', black: 'rgba(8,6,4,0.5)' },
+  labelStrokeWidth: 0.8,
+  // 深色子面：字口周围压暗一档 + 暗色字晕，小屏也清楚（ivory 默认不启用，观感不变）
+  labelPad: { red: '14,4,2', black: '6,4,2', alpha: 0.4 },
+  labelHalo: { red: 'rgba(18,3,1,0.55)', black: 'rgba(4,3,2,0.5)' },
   shadowRGB: '0,0,0',
   preview: { ring: '#218a6a', text: '#ff8a68' },
 });
@@ -620,7 +794,8 @@ const JADE_PIECE = merge(IVORY, {
   side: { red: '#6f8f6a', black: '#5f7f60' },
   bottom: ['rgba(90,130,90,0)', 'rgba(80,120,80,0.08)', 'rgba(50,90,50,0.30)'],
   woodRing: 'rgba(90,130,80,0.05)',
-  outerRing: 'rgba(186,154,84,0.62)',
+  outerRing: 'rgba(150,116,52,0.72)',
+  outerRingWidth: 1.35,
   innerRing: { red: 'rgba(170,50,30,0.6)', black: 'rgba(50,70,45,0.6)' },
   lowArc: 'rgba(60,90,55,0.18)',
   engraveHi: 'rgba(255,255,240,0.5)',
@@ -649,6 +824,10 @@ const CINNABAR = merge(IVORY, {
   engraveHi: 'rgba(255,250,230,0.22)',
   label: { red: '#8f2416', black: '#f2c374' },
   labelStroke: { red: 'rgba(120,26,14,0.5)', black: 'rgba(40,10,2,0.62)' },
+  labelStrokeWidth: 0.7,
+  // 黑方深朱砂底：金色字口下压一层更深的暖底衬，金字更亮
+  labelPad: { red: null, black: '52,16,8', alpha: 0.44 },
+  labelHalo: { black: 'rgba(38,10,2,0.5)' },
   shadowRGB: '40,16,6',
   preview: { ring: '#a0602a', text: '#8f2416' },
 });
@@ -665,7 +844,8 @@ const GLASS = merge(IVORY, {
   bottom: ['rgba(100,160,170,0)', 'rgba(80,140,150,0.08)', 'rgba(40,90,100,0.30)'],
   gloss: ['rgba(255,255,255,0.42)', 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0)'],
   woodRing: 'rgba(120,180,190,0.06)',
-  outerRing: 'rgba(90,146,158,0.66)',
+  outerRing: 'rgba(64,112,124,0.7)',
+  outerRingWidth: 1.35,
   innerRing: { red: 'rgba(170,50,30,0.55)', black: 'rgba(40,80,90,0.6)' },
   hiArc: { red: 'rgba(255,255,255,0.6)', black: 'rgba(255,255,255,0.56)' },
   lowArc: 'rgba(60,110,120,0.16)',
@@ -677,11 +857,88 @@ const GLASS = merge(IVORY, {
   preview: { ring: '#5a929e', text: '#163a42' },
 });
 
+/** 月白青瓷：月白釉底 + 深青字口，浅底深字最耐看（v1.4）。 */
+const PORCELAIN = merge(IVORY, {
+  id: 'piece.porcelain',
+  name: '月白青瓷',
+  faces: {
+    red: ['#fcfefe', '#f4f9f9', '#e9f1f2', '#d7e2e5', '#c0cfd3'],
+    black: ['#f9fcfc', '#eff5f6', '#e4edef', '#d0dee1', '#b8cace'],
+  },
+  side: { red: '#93b2b7', black: '#84a9af' },
+  bottom: ['rgba(120,160,168,0)', 'rgba(100,140,150,0.07)', 'rgba(60,100,110,0.26)'],
+  gloss: ['rgba(255,255,255,0.5)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0)'],
+  woodRing: 'rgba(110,150,158,0.05)',
+  outerRing: 'rgba(70,102,110,0.74)',
+  outerRingWidth: 1.35,
+  innerRing: { red: 'rgba(150,46,28,0.5)', black: 'rgba(34,70,78,0.5)' },
+  hiArc: { red: 'rgba(255,255,255,0.7)', black: 'rgba(255,255,255,0.66)' },
+  lowArc: 'rgba(70,110,118,0.14)',
+  engraveHi: 'rgba(255,255,255,0.62)',
+  label: { red: '#8c2917', black: '#1d3d44' },
+  labelStroke: { red: 'rgba(120,26,14,0.42)', black: 'rgba(14,42,48,0.42)' },
+  shadowRGB: '20,36,40',
+  glow: null,
+  preview: { ring: '#5e8a92', text: '#8c2917' },
+});
+
+/** 玄铁银钩：玄铁沉底 + 银钩亮字，深色棋盘也清楚（v1.4）。 */
+const IRON = merge(IVORY, {
+  id: 'piece.iron',
+  name: '玄铁银钩',
+  faces: {
+    red: ['#5e5654', '#4b4442', '#3b3533', '#2c2725', '#1d1918'],
+    black: ['#5a5a60', '#45454b', '#37373c', '#2a2a2e', '#1c1c20'],
+  },
+  side: { red: '#251f1e', black: '#1f1f23' },
+  bottom: ['rgba(0,0,0,0)', 'rgba(0,0,0,0.14)', 'rgba(0,0,0,0.48)'],
+  gloss: ['rgba(240,244,250,0.26)', 'rgba(240,244,250,0.08)', 'rgba(240,244,250,0)'],
+  woodRing: 'rgba(204,212,222,0.06)',
+  outerRing: 'rgba(196,204,212,0.72)',
+  innerRing: { red: 'rgba(236,168,144,0.5)', black: 'rgba(192,204,218,0.55)' },
+  hiArc: { red: 'rgba(255,216,196,0.36)', black: 'rgba(240,246,252,0.42)' },
+  lowArc: 'rgba(0,0,0,0.24)',
+  engraveHi: 'rgba(255,240,230,0.14)',
+  label: { red: '#ffb08e', black: '#eef3f8' },
+  labelStroke: { red: 'rgba(22,6,2,0.72)', black: 'rgba(4,6,10,0.72)' },
+  labelStrokeWidth: 0.85,
+  // 玄铁深底：字口压暗 + 暗晕，银钩/暖橙字在铁面上更利
+  labelPad: { red: '10,4,2', black: '6,8,12', alpha: 0.42 },
+  labelHalo: { red: 'rgba(12,3,1,0.55)', black: 'rgba(4,6,10,0.55)' },
+  shadowRGB: '0,0,0',
+  glow: null,
+  preview: { ring: '#aab4bc', text: '#eef3f8' },
+});
+
+/** 琥珀鎏金：琥珀暖光 + 深褐字口，温润不刺眼（v1.4）。 */
+const AMBER = merge(IVORY, {
+  id: 'piece.amber',
+  name: '琥珀鎏金',
+  faces: {
+    red: ['#fce9bb', '#f5daa0', '#ecc882', '#dbb066', '#c08e4a'],
+    black: ['#f9e2ad', '#efd194', '#e3bd76', '#d0a45a', '#b38644'],
+  },
+  side: { red: '#7c4f18', black: '#6d4514' },
+  bottom: ['rgba(180,120,50,0)', 'rgba(160,100,40,0.08)', 'rgba(120,70,24,0.3)'],
+  gloss: ['rgba(255,248,228,0.4)', 'rgba(255,248,228,0.1)', 'rgba(255,248,228,0)'],
+  woodRing: 'rgba(170,120,60,0.05)',
+  outerRing: 'rgba(126,78,26,0.66)',
+  innerRing: { red: 'rgba(160,44,22,0.55)', black: 'rgba(74,42,12,0.6)' },
+  hiArc: { red: 'rgba(255,250,230,0.55)', black: 'rgba(255,246,220,0.5)' },
+  lowArc: 'rgba(110,64,20,0.16)',
+  engraveHi: 'rgba(255,250,230,0.4)',
+  label: { red: '#7c2410', black: '#38210c' },
+  labelStroke: { red: 'rgba(90,24,10,0.45)', black: 'rgba(40,22,6,0.45)' },
+  shadowRGB: '40,24,8',
+  glow: null,
+  preview: { ring: '#a87c3c', text: '#7c2410' },
+});
+
 // ---------------------------------------------------------------------------
 // 导出：顺序与 src/game/cosmetics.js 完全一致（id 一一对应）。
 // ---------------------------------------------------------------------------
-export const BOARD_TOKENS = [WOOD, INK, JADE, NIGHT, SNOW, GOLD];
-export const PIECE_TOKENS = [IVORY, EBONY, JADE_PIECE, CINNABAR, GLASS];
+export const BOARD_TOKENS = [WOOD, INK, JADE, NIGHT, SNOW, GOLD, BAMBOO, DUSK];
+export const PIECE_TOKENS = [IVORY, EBONY, JADE_PIECE, CINNABAR, GLASS, PORCELAIN, IRON, AMBER];
 
 // 启动期自检：id 必须与静态定义完全一致（多/少/改名都会在这里暴露）。
 (function assertIds() {
@@ -746,4 +1003,118 @@ export function skinList() {
 export function skinPreview(id) {
   const token = BOARD_BY_ID[id];
   return token ? token.preview : WOOD.preview;
+}
+
+// ---------------------------------------------------------------------------
+// WCAG 可读性纯函数（test/ui.test.js 硬门禁；零依赖、Node / 浏览器双端安全）。
+// 约定：
+//  - 「子面中位色」= faces[side][2]（5 档渐变的中间档，字口所在区域）；
+//  - 「棋子外缘色」= outerRing 叠在 faces[side][4]（渐变最外档）上的实际色；
+//  - 「棋盘中心区底色」= surface.grad[1] 与 grad[2] 的中点（纸面中部）。
+// 全部只读 token 静态色值，不依赖 canvas，可在 Node 里纯函数断言。
+// ---------------------------------------------------------------------------
+
+/** 解析 '#rgb' / '#rrggbb' / 'rgb(r,g,b)' / 'rgba(r,g,b,a)'，无法识别返回 null。 */
+export function parseColor(input) {
+  if (input && typeof input === 'object' && typeof input.r === 'number') {
+    return { r: input.r, g: input.g, b: input.b, a: input.a == null ? 1 : input.a };
+  }
+  if (typeof input !== 'string') return null;
+  const str = input.trim();
+  if (str[0] === '#') {
+    const hex = str.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      const vals = hex.split('').map((ch) => parseInt(ch + ch, 16));
+      if (vals.some((v) => Number.isNaN(v))) return null;
+      return { r: vals[0], g: vals[1], b: vals[2], a: vals.length > 3 ? vals[3] / 255 : 1 };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      if ([r, g, b].some((v) => Number.isNaN(v))) return null;
+      return { r, g, b, a };
+    }
+    return null;
+  }
+  const m = str.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+)\s*)?\)$/i);
+  if (!m) return null;
+  const a = m[4] == null ? 1 : Number(m[4]);
+  return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: Number.isFinite(a) ? a : 1 };
+}
+
+/** 前景色叠在背景色上的实际色（fg 可带 alpha；bg 视为不透明）。 */
+export function compositeColor(fg, bg) {
+  const f = parseColor(fg);
+  const b = parseColor(bg);
+  if (!f || !b) return b || f || null;
+  const a = f.a == null ? 1 : Math.max(0, Math.min(1, f.a));
+  if (a >= 1) return { r: f.r, g: f.g, b: f.b, a: 1 };
+  return {
+    r: f.r * a + b.r * (1 - a),
+    g: f.g * a + b.g * (1 - a),
+    b: f.b * a + b.b * (1 - a),
+    a: 1,
+  };
+}
+
+/** WCAG 2.x 相对亮度（sRGB 线性化）。 */
+export function relativeLuminance(color) {
+  const c = parseColor(color);
+  if (!c) return 0;
+  const lin = (v) => {
+    const s = Math.max(0, Math.min(1, v / 255));
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+}
+
+/** WCAG 对比度（1..21，前景/背景顺序无关）。 */
+export function contrastRatio(a, b) {
+  if (!a || !b) return 0;
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** 子面中位色（字口所在的中档色），side: 'red' | 'black'。 */
+export function pieceFaceColor(token, side) {
+  const faces = token && token.faces && token.faces[side === 'black' ? 'black' : 'red'];
+  if (!Array.isArray(faces) || !faces.length) return null;
+  return faces[Math.min(2, faces.length - 1)];
+}
+
+/** 棋子外缘实际色：outerRing 压在渐变最外档上的合成色。 */
+export function pieceRimColor(token, side) {
+  const faces = token && token.faces && token.faces[side === 'black' ? 'black' : 'red'];
+  const edge = Array.isArray(faces) ? faces[faces.length - 1] : null;
+  const base = parseColor(edge) || { r: 200, g: 180, b: 150, a: 1 };
+  const ringCol = parseColor(token && token.outerRing);
+  if (!ringCol) return base;
+  return compositeColor(ringCol, base);
+}
+
+/** 棋盘中心区底色（surface.grad[1] / grad[2] 的中点）。 */
+export function boardCenterColor(token) {
+  const grad = token && token.surface && token.surface.grad;
+  if (!Array.isArray(grad) || !grad.length) return null;
+  const a = parseColor(grad[Math.min(1, grad.length - 1)]);
+  const b = parseColor(grad[Math.min(2, grad.length - 1)]);
+  if (!a) return b;
+  if (!b) return a;
+  return { r: (a.r + b.r) / 2, g: (a.g + b.g) / 2, b: (a.b + b.b) / 2, a: 1 };
+}
+
+/** 字色对子面对比度（门禁：≥ 4.0）。 */
+export function pieceLabelContrast(token, side) {
+  const label = token && token.label && token.label[side === 'black' ? 'black' : 'red'];
+  return contrastRatio(label, pieceFaceColor(token, side));
+}
+
+/** 棋子外缘对棋盘中心区底色对比度（门禁：≥ 1.6）。 */
+export function pieceRimContrast(pieceToken, side, boardToken) {
+  return contrastRatio(pieceRimColor(pieceToken, side), boardCenterColor(boardToken));
 }

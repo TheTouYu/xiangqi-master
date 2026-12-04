@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T09:44:13.859Z",
-  "phase": "v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）",
+  "updatedAt": "2026-12-04T16:45:42+08:00",
+  "phase": "v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）",
   "goals": [
     {
       "id": "G1",
@@ -74,15 +74,33 @@
       "title": "v1.3 上线观察 + 收集 ≥20 局新认真局 → 下一轮 L6-L10 数据驱动校准",
       "status": "active",
       "priority": 12
+    },
+    {
+      "id": "G13",
+      "title": "v1.4 军师点拨：提示固定第 10 阶（HINT_LEVEL_ID=10）+ src/ai/coach.js 中文教学 lesson + worker coach 通道 + 底部面板",
+      "status": "done",
+      "priority": 13
+    },
+    {
+      "id": "G14",
+      "title": "v1.4 外观：可读性修复（字衬/字晕/对比度门禁）+ 8 棋盘/8 棋子/6 头像框 + 收藏页三分类 + 主菜单/档案印章头像框",
+      "status": "done",
+      "priority": 14
+    },
+    {
+      "id": "G15",
+      "title": "v1.4 落子无悔：NO_UNDO_FROM_LEVEL=4 + 正向引导文案 + 菜单/选关页披露（1-3 阶保留悔棋之约）",
+      "status": "done",
+      "priority": 15
     }
   ],
   "nextActions": [
-    "线上观察 v1.3.0：8080 已生效（/__health + build.json 1.3.0 + 浏览器 E2E 零错误）；玩家刷新后进入新版本，旧页面不受影响；有异常按 dist 回滚到 v1.2.0",
-    "引导玩家在局域网版认真打 L6-L9（每手≥3s）并点棋缘「上传对局数据」；npm run tuning-report 汇总 data/feedback.jsonl（认真局分阶/难度票/AI 复盘），目标 ≥20 局认真局",
-    "拿到足够新数据后做 L6-L10 数据驱动校准：一次只动一档，记录 docs/TUNING.md；L8 新旧对拍扩到每阶 ≥20 局再下结论",
-    "观察成长可视化与「换低一阶建议」对 L8/L9 挫败的缓解：tooHard 占比、重开/降阶行为、玩家对话反馈；必要时只调文案不改棋局",
-    "线上问题窗口：proot 热限速对 L10 长局体感/耗电、存档 v2 迁移、LAN 数据通道去重与匿名复核",
-    "下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、成长可视化二期（成长时间线/棋士关系）"
+    "经用户确认后 npm run deploy 发布 v1.4.0 到 8080，并用 browser-verify --url http://127.0.0.1:8080/ 复核；线上观察军师点拨 ~3s 等待与 L10 开局首着反直觉、第 4 阶起落子无悔的玩家反馈；收集新认真局后评估 L6-L10 校准",
+    "发布 v1.4.0 到 8080（npm run deploy 原子切换；需用户确认；发布后 /build.json + 生产 E2E 复核，保留 v1.3.0 release 可回滚）",
+    "线上观察军师点拨：~3s 等待体感、L10 首着可能反直觉（实测开局 炮八进七 并如实解释为兑子抢先）；只调文案不改 AI",
+    "观察第 4 阶起落子无悔对 L4+ 挫败/重开行为的影响，收集难度票与玩家反馈（LAN 上传 / tuning-report）",
+    "观察新外观解锁/装备率与棋子可读性反馈；board.gold×piece.ivory 对比度余量最小，后续改色需重跑 test/ui.test.js",
+    "收集 ≥20 局新认真局后评估 L6-L10 再校准（不因提示文案而调 AI）"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -90,25 +108,29 @@
     "AI 调参单源 src/ai/levels.js + configVersion；一次一档；改后必须 npm test + npm run calibrate + npm run aibench + npm run playoff 并记 docs/TUNING.md",
     "生产隔离：8080 只读 dist（.releases 符号链接）；发布只用 npm run deploy（原子、可回滚），先验收并经用户确认",
     "零运行时依赖；360×640 中文 UI；worker/import 链禁止 top-level await；存档 v2 自动迁移",
-    "模块化红线：新能力先加纯函数/独立模块（growth view-model、tuning-report），不改对局核心；禁止在场景里堆重复逻辑"
+    "模块化红线：新能力先加纯函数/独立模块（growth view-model、tuning-report），不改对局核心；禁止在场景里堆重复逻辑",
+    "军师点拨固定 HINT_LEVEL_ID=10（最强挡位）只读分析，不改变对局 AI 强度；lesson.reasons 必须由真实局面事实推导（test/ai.test.js 门禁）",
+    "第 4 阶起落子无悔由 src/config.js NO_UNDO_FROM_LEVEL=4 唯一来源；1-3 阶保留悔棋与「悔棋之约」；文案正向披露",
+    "外观可读性门禁 test/ui.test.js：棋子字色 vs 子面 ≥4.0、棋子外缘 vs 每个棋盘底色 ≥1.6；默认 ivory/wood 观感回归",
+    "公告红线：外观/头像框/讲解只展示，不影响规则、信息量或 AI 参数"
   ],
   "knownRisks": [
-    "v1.3 让 L6-L10 更强而玩家正卡 L8/L9：已用「换低一阶建议 + 棋士复盘解释」缓解，仍需真实反馈验证；若 L8/L9 挫败明显，优先调文案/推荐而非偷偷调弱",
-    "playoff 每阶仅 6 局：L8 单次可能 <50%（追加 12 局后约 50%），勿据小样本单独调 L7/L8；下轮扩样本",
-    "L10 playoff 全胜部分来自「短时限根全窗」修复（仅 ≤400ms 工具/快棋路径），真实对局 L9/L10 搜索路径不变；对外口径「同时间更强 + 快棋更稳」",
-    "运维教训：改了 tools/lan-server.mjs 必须重启 8080 进程才生效（dist 内容切换不需要重启）；本次发布已重启并验证数据通道",
-    "手机 proot 热限速（nps 365k→60-130k）：calibrate 墙钟 120s、L10 测试 timeMs<3500 硬 + depth>=5；bench 并发会话下 7.3ms（v1.2 空闲 2.96ms）",
-    "玩家数据仍未真正回流：data/feedback.jsonl 为空（E2E 测试数据已清理），需玩家配合局域网版上传或按固定名导出"
+    "军师点拨单次约 3.0s（L10 2900ms + 推演 ~0.1s）：浏览器 worker 不阻塞 UI、30s 超时兜底；玩家可能嫌慢，必要时可降 hint 时间或加进度反馈（不改 AI）",
+    "L10 开局提示可能反直觉（首次实测 炮八进七，lesson 如实写「吃对方马 / 兑子抢先」）；若产品希望「常规首着」需另做决策，不能偷偷调 AI",
+    "棋盘金漆御盘 × 象牙本色外缘对比度余量最小（1.83-1.85，门禁 1.6），后续改 board.gold / piece.ivory 必须重跑 test/ui.test.js",
+    "主菜单视觉变更：头像框替代旧方形金框、印章上移 14px；需玩家真实观感反馈",
+    "生产 8080 仍是 v1.3.0；发布前先确认玩家在线情况（原子发布，dist 符号链接切换）",
+    "提示/教学文案长度硬约束（verdict≤16/理由≤22/tip≤24）由 AI 侧与面板 normalize 双重兜底，改动时保持"
   ],
   "metrics": {
-    "version": "1.3.0",
-    "tests": 94,
-    "snapshotScenarios": 18,
+    "version": "1.4.0",
+    "tests": 125,
+    "snapshotScenarios": 26,
     "headlessFrameMsDpr2": 7.3,
     "benchNote": "并发会话负载下测；v1.2 空闲基线 2.96ms",
     "levelsConfigVersion": 4,
     "calibrate": "PASS 58.9s / 120s（无 FAIL；L9→L10 3:2 未反转；WARN：L4→L5/L6→L7/L7→L8/L8→L9 未达 75%）",
-    "aibench": "PASS 32 局面 / 2738ms；move 变化 0/32；score Δ 0.0",
+    "aibench": "PASS 32 局面 1805ms；move 变化 0/32；score Δ 0.0（v1.4 未调参）",
     "playoff": "PASS 30 局：新胜 16 / 旧胜 7 / 和 7 → 得分率 65.0%、决出胜率 69.6%（v1.3 vs v1.2.0 快照，同 200ms/步）",
     "l10Move": "2900.17ms / depth 7 / nodes 791,552（<3.5s 硬门禁）",
     "playerData": {
@@ -136,12 +158,16 @@
         "8": "1 次/双车错"
       }
     },
-    "productionVersion": "1.3.0",
+    "productionVersion": "1.3.0（v1.4.0 待发布）",
     "productionUrl": "http://192.168.5.6:8080/",
     "lanFeedback": "线上 v1.3.0 已启用（POST /api/feedback 写 data/feedback.jsonl，feedbackCount=0；E2E 测试数据已清理）",
     "productionRelease": ".releases/v-2026-12-03T09-41-53-608",
     "productionRollback": "v1.2.0（.releases/v-2026-12-03T08-14-13-605）",
-    "browserE2E": "dev(5175) + 生产(8080) v1.3.0 全绿：成长面板/锁阶/换低一阶/上传成功(count=1)/Worker/导出 xiangqi-数据.json，零 console 错误"
+    "browserE2E": "dev(5175) v1.4 全绿：军师点拨真实 worker 面板/hintUses 2/hintLevel 10、第 4 阶 noUndo 引导、头像框/收藏三分类、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误",
+    "coachHint": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；Node 兜底同步",
+    "uiTests": "test/ui.test.js 9 项：外观 id 对齐/WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）",
+    "verifyV14": "npm run verify PASS（文件/导出面/125 测试/26 截图/LAN 数据通道）",
+    "deliverables": "截图 shots/contact.png + shots/skin-*.png + shots/collection-skins-frames.png + shots/hint-coach.png"
   },
   "owner": {
     "lead": "lead",

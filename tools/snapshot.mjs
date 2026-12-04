@@ -15,6 +15,20 @@ const INITIAL_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR
 const CHECK_FEN = '4k4/9/9/9/9/4R4/9/9/9/4K4 b - - 0 1';
 const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
 
+/** v1.4 军师点拨确定性样例（与 src/ai/coach.js 的 Lesson 形状一致）。 */
+const COACH_LESSON = {
+  from: 88, to: 69, notation: '马二进三', verdict: '出子争先，马活车通',
+  tags: ['先手', '活子'],
+  reasons: [
+    { icon: '攻', text: '马落要道，随时策应中炮' },
+    { icon: '变', text: '黑若马8进7，车九平八抢先' },
+    { icon: '理', text: '开局先出大子，速度就是先手' },
+  ],
+  line: [{ side: 'black', notation: '马8进7' }, { side: 'red', notation: '车九平八' }],
+  tip: '开局：马要活、车要通、炮占中',
+  phase: 'opening', mate: null, score: 46,
+};
+
 function frames(game, n = 6) {
   for (let i = 0; i < n; i += 1) { game.step(1 / 60); game.render(); }
 }
@@ -92,6 +106,39 @@ function seedGrowth(app, game) {
   // 固定设备/日期 → 今日手风在截图里确定可复现
   app.deviceId = 'shot-device';
   app.today = () => '2026-12-03';
+}
+
+/** v1.4 外观：造一个「全外观已解锁」的存档，用于皮肤实拍/收藏页截图。 */
+function seedAllCosmetics(app) {
+  app.progress.reset('all');
+  // 通关 10 阶 + 累计胜 22 局 + 每日首胜连 3 天 + 五连胜（解锁全部新外观/头像框）
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03'];
+  for (let id = 1; id <= 10; id += 1) {
+    app.progress.recordMatch({ levelId: id, kind: 'win', reason: 'checkmate', plies: 30 + id, seconds: 90, undo: 0, hint: 0, day: days[id % 3] });
+  }
+  for (let i = 0; i < 12; i += 1) {
+    app.progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 28, seconds: 80, undo: 0, hint: 0, day: days[i % 3] });
+  }
+  app.deviceId = 'shot-device';
+  app.today = () => '2026-12-03';
+}
+
+/** 在真实对局里摆一段中局，用于「皮肤可读性」实拍。 */
+function playMidgame(app, game, levelId = 6) {
+  const scene = freshPlay(app, game);
+  scene.debug.setLevel(levelId);
+  scene.debug.loadFen(INITIAL_FEN);
+  const seq = [
+    [70, 67], [7, 24], [88, 69], [8, 7],
+    [89, 88], [33, 42], [88, 34], [19, 37],
+    [58, 49], [3, 13],
+  ];
+  for (const [from, to] of seq) {
+    if (!scene.debug.playUserMove(from, to)) console.warn('skin midgame move rejected', from, to);
+  }
+  scene.debug.setCaptured([-7, -7, -4], [7, 6]);
+  frames(game, 14);
+  return scene;
 }
 
 const SCENARIOS = [
@@ -311,6 +358,93 @@ const SCENARIOS = [
       scene.debug.setCaptured([-7, -7, -4, -5], [7, 6, 5]);
       scene.debug.setHint(65, 46); // 马七进六（合法）
       frames(game, 12);
+    },
+  },
+  {
+    name: 'hint-coach', title: '对局 · 军师点拨（最强棋力 + 为什么这样落子）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67); // 炮二平五
+      scene.debug.playUserMove(7, 24);  // 马8进7
+      if (typeof scene.debug.setCoach === 'function') scene.debug.setCoach(COACH_LESSON, 2);
+      frames(game, 16);
+    },
+  },
+  {
+    name: 'skin-iron-night', title: '皮肤 · 玄铁银钩 × 夜弈星河（深色可读性）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      app.progress.equipCosmetic('board.night');
+      app.progress.equipCosmetic('piece.iron');
+      playMidgame(app, game);
+    },
+  },
+  {
+    name: 'skin-porcelain-snow', title: '皮肤 · 月白青瓷 × 雪梅寒局（浅色可读性）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      app.progress.equipCosmetic('board.snow');
+      app.progress.equipCosmetic('piece.porcelain');
+      playMidgame(app, game);
+    },
+  },
+  {
+    name: 'skin-amber-ink', title: '皮肤 · 琥珀鎏金 × 水墨宣纸',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      app.progress.equipCosmetic('board.ink');
+      app.progress.equipCosmetic('piece.amber');
+      playMidgame(app, game);
+    },
+  },
+  {
+    name: 'collection-skins-pieces', title: '棋缘 · 收藏（8 套棋子皮肤）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      app.collectionTab = 'skins';
+      app.go('collection');
+      frames(game, 10);
+      if (game.scene.debug && typeof game.scene.debug.setCategory === 'function') game.scene.debug.setCategory('pieces');
+      frames(game, 10);
+    },
+  },
+  {
+    name: 'collection-skins-frames', title: '棋缘 · 收藏（6 个头像框 · 已装备）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      try {
+        app.progress.equipCosmetic('frame.gold');
+        app.progress.equipCosmetic('piece.porcelain');
+      } catch (err) { /* 未解锁时保持默认 */ }
+      app.collectionTab = 'skins';
+      app.go('collection');
+      frames(game, 10);
+      if (game.scene.debug && typeof game.scene.debug.setCategory === 'function') game.scene.debug.setCategory('frame');
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'collection-profile-frame', title: '棋缘 · 棋力档案（称号印章 + 头像框）',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      try { app.progress.equipCosmetic('frame.star'); } catch (err) { /* 保持默认 */ }
+      app.collectionTab = 'profile';
+      app.go('collection');
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'menu-frame', title: '主菜单 · 已装备头像框',
+    setup(app, game) {
+      seedAllCosmetics(app);
+      try { app.progress.equipCosmetic('frame.crane'); } catch (err) { /* 保持默认 */ }
+      app.progress.equipCosmetic('board.ink');
+      app.progress.equipCosmetic('piece.porcelain');
+      game.setScene('menu');
+      frames(game, 10);
     },
   },
 ];

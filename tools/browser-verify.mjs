@@ -237,6 +237,43 @@ async function main() {
   console.log('挑战下一阶:', JSON.stringify(afterNext));
   await shot('06-level4');
 
+  // ---- v1.4 落子无悔：第 4 阶起悔棋按钮只给正向引导，不回退 ----
+  const noUndoInfo = await page.evaluate(() => {
+    const scene = window.__GAME__.scene;
+    return { rules: scene.debug.rulesInfo(), before: scene.debug.status() };
+  });
+  console.log('第 4 阶规则:', JSON.stringify(noUndoInfo.rules));
+  if (!noUndoInfo.rules || noUndoInfo.rules.noUndo !== true || noUndoInfo.rules.noUndoFromLevel !== 4) {
+    errors.push('第 4 阶应为落子无悔: ' + JSON.stringify(noUndoInfo.rules));
+  }
+  await tap(57, 566, 500); // 点「落子无悔」
+  const afterNoUndo = await page.evaluate(() => window.__GAME__.scene.debug.status());
+  console.log('落子无悔点击后手数:', afterNoUndo.moveCount, '（点击前 ' + noUndoInfo.before.moveCount + '）');
+  if (afterNoUndo.moveCount !== noUndoInfo.before.moveCount) errors.push('第 4 阶悔棋不应回退: ' + JSON.stringify(afterNoUndo));
+  await shot('06b-no-undo');
+
+  // ---- v1.4 军师点拨：提示走最强第 10 阶，返回教学 lesson 并展示底部面板 ----
+  const coachApiOk = await page.evaluate(() => !!(window.__APP__ && window.__APP__.ai && typeof window.__APP__.ai.coach === 'function'));
+  if (!coachApiOk) errors.push('app.ai.coach 不存在');
+  await tap(139, 566, 300); // 提示按钮（actions 第 2 个）
+  const coachState = await page.waitForFunction(() => {
+    try {
+      const info = window.__GAME__.scene.debug.rulesInfo();
+      return info && info.coachOpen ? info : null;
+    } catch (err) { return null; }
+  }, null, { timeout: 45000 }).then((h) => h.jsonValue()).catch(() => null);
+  if (!coachState) {
+    errors.push('军师点拨面板未出现（可能 AI coach 超时）');
+  } else {
+    console.log('军师点拨:', JSON.stringify(coachState));
+    if (coachState.hintLevel !== 10) errors.push('提示未使用第 10 阶: ' + coachState.hintLevel);
+    if (coachState.hintUses !== 2) errors.push('提示次数应剩 2: ' + coachState.hintUses);
+    await shot('06c-coach');
+    await tap(180, 560, 350); // 点面板收起
+    const afterCoach = await page.evaluate(() => window.__GAME__.scene.debug.rulesInfo());
+    if (afterCoach.coachOpen) errors.push('点面板后未收起');
+  }
+
   // 认输 → 确认 → 结算（验证失败流程）
   await tap(221, 566, 300);
   await tap(114, 420, 500);

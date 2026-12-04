@@ -8,6 +8,8 @@ import { lookupBook, bookSize } from '../src/ai/book.js';
 import { LEVELS_CONFIG_VERSION } from '../src/ai/levels.js';
 import * as persona from '../src/ai/persona.js';
 import * as growth from '../src/ai/growth.js';
+import { HINT_LEVEL_ID } from '../src/ai/levels.js';
+import { HINT_TAGS, HINT_ICONS, HINT_PHASES, buildHintLesson, analyzeHint } from '../src/ai/coach.js';
 
 // rules 可能尚未就绪：就绪时严格交叉验证，否则用 AI 自带快路径自检。
 let rules = null;
@@ -761,4 +763,246 @@ test('无 persona 基线：合法 / seed 可复现 / pos 不变；persona 等价
   const reply = handleWorkerMessage({ id: 41, type: 'search', fen: toFen(pos), levelId: 3, keys: [] });
   assert.equal(reply.type, 'result');
   assert.ok(reply.move && isLegal(pos, reply.move));
+});
+
+/* ================================================================== */
+/* v1.4 军师点拨：L10 分析 + 中文教学 lesson（契约 §14.1）               */
+/* ================================================================== */
+
+const HINT_CHECK_FEN = '4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1';   // 红车 a5：车九平六 将军（非将死）
+const HINT_ESCAPE_FEN = '4rk3/9/9/9/9/9/9/9/9/4K4 w - - 0 1';  // 红被黑车将军：帅五平六 解围
+const HINT_MATE_FEN = MATE1_A;                                   // 一步杀
+const HINT_MATE2_FEN = MATE2;                                    // 两步杀（forecast 有对手应手）
+
+function makeAnalysis(pos, best, extra) {
+  return Object.assign({
+    best: {
+      from: best.from,
+      to: best.to,
+      score: Number.isFinite(best.score) ? best.score : 0,
+      mate: best.mate === undefined ? null : best.mate,
+    },
+    topMoves: [],
+    forecast: [],
+    depth: 6,
+    nodes: 1000,
+    timeMs: 12.5,
+    inCheck: isCheck(pos),
+  }, extra || {});
+}
+
+function assertLessonShape(lesson, label) {
+  assert.ok(lesson && typeof lesson === 'object', label + ' lesson 应存在');
+  assert.ok(Number.isInteger(lesson.from) && Number.isInteger(lesson.to), label + ' from/to 整数');
+  assert.ok(typeof lesson.notation === 'string' && lesson.notation.length > 0, label + ' notation');
+  assert.ok(typeof lesson.verdict === 'string' && lesson.verdict.length > 0 && lesson.verdict.length <= 16,
+    label + ' verdict<=16: ' + lesson.verdict);
+  assert.ok(Array.isArray(lesson.tags) && lesson.tags.length >= 1 && lesson.tags.length <= 3, label + ' tags 1-3');
+  for (const t of lesson.tags) assert.ok(HINT_TAGS.includes(t), label + ' 非法 tag ' + t);
+  assert.ok(Array.isArray(lesson.reasons) && lesson.reasons.length >= 2 && lesson.reasons.length <= 3,
+    label + ' reasons 2-3');
+  for (const r of lesson.reasons) {
+    assert.ok(HINT_ICONS.includes(r.icon), label + ' reason icon ' + r.icon);
+    assert.ok(typeof r.text === 'string' && r.text.length > 0 && r.text.length <= 22, label + ' reason<=22: ' + r.text);
+  }
+  assert.ok(Array.isArray(lesson.line) && lesson.line.length <= 4, label + ' line<=4');
+  for (const step of lesson.line) {
+    assert.ok(step.side === 'red' || step.side === 'black', label + ' line side');
+    assert.ok(typeof step.notation === 'string' && step.notation.length > 0, label + ' line notation');
+  }
+  assert.ok(typeof lesson.tip === 'string' && lesson.tip.length > 0 && lesson.tip.length <= 24, label + ' tip<=24');
+  assert.ok(HINT_PHASES.includes(lesson.phase), label + ' phase ' + lesson.phase);
+  assert.ok(lesson.mate === null || typeof lesson.mate === 'number', label + ' mate');
+  assert.ok(Number.isFinite(lesson.score), label + ' score');
+}
+
+test('HINT_LEVEL_ID=10；lesson 形状冻结 / 文案约束 / 同分析确定性 / 事实一致', { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+  assert.equal(HINT_LEVEL_ID, 10);
+  assert.equal(getLevel(HINT_LEVEL_ID).id, 10);
+  assert.equal(getLevel(HINT_LEVEL_ID).timeMs, 2900, 'HINT 使用 L10 同级参数（不调参）');
+
+  // 安全吃子：红车 a9 吃黑车 a8（黑车无根，走完红车不受攻 => 净得子）
+  const capture = { pos: parseFen('3k5/9/9/9/9/9/9/9/r8/R3K4 w - - 0 1'), best: { from: 81, to: 72, score: 900, mate: null } };
+  // 兑子：红炮八进七吃黑马，但落点被黑车攻击且无保护 => 只能说「兑子」，不得夸大成净得子
+  const trade = { pos: parseFen(START_FEN), best: { from: 64, to: 1, score: 11, mate: null } };
+  const check = { pos: parseFen(HINT_CHECK_FEN), best: { from: 45, to: 49, score: 30, mate: null } };
+  const escape = { pos: parseFen(HINT_ESCAPE_FEN), best: { from: 85, to: 84, score: -900, mate: null } };
+  const mate = { pos: parseFen(HINT_MATE_FEN), best: { from: 20, to: 21, score: 29999, mate: 1 } };
+
+  // 前提校验：每个合成 analysis 的最佳着法都必须真实合法，事实断言才成立
+  assert.ok(isLegal(capture.pos, capture.best), '吃子着法应合法');
+  assert.equal(capture.pos.board[72], PIECES.r, '81->72 应吃黑车');
+  assert.ok(isLegal(trade.pos, trade.best), '兑子着法应合法');
+  assert.equal(trade.pos.board[1], PIECES.n, '64->1 应吃黑马');
+  assert.ok(isLegal(check.pos, check.best), '将军着法应合法');
+  assert.ok(isLegal(escape.pos, escape.best), '解围着法应合法');
+  assert.ok(isCheck(escape.pos), '解围局面：红应先被将军');
+  assert.ok(isLegal(mate.pos, mate.best), '杀棋着法应合法');
+  assert.ok(isCheckmate(applyMove(mate.pos, mate.best), 'red'), '一步杀局面：走完应是将死');
+
+  const all = [['吃子', capture], ['兑子', trade], ['将军', check], ['解围', escape], ['将死', mate]];
+  for (const [label, c] of all) {
+    const analysis = makeAnalysis(c.pos, c.best);
+    const a = buildHintLesson(c.pos, analysis);
+    const b = buildHintLesson(c.pos, analysis);
+    assert.deepEqual(a, b, label + '：同 (pos, analysis) 输出必须确定');
+    assertLessonShape(a, label);
+    assert.equal(a.from, c.best.from, label + ' from = 最佳着法');
+    assert.equal(a.to, c.best.to, label + ' to = 最佳着法');
+    assert.equal(a.score, c.best.score, label + ' score 透传分析');
+    assert.ok(a.notation.length > 0, label + ' 中文记谱');
+    assert.ok(a.verdict.length <= 16 && a.tip.length <= 24, label + ' 文案长度约束');
+    // 事实一致：reasons 必须与真实局面事实对应（不编造）
+    const texts = a.reasons.map((r) => r.text).join('|');
+    if (label === '吃子') {
+      assert.ok(a.tags.includes('得子'), '安全吃子应打「得子」，tags=' + a.tags.join(','));
+      assert.ok(texts.includes('车'), '吃子理由必须点出被吃的黑车，实为 ' + texts);
+    } else if (label === '兑子') {
+      // 可能被吃回的吃子：如实说「兑子抢先」，不得打「得子」夸大
+      assert.ok(texts.includes('兑子'), '兑子理由必须说「兑子」，实为 ' + texts);
+      assert.ok(!a.tags.includes('得子'), '兑子不得打「得子」，tags=' + a.tags.join(','));
+      assert.ok(a.tags.includes('先手'), '兑子应打「先手」，tags=' + a.tags.join(','));
+    } else if (label === '将军') {
+      const after = applyMove(c.pos, c.best);
+      assert.ok(isCheck(after), '将军着法走完对手应被将');
+      assert.ok(a.tags.includes('先手'), '将军应打「先手」，tags=' + a.tags.join(','));
+      assert.ok(texts.includes('将'), '将军理由必须包含「将」，实为 ' + texts);
+    } else if (label === '解围') {
+      assert.ok(a.tags.includes('解围'), '被将军时应打「解围」，tags=' + a.tags.join(','));
+      assert.ok(texts.includes('解'), '解围理由必须包含「解」，实为 ' + texts);
+    } else {
+      assert.ok(a.tags.includes('成杀'), '将死应打「成杀」，tags=' + a.tags.join(','));
+      assert.ok(texts.includes('将死'), '将死理由必须包含「将死」，实为 ' + texts);
+      assert.equal(a.mate, 1);
+    }
+  }
+
+  // phase：opts.ply 生效（0-11 开局 / 12-39 中局 / 40+ 残局）
+  const capAnalysis = makeAnalysis(capture.pos, capture.best);
+  assert.equal(buildHintLesson(capture.pos, capAnalysis, { ply: 1 }).phase, 'opening');
+  assert.equal(buildHintLesson(capture.pos, capAnalysis, { ply: 20 }).phase, 'midgame');
+  assert.equal(buildHintLesson(capture.pos, capAnalysis, { ply: 60 }).phase, 'endgame');
+  // 无 ply 时用 fullmove / 子力估算：将死残局不应被判成开局
+  assert.equal(buildHintLesson(mate.pos, makeAnalysis(mate.pos, mate.best)).phase, 'endgame');
+});
+
+test('军师 lesson：脏数据/异常降级为安全 lesson，不抛', () => {
+  const pos = parseFen(START_FEN);
+  const badInputs = [null, undefined, {}, { best: null }, { best: { from: 999, to: -1 } },
+    { best: { from: 64, to: 64 } }, { best: { from: 0, to: 1 } }, { best: 'nope' }];
+  for (const bad of badInputs) {
+    const lesson = buildHintLesson(pos, bad);
+    assert.ok(lesson, '降级 lesson 必须存在');
+    assert.equal(lesson.from, null, '降级 from=null');
+    assert.equal(lesson.to, null, '降级 to=null');
+    assert.equal(lesson.notation, '', '降级无记谱');
+    assert.deepEqual(lesson.tags, ['稳势'], '降级 tags');
+    assert.ok(lesson.reasons.length >= 2 && lesson.reasons.length <= 3, '降级 reasons 2-3');
+    assert.deepEqual(lesson.line, [], '降级无预计变化');
+    assert.ok(HINT_PHASES.includes(lesson.phase));
+    assert.equal(lesson.mate, null);
+    assert.equal(lesson.score, 0);
+  }
+  assert.deepEqual(analyzeHint(null), { move: null, lesson: null, stats: null, analysis: null });
+  assert.equal(analyzeHint(undefined).move, null);
+});
+
+test('analyzeHint：L10 分析 / forecast 逐手合法且侧别交替 / lesson 与 move 一致 / 不改 pos',
+  { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+    // 一步杀：搜索提前收手，快速稳定；走完后对手无应手 => forecast 为空
+    const matePos = rules.parseFen(HINT_MATE_FEN);
+    const mateFenBefore = toFen(matePos);
+    const mateHint = analyzeHint(matePos);
+    assert.equal(toFen(matePos), mateFenBefore, 'analyzeHint 不得修改 pos');
+    assert.ok(mateHint.move && isLegal(matePos, mateHint.move), '军师着法必须合法');
+    assert.equal(mateHint.lesson.from, mateHint.move.from);
+    assert.equal(mateHint.lesson.to, mateHint.move.to);
+    assert.ok(mateHint.lesson.mate !== null && mateHint.lesson.mate > 0, '一步杀应报 mate');
+    assert.equal(mateHint.analysis.inCheck, false);
+    assert.equal(mateHint.analysis.best.from, mateHint.move.from);
+    assert.ok(Array.isArray(mateHint.analysis.topMoves));
+    assert.ok(Array.isArray(mateHint.analysis.forecast) && mateHint.analysis.forecast.length === 0,
+      '将死局面没有应手可推演');
+    assert.ok(mateHint.stats && Number.isFinite(mateHint.stats.score));
+    for (const k of ['score', 'depth', 'nodes', 'timeMs', 'mate']) {
+      assert.ok(k in mateHint.stats, 'stats 字段 ' + k);
+    }
+
+    // 两步杀：forecast = 对手最可能应手 + 我方后续；逐手在真实局面上合法、侧别交替
+    const mate2Pos = rules.parseFen(HINT_MATE2_FEN);
+    const mate2Hint = analyzeHint(mate2Pos);
+    assert.ok(mate2Hint.move && isLegal(mate2Pos, mate2Hint.move));
+    assert.ok(mate2Hint.analysis.forecast.length >= 1 && mate2Hint.analysis.forecast.length <= 2,
+      'forecast 0-2 步');
+    let cur = applyMove(mate2Pos, mate2Hint.move);
+    for (const step of mate2Hint.analysis.forecast) {
+      assert.equal(step.side, cur.turn, 'forecast 侧别应与真实局面一致');
+      assert.ok(isLegal(cur, step), 'forecast 着法必须合法 ' + JSON.stringify(step));
+      assert.ok(Number.isFinite(step.score), 'forecast score 必须有限');
+      cur = applyMove(cur, step);
+    }
+    assert.ok(mate2Hint.lesson.line.length >= 1 && mate2Hint.lesson.line.length <= 4);
+    assert.equal(mate2Hint.lesson.line[0].notation, mate2Hint.lesson.notation, 'line 首步 = 最佳着法记谱');
+    for (const step of mate2Hint.lesson.line) {
+      assert.ok(step.side === 'red' || step.side === 'black');
+    }
+  });
+
+test('worker coach：{type:coach} 回复 coach:true + lesson/stats；cancel/error 语义不变',
+  { skip: !HAS_RULES ? 'rules 未就绪' : false }, () => {
+    const pos = rules.parseFen(HINT_MATE_FEN);
+    const reply = handleWorkerMessage({ id: 77, type: 'coach', fen: toFen(pos), keys: [] });
+    assert.ok(reply, '应回复');
+    assert.equal(reply.id, 77);
+    assert.equal(reply.type, 'result');
+    assert.equal(reply.coach, true, 'coach 回复必须带 coach:true');
+    assert.ok(reply.move && isLegal(pos, reply.move));
+    assert.ok(reply.lesson, '应带 lesson');
+    assertLessonShape(reply.lesson, 'worker');
+    assert.equal(reply.lesson.from, reply.move.from);
+    assert.equal(reply.lesson.to, reply.move.to);
+    for (const k of ['score', 'depth', 'nodes', 'timeMs', 'mate']) {
+      assert.ok(k in reply.stats, 'coach stats 字段 ' + k);
+    }
+    // cancel 语义（与 search 一致）：先 cancel 同 id => 不再回复
+    assert.equal(handleWorkerMessage({ id: 78, type: 'cancel' }), null);
+    assert.equal(handleWorkerMessage({ id: 78, type: 'coach', fen: toFen(pos), keys: [] }), null);
+    // 非法 FEN 仍走 error，不抛
+    const bad = handleWorkerMessage({ id: 79, type: 'coach', fen: 'bad fen' });
+    assert.equal(bad.type, 'error');
+    // 未知 type 忽略
+    assert.equal(handleWorkerMessage({ id: 80, type: 'nope' }), null);
+  });
+
+test('findBestMove 默认零变化；topMoves 只追加返回字段、不改变选择', () => {
+  const pos = parseFen(START_FEN);
+  const before = toFen(pos);
+  const base = { timeMs: 120, maxDepth: 3, seed: 4242 };
+  const a = findBestMove(clonePos(pos), 10, base);
+  const b = findBestMove(clonePos(pos), 10, Object.assign({}, base, { topMoves: 3 }));
+  assert.deepEqual(a.move, b.move, 'topMoves 不得改变最终选择');
+  assert.equal(a.score, b.score);
+  assert.equal(a.depth, b.depth);
+  assert.equal(a.nodes, b.nodes);
+  assert.ok(!('topMoves' in a), '默认返回不得新增字段');
+  assert.deepEqual(Object.keys(a).sort(), ['depth', 'mate', 'move', 'nodes', 'score', 'timeMs'],
+    '默认返回字段集合不变');
+  assert.ok(Array.isArray(b.topMoves) && b.topMoves.length === 3, 'topMoves 取前 3 条');
+  assert.deepEqual(b.topMoves[0], { from: b.move.from, to: b.move.to, score: b.score },
+    'L10 无失误/噪声：根着法第一条即最佳');
+  for (const m of b.topMoves) assert.ok(isLegal(pos, m), 'topMoves 必须合法');
+  assert.equal(toFen(pos), before, 'findBestMove 不得修改 pos');
+
+  // 有失误/噪声的等级：同 seed 下选择不变（topMoves 不消耗随机数序列）
+  const c = findBestMove(clonePos(pos), 3, { timeMs: 120, seed: 999, maxDepth: 3 });
+  const d = findBestMove(clonePos(pos), 3, { timeMs: 120, seed: 999, maxDepth: 3, topMoves: 2 });
+  assert.deepEqual(c.move, d.move, '低等级 topMoves 同样不得改变选择');
+  assert.ok(Array.isArray(d.topMoves) && d.topMoves.length === 2);
+
+  // 开局库命中分支（L5-L7）也支持 topMoves
+  const e = findBestMove(clonePos(pos), 6, { topMoves: 2 });
+  assert.equal(e.depth, 1, 'L6 起始局面命中开局库');
+  assert.ok(Array.isArray(e.topMoves) && e.topMoves.length === 1);
+  assert.equal(e.topMoves[0].from, e.move.from);
+  assert.equal(e.topMoves[0].to, e.move.to);
 });

@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）
+# HANDOFF · xiangqi-master · v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）
 
 ## 0. 新会话开场白
 
@@ -7,9 +7,9 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.3.0（game）· v1.3.0 已上线 8080（AI 再强化 configVersion=4 + 棋士成长可视化 + LAN 匿名数据通道；release v-2026-12-03T09-41-53-608，可回滚 v1.2.0）
+xiangqi-master v1.4.0（game）· v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）
 - 目标：active 1 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 3c6c0cd · 工作区 有未提交改动
+- 交接：branch master · head b8c11b6 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -24,23 +24,22 @@ xiangqi-master v1.3.0（game）· v1.3.0 已上线 8080（AI 再强化 configVer
 
 ### 下一步
 
-1. 线上观察 v1.3.0：8080 已生效（/__health + build.json 1.3.0 + 浏览器 E2E 零错误）；玩家刷新后进入新版本，旧页面不受影响；有异常按 dist 回滚到 v1.2.0
-2. 引导玩家在局域网版认真打 L6-L9（每手≥3s）并点棋缘「上传对局数据」；npm run tuning-report 汇总 data/feedback.jsonl（认真局分阶/难度票/AI 复盘），目标 ≥20 局认真局
-3. 拿到足够新数据后做 L6-L10 数据驱动校准：一次只动一档，记录 docs/TUNING.md；L8 新旧对拍扩到每阶 ≥20 局再下结论
-4. 观察成长可视化与「换低一阶建议」对 L8/L9 挫败的缓解：tooHard 占比、重开/降阶行为、玩家对话反馈；必要时只调文案不改棋局
-5. 线上问题窗口：proot 热限速对 L10 长局体感/耗电、存档 v2 迁移、LAN 数据通道去重与匿名复核
-6. 下一轮候选（待用户定）：对局中断恢复/切后台保局、PWA 离线、成长可视化二期（成长时间线/棋士关系）
+1. 经用户确认后 npm run deploy 发布 v1.4.0 到 8080，并用 browser-verify --url http://127.0.0.1:8080/ 复核；线上观察军师点拨 ~3s 等待与 L10 开局首着反直觉、第 4 阶起落子无悔的玩家反馈；收集新认真局后评估 L6-L10 校准
+2. 发布 v1.4.0 到 8080（npm run deploy 原子切换；需用户确认；发布后 /build.json + 生产 E2E 复核，保留 v1.3.0 release 可回滚）
+3. 线上观察军师点拨：~3s 等待体感、L10 首着可能反直觉（实测开局 炮八进七 并如实解释为兑子抢先）；只调文案不改 AI
+4. 观察第 4 阶起落子无悔对 L4+ 挫败/重开行为的影响，收集难度票与玩家反馈（LAN 上传 / tuning-report）
+5. 观察新外观解锁/装备率与棋子可读性反馈；board.gold×piece.ivory 对比度余量最小，后续改色需重跑 test/ui.test.js
+6. 收集 ≥20 局新认真局后评估 L6-L10 再校准（不因提示文案而调 AI）
 
 ## 3. 最近迭代
 
-### 2026-12-03 · v1.0 首轮交付（中国象棋 + 10 级 AI + 解锁进度）
-- 规则引擎 src/rules/index.js：FEN、伪合法/合法着法、make/unmake、将军/照面/将死/困毙、重复局面/长将/60 回合、中文记谱、isSquareAttacked。
-- 10 级 AI src/ai/*：PVS 迭代加深 + 置换表 + 静止搜索 + 空着裁剪 + LMR + 杀手/历史 + 开局库 + Worker；L10 本机 2.9s 内 depth 7（初始）/9（中局）。
-- 应用：菜单、选关（10 阶、锁/已通关/胜场）、对局（点选落子/动画/将军/计时/棋谱/吃子/悔棋/提示/认输/退出确认）、结算（败/和/胜、解锁下一阶、棋圣加冕）、进度/设置持久化、WebAudio 合成音效、PWA manifest + 图标。
-- 工具链：dev server（5175）、无头截图套件、verify 自检、simulate 自对弈、bench、build 独立 dist、Playwright 浏览器端到端。
-- npm test：53/53（rules 30 · ai 12 · app 11）
-- perft 44/1920/79666；规则↔AI 快路径 50 局面 diff=0
-- 无头截图 8 场景 + contact.png；软件 canvas dpr2 平均 ~7.8ms/帧
+### 2026-12-04 · retro R-20261204-01
+- 摘要：v1.4 交付：军师点拨（提示固定 L10 + coach.js 中文教学 lesson + 底部卷轴面板）+ 外观可读性修复/扩充（8 棋盘/8 棋子/6 头像框 + WCAG 对比度门禁 + 收藏三分类 + 主菜单/档案印章头像框）+ 第 4 阶起落子无悔（正向引导，1-3 阶保留悔棋之约）。终验 npm test 125/125、snapshot 26 场景、aibench 0/32、browser-verify 零错误、npm run verify PASS；v1.4.0 待用户确认发布 8080
+- 提交：3 个（037959d..HEAD）
+- 完成：chore(release): v1.3.0 重新发布 8080（原子构建 v-2026-12-04T02-22-22-098 + LAN IP 更新 + 交付归档）；chore(release): v1.3.0 上线 8080（数据通道启用 + 服务器重启）；chore(handoff): v1.3.0 交接包同步（全门禁通过，待用户确认发布）
+- 摩擦：[perf/med] 军师点拨单次约 3.0s（L10 2900ms+推演），玩家可能嫌慢，需线上观察；[product/med] L10 开局提示可能反直觉（炮八进七），lesson 如实解释兑子；产品若要求常规首着需另决策；[perception/med] board.gold×piece.ivory 外缘对比度余量最小 1.83/1.6，改色需重跑 test/ui.test.js
+- 决策：ADR-0001、ADR-0002、ADR-0003
+- 下一步：经用户确认后 npm run deploy 发布 v1.4.0 到 8080，并用 browser-verify --url http://127.0.0.1:8080/ 复核；线上观察军师点拨 ~3s 等待与 L10 开局首着反直觉、第 4 阶起落子无悔的玩家反馈；收集新认真局后评估 L6-L10 校准
 
 ### 2026-12-04 · v1.3.0 重新发布 8080（LAN IP 变更）
 - 发布前门禁：npm test 94/94 全绿；npm run verify 5/5（含 LAN 数据通道 POST /api/feedback 落盘校验）。
@@ -53,20 +52,21 @@ xiangqi-master v1.3.0（game）· v1.3.0 已上线 8080（AI 再强化 configVer
 ## 4. 风险与技术债
 
 - P1 D-001：真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）（ai/data，lead，计划 v1.4）
-- 风险：v1.3 让 L6-L10 更强而玩家正卡 L8/L9：已用「换低一阶建议 + 棋士复盘解释」缓解，仍需真实反馈验证；若 L8/L9 挫败明显，优先调文案/推荐而非偷偷调弱
-- 风险：playoff 每阶仅 6 局：L8 单次可能 <50%（追加 12 局后约 50%），勿据小样本单独调 L7/L8；下轮扩样本
-- 风险：L10 playoff 全胜部分来自「短时限根全窗」修复（仅 ≤400ms 工具/快棋路径），真实对局 L9/L10 搜索路径不变；对外口径「同时间更强 + 快棋更稳」
+- 风险：军师点拨单次约 3.0s（L10 2900ms + 推演 ~0.1s）：浏览器 worker 不阻塞 UI、30s 超时兜底；玩家可能嫌慢，必要时可降 hint 时间或加进度反馈（不改 AI）
+- 风险：L10 开局提示可能反直觉（首次实测 炮八进七，lesson 如实写「吃对方马 / 兑子抢先」）；若产品希望「常规首着」需另做决策，不能偷偷调 AI
+- 风险：棋盘金漆御盘 × 象牙本色外缘对比度余量最小（1.83-1.85，门禁 1.6），后续改 board.gold / piece.ivory 必须重跑 test/ui.test.js
 
 ## 5. 关键决策
 
 - ADR-0001 ADR-0001 · 四域并行 + 契约先行 + 双通道验收
 - ADR-0002 ADR-0002 · 第二轮方向：AI 数据校准 + 人格化受限成长 + 公平收藏
+- ADR-0003 ADR-0003 · v1.4：军师点拨 + 外观扩充 + 落子无悔
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · npm run aibench PASS 32 局面 2738ms · move 变化 0/32；aiCalibrate ok · npm run calibrate PASS 58.9s/120s（无 FAIL；L9→L10 3:2 未反转；4 对 WARN 小样本）；aiPlayoff ok · npm run playoff PASS 30 局：新 16 / 旧 7 / 和 7 → 得分率 65.0%；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175)+生产(8080) v1.3.0 E2E：成长面板/锁阶/换低一阶建议/上传成功 count=1/Worker=true/导出 xiangqi-数据.json · 零 console 错误；build ok · v1.3.0 已发布 8080：.releases/v-2026-12-03T09-41-53-608 原子切换；回滚 v1.2.0（v-2026-12-03T08-14-13-605）；lanFeedback ok · 线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过；release ok · 2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验；snapshot ok · 18 场景 + contact.png（新增 levels-growth 棋士成长详情；levels 含成长态）；test ok · 94/94（rules 30 · ai 24+1 · app 31 · growth-view 9；含 L10 硬时限/configVersion=4/成长视图硬边界）；verify ok · 文件/导出面/成长视图/测试/截图/LAN 数据通道 全绿（npm run verify PASS）
-- 快照：18 个 · shots/contact.png
-- 健康数据 gitHead：6d5e9e6（当前 HEAD 3c6c0cd，已过期：重新验证并更新 health.json）
+- 检查：aiBench ok · npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）；aiCalibrate ok · v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑；aiPlayoff ok · v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误；build ok · v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）；coachHint ok · analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化；lanFeedback ok · 线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过；release ok · 2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验；snapshot ok · 26 场景 + contact.png（新增 hint-coach / skin-iron-night / skin-porcelain-snow / skin-amber-ink / collection-skins-pieces/frames / collection-profile-frame / menu-frame）；test ok · 125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）；uiSkins ok · test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）；verify ok · npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿
+- 快照：26 个 · shots/contact.png
+- 健康数据 gitHead：b8c11b6（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.3.0（game）· v1.3.0 已上线 8080（AI 再强化 configVer
 
 ## 9. 交接元数据
 
-- git：branch master · head 3c6c0cd · dirty true
-- versions：xiangqi-master 1.3.0 · node 24
-- toolkit：game-forge 0.3.1
-- generatedAt：2026-12-04T10:32:34+08:00
-- stats：lines 103 · tokenEstimate 2810
+- git：branch master · head b8c11b6 · dirty true
+- versions：xiangqi-master 1.4.0 · node 24
+- toolkit：game-forge 0.6.0
+- generatedAt：2026-12-04T16:47:27+08:00
+- stats：lines 103 · tokenEstimate 3038
 

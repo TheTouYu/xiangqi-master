@@ -92,14 +92,17 @@ function sanitizeCosmetics(raw) {
   const owned = new Set(Array.isArray(src.owned) ? src.owned.filter((id) => typeof id === 'string') : []);
   owned.add('board.wood');
   owned.add('piece.ivory');
+  owned.add('frame.simple');
   const eq = plainObject(src.equipped);
   const boardDef = cosmeticDef(eq.board);
   const pieceDef = cosmeticDef(eq.pieces);
+  const frameDef = cosmeticDef(eq.frame);
   return {
     owned: Array.from(owned),
     equipped: {
       board: boardDef && boardDef.type === 'board' && owned.has(eq.board) ? eq.board : 'board.wood',
       pieces: pieceDef && pieceDef.type === 'pieces' && owned.has(eq.pieces) ? eq.pieces : 'piece.ivory',
+      frame: frameDef && frameDef.type === 'frame' && owned.has(eq.frame) ? eq.frame : 'frame.simple',
     },
   };
 }
@@ -192,6 +195,7 @@ function sanitize(raw) {
   // 默认外观不是「奖励」，永远不算未读
   seen.cosmetics['board.wood'] = seen.cosmetics['board.wood'] || 1;
   seen.cosmetics['piece.ivory'] = seen.cosmetics['piece.ivory'] || 1;
+  seen.cosmetics['frame.simple'] = seen.cosmetics['frame.simple'] || 1;
   return {
     schemaVersion: SCHEMA,
     unlocked: clampInt(src.unlocked, 1, TOTAL, LEVEL_UNLOCK_DEFAULT),
@@ -602,7 +606,7 @@ export function createProgress(game) {
         desc: d.desc,
         conditionText: d.conditionText,
         unlocked: state.cosmetics.owned.indexOf(d.id) >= 0,
-        equipped: type === 'board' ? equipped.board === d.id : equipped.pieces === d.id,
+        equipped: equipped[type] === d.id,
       }));
     },
     equipCosmetic(id) {
@@ -661,7 +665,7 @@ export function createProgress(game) {
         state.achievements = {};
         state.cosmeticAt = {};
         state.masterAt = {};
-        state.seen = { achievements: {}, cosmetics: { 'board.wood': 1, 'piece.ivory': 1 }, masters: {} };
+        state.seen = { achievements: {}, cosmetics: { 'board.wood': 1, 'piece.ivory': 1, 'frame.simple': 1 }, masters: {} };
         state.cosmetics = sanitizeCosmetics(null);
       }
       dirty = true;

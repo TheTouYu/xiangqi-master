@@ -1,6 +1,7 @@
-// 棋缘场景：棋力档案 / 收藏（棋盘·棋子皮肤）/ 棋士录 / 荣誉成就。
+// 棋缘场景：棋力档案 / 收藏（棋盘 · 棋子 · 头像框 三分类）/ 棋士录 / 荣誉成就。
 // 红线：外观、称号、成就只影响展示，绝不改变棋局规则/视野/信息量；数据全部来自本地 progress v2。
-// 360×640 竖屏中文 UI；四页均无需滚动；换装即时生效（渲染层按皮肤 token.id 重建缓存）。
+// 360×640 竖屏中文 UI；四页均无需滚动；换装即时生效（渲染层按 token.id 重建缓存）；
+// 头像框只装饰称号印章外圈（v1.4 契约 §14.4），不遮挡文字。
 import { VIEW } from '../config.js';
 import {
   C, FONT, text, drawIcon, drawSeal, drawButton, drawToast, drawModalFrame, drawTopChrome,
@@ -8,8 +9,11 @@ import {
   clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, mulberry32,
 } from '../render/theme.js';
 import { skinList, boardSkinById, pieceSkinById } from '../render/skins.js';
+import {
+  FRAME_TOKENS, DEFAULT_FRAME_ID, frameTokenById, drawAvatarFrame,
+} from '../render/avatar-frames.js';
 import { drawNewDot, drawCountBadge, drawNewTag } from '../render/badges.js';
-import { cosmeticDef, ACHIEVEMENTS } from '../game/cosmetics.js';
+import { cosmeticDef, ACHIEVEMENTS, FRAMES } from '../game/cosmetics.js';
 import { LEVELS } from '../ai/levels.js';
 import { pieceLabel } from '../rules/index.js';
 
@@ -27,6 +31,32 @@ const TAB_H = 28;
 const TAB_X = 14;
 const TAB_W = 332;
 const CONTENT_Y = 104;
+
+/** 「收藏」页三分类（v1.4）：棋盘 / 棋子 / 头像框；type 即 cosmetics 的类别 id。 */
+const CATEGORIES = [
+  { id: 'board', label: '棋盘', title: '棋盘皮肤' },
+  { id: 'pieces', label: '棋子', title: '棋子皮肤' },
+  { id: 'frame', label: '头像框', title: '头像框' },
+];
+const CAT_Y = 196;
+const CAT_H = 26;
+const CAT_GAP = 4;
+const GRID_HEADER_Y = 237;
+const GRID_RULE_Y = 246;
+const GRID_Y = 254;
+const CARD_H = 62;
+const CARD_GAP = 6;
+const CARD_W = (332 - 12) / 3;
+const GRID_FOOTER_Y = 612;
+
+function categoryRect(i) {
+  const w = (TAB_W - CAT_GAP * (CATEGORIES.length - 1)) / CATEGORIES.length;
+  return { x: TAB_X + i * (w + CAT_GAP), y: CAT_Y, w, h: CAT_H };
+}
+
+function categoryMeta(id) {
+  return CATEGORIES.find((c) => c.id === id) || CATEGORIES[0];
+}
 
 function hit(r, x, y) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -114,6 +144,7 @@ export function createCollectionScene(game) {
   let detailLevel = 0; // 棋士录详情弹层（0=关）
   let detailT = 0;
   let skillT = 0; // 通用弹层动画时间
+  let category = 'board'; // 收藏页当前分类：board / pieces / frame（v1.4）
 
   const bg = createCachedLayer(game, W, H, (ctx) => {
     paintSceneBackdrop(ctx, {
@@ -142,15 +173,34 @@ export function createCollectionScene(game) {
     return safe(() => progress().stats, {}) || {};
   }
 
+  /** 当前装备的棋盘 / 棋子 / 头像框（旧档/异常时逐项回退默认）。 */
+  function equippedSkinInfo() {
+    const cos = safe(() => progress().cosmetics, { owned: [], equipped: {} }) || { owned: [], equipped: {} };
+    const equipped = cos.equipped || {};
+    const frameId = FRAME_TOKENS.some((tk) => tk.id === equipped.frame) ? equipped.frame : DEFAULT_FRAME_ID;
+    return {
+      boardId: boardSkinById(equipped.board).id,
+      pieceId: pieceSkinById(equipped.pieces).id,
+      frameId,
+      board: boardSkinById(equipped.board),
+      pieces: pieceSkinById(equipped.pieces),
+      frame: frameTokenById(frameId),
+    };
+  }
+
   function skinRows(type) {
     const prog = progress();
     let list = safe(() => prog.cosmeticList(type), null);
     if (!Array.isArray(list) || !list.length) {
       // 兜底：即使 progress 是旧接口，也展示全部静态定义（未解锁态）。
-      const tokens = type === 'board' ? skinList().boards : skinList().pieces;
+      const tokens = type === 'board' ? skinList().boards
+        : type === 'pieces' ? skinList().pieces
+          : FRAMES.map((d) => ({ id: d.id, name: d.name }));
       const cos = safe(() => prog.cosmetics, { owned: [], equipped: {} }) || { owned: [], equipped: {} };
       const equipped = cos.equipped || {};
-      const eqId = type === 'board' ? equipped.board : equipped.pieces;
+      const eqId = type === 'board' ? equipped.board
+        : type === 'pieces' ? equipped.pieces
+          : (equipped.frame || DEFAULT_FRAME_ID);
       list = tokens.map((tk) => ({
         id: tk.id,
         name: tk.name,
@@ -296,7 +346,7 @@ export function createCollectionScene(game) {
     const prog = progress();
     return {
       app: '弈境·中国象棋',
-      version: '1.3.0',
+      version: '1.4.0',
       exportedAt: new Date().toISOString(),
       title: safe(() => prog.title, null),
       player: safe(() => prog.player, null),
@@ -463,9 +513,11 @@ export function createCollectionScene(game) {
     ctx.save();
     ctx.globalAlpha *= intro;
 
-    // 称号卡（压缩版，为成长时间线腾出空间）
+    // 称号卡（压缩版，为成长时间线腾出空间）：印章外圈按已装备头像框绘制（v1.4 §14.4）
     panel(ctx, 14, 100, 332, 96, 13);
+    const frameInfo = equippedSkinInfo();
     softGlow(ctx, 60, 148, 40, 'rgba(190,64,38,ALPHA)', 0.16);
+    drawAvatarFrame(ctx, 60, 148, 50, frameInfo.frame, { angle: -0.06, glow: true });
     drawSeal(ctx, 60, 148, 50, titleChar, { angle: -0.06, charSize: 30, glow: false });
     text(ctx, '当前称号', 100, 117, { size: 8.5, weight: 500, color: C.dim, align: 'left', spacing: 1.2 });
     text(ctx, title.name || '初入弈境', 100, 138, {
@@ -474,6 +526,9 @@ export function createCollectionScene(game) {
     });
     text(ctx, '棋力 ' + ratingText + ' ' + rdText, 100, 157, {
       size: 11.5, weight: 600, color: C.gold, align: 'left', spacing: 0.6,
+    });
+    text(ctx, '头像框 · ' + frameInfo.frame.name, 100, 186, {
+      size: 7.6, weight: 500, color: 'rgba(150,132,102,0.85)', align: 'left', spacing: 0.4,
     });
     // 段位标签
     const labelStr = player.label || '初学棋童';
@@ -654,7 +709,7 @@ export function createCollectionScene(game) {
     });
   }
 
-  function drawSkinCard(ctx, row, r, type, stats, unseen) {
+  function drawSkinCard(ctx, row, r, type, stats, unseen, titleChar) {
     const boardToken = boardSkinById(safe(() => progress().cosmetics.equipped.board, 'board.wood'));
     const pieceToken = pieceSkinById(safe(() => progress().cosmetics.equipped.pieces, 'piece.ivory'));
     const unlocked = !!row.unlocked;
@@ -665,10 +720,15 @@ export function createCollectionScene(game) {
       equipped ? 'rgba(232,186,105,0.6)' : unlocked ? 'rgba(217,164,65,0.3)' : 'rgba(217,164,65,0.12)', 1);
     if (equipped) fillRR(ctx, r.x + 1.2, r.y + 8, 2.2, r.h - 16, 1.1, 'rgba(232,186,105,0.7)');
 
-    // 左上角小样
+    // 左上角小样（棋盘：棋盘缩略图；棋子：单子样；头像框：印章 + 头像框缩略）
     const swY = r.y + 8;
     if (type === 'board') {
       drawMiniBoard(ctx, r.x + 7, swY, 22, boardToken, pieceToken);
+    } else if (type === 'frame') {
+      drawAvatarFrame(ctx, r.x + 20, r.y + 22, 17, frameTokenById(row.id), { angle: -0.045, glow: false });
+      drawSeal(ctx, r.x + 20, r.y + 22, 17, titleChar || '弈', {
+        angle: -0.045, charSize: 11, glow: false, shadow: false,
+      });
     } else {
       drawMiniPiece(ctx, r.x + 18, swY + 12, 10.5, pieceToken, 1);
     }
@@ -676,19 +736,26 @@ export function createCollectionScene(game) {
     if (unlocked && unseen && unseen.cosmetics.has(row.id)) {
       drawNewDot(ctx, r.x + (type === 'board' ? 31 : 28), r.y + 10, 3.1);
     }
-    const tx = r.x + 37;
+    const tx = r.x + (type === 'frame' ? 38 : 37);
     text(ctx, row.name, tx, r.y + 14, {
       size: 9.5, weight: 700, color: unlocked ? '#f2e2c0' : 'rgba(168,150,120,0.9)',
-      align: 'left', spacing: 0.5, maxWidth: r.w - 44,
+      align: 'left', spacing: 0.5, maxWidth: r.w - (type === 'frame' ? 43 : 44),
     });
-    text(ctx, row.conditionText || row.desc || '', tx, r.y + 27, {
-      size: 7.2, weight: 500, color: unlocked ? 'rgba(180,160,126,0.85)' : 'rgba(129,114,90,0.8)',
-      align: 'left', spacing: 0.2, maxWidth: r.w - 44,
-    });
+    let condLines = wrapText(ctx, row.conditionText || row.desc || '', r.w - (tx - r.x) - 6, 7, 500).slice(0, 2);
+    // 避免第二行只剩一个字：宁可省略号截断，也不出现孤字
+    if (condLines.length === 2 && Array.from(condLines[1]).length < 2) {
+      condLines = [Array.from(condLines[0]).slice(0, -1).join('') + '…'];
+    }
+    for (let li = 0; li < condLines.length; li += 1) {
+      text(ctx, condLines[li], tx, r.y + 27 + li * 9, {
+        size: 7, weight: 500, color: unlocked ? 'rgba(180,160,126,0.85)' : 'rgba(129,114,90,0.8)',
+        align: 'left', spacing: 0.1,
+      });
+    }
     let stateText;
     let stateColor;
     if (equipped) { stateText = '已装备'; stateColor = C.gold; }
-    else if (unlocked) { stateText = '已解锁 · 点按装备'; stateColor = 'rgba(214,186,138,0.9)'; }
+    else if (unlocked) { stateText = '点按装备'; stateColor = 'rgba(214,186,138,0.9)'; }
     else {
       const pr = cosmeticProgress(progress(), row.id, stats);
       stateText = pr.target > 1 ? '未解锁 ' + Math.min(pr.cur, pr.target) + '/' + pr.target : '未解锁';
@@ -700,81 +767,177 @@ export function createCollectionScene(game) {
     }
   }
 
-  function drawSkins(ctx, intro) {
-    const prog = progress();
-    const stats = statsInfo();
-    const unseen = unseenSets();
-    const boardRows = skinRows('board');
-    const pieceRows = skinRows('pieces');
-    const cos = safe(() => prog.cosmetics, { equipped: {} }) || { equipped: {} };
-    const eqBoard = boardSkinById(cos.equipped ? cos.equipped.board : 'board.wood');
-    const eqPiece = pieceSkinById(cos.equipped ? cos.equipped.pieces : 'piece.ivory');
-    const boardOwned = boardRows.filter((r) => r.unlocked).length;
-    const pieceOwned = pieceRows.filter((r) => r.unlocked).length;
+  // ---- 收藏页三分类（v1.4）：分类切换 / 单分类网格 / 当前分类大样 ----
 
+  function cosmeticNewCounts() {
+    const unseen = unseenSets();
+    const counts = { board: 0, pieces: 0, frame: 0 };
+    for (const id of unseen.cosmetics) {
+      const found = safe(() => cosmeticDef(id), null);
+      if (found && counts[found.type] != null) counts[found.type] += 1;
+    }
+    return counts;
+  }
+
+  function drawCategorySwitch(ctx, intro) {
+    const counts = cosmeticNewCounts();
     ctx.save();
     ctx.globalAlpha *= intro;
+    fillRR(ctx, TAB_X, CAT_Y, TAB_W, CAT_H, 9, 'rgba(10,7,5,0.5)');
+    strokeRR(ctx, TAB_X + 0.5, CAT_Y + 0.5, TAB_W - 1, CAT_H - 1, 8.5, 'rgba(217,164,65,0.14)', 1);
+    for (let i = 0; i < CATEGORIES.length; i += 1) {
+      const r = categoryRect(i);
+      const meta = CATEGORIES[i];
+      const active = meta.id === category;
+      if (active) {
+        fillRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 7.5, 'rgba(179,53,31,0.28)');
+        strokeRR(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 7.5, 'rgba(232,186,105,0.4)', 1);
+        goldRule(ctx, r.x + 18, r.y + r.h - 4, r.x + r.w - 18, r.y + r.h - 4, 0.4, 1);
+      }
+      text(ctx, meta.label, r.x + r.w / 2, r.y + r.h / 2 + 0.5, {
+        size: active ? 11 : 10.5,
+        weight: active ? 700 : 500,
+        color: active ? '#f6e6c4' : 'rgba(178,158,124,0.82)',
+        spacing: 0.8,
+      });
+      if (counts[meta.id] > 0) drawCountBadge(ctx, r.x + r.w - 9, r.y + 7, counts[meta.id], { r: 5.2 });
+    }
+    ctx.restore();
+  }
 
-    // 当前装备预览
-    panel(ctx, 14, CONTENT_Y, 332, 84, 13);
-    drawMiniBoard(ctx, 22, CONTENT_Y + 5, 66, eqBoard, eqPiece);
-    text(ctx, '棋盘 · ' + eqBoard.name, 102, CONTENT_Y + 20, { size: 11.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.8 });
-    text(ctx, '棋子 · ' + eqPiece.name, 102, CONTENT_Y + 38, { size: 11.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.8 });
-    text(ctx, '点按已解锁卡片即时装备，对局立刻生效', 102, CONTENT_Y + 56, {
-      size: 8, weight: 500, color: C.dim, align: 'left', spacing: 0.3,
-    });
-    text(ctx, '外观只影响展示', 102, CONTENT_Y + 69, {
-      size: 8, weight: 500, color: 'rgba(137,122,95,0.8)', align: 'left', spacing: 0.3,
-    });
-    drawMiniPiece(ctx, 292, CONTENT_Y + 42, 13, eqPiece, 1);
-    drawMiniPiece(ctx, 322, CONTENT_Y + 42, 13, eqPiece, -1);
-
-    // 棋盘网格
-    const gridY1 = 196;
-    text(ctx, '棋盘', 18, gridY1 + 6, { size: 12, weight: 700, color: C.gold, align: 'left', spacing: 2 });
-    text(ctx, boardOwned + ' / ' + boardRows.length + ' 已解锁', 344, gridY1 + 6, {
+  function drawCategoryGrid(ctx, intro, type, rows, titleChar) {
+    const meta = categoryMeta(type);
+    const stats = statsInfo();
+    const unseen = unseenSets();
+    const owned = rows.filter((r) => r.unlocked).length;
+    ctx.save();
+    ctx.globalAlpha *= intro;
+    text(ctx, meta.title, 18, GRID_HEADER_Y, { size: 12, weight: 700, color: C.gold, align: 'left', spacing: 2 });
+    text(ctx, owned + ' / ' + rows.length + ' 已解锁', 344, GRID_HEADER_Y, {
       size: 9, weight: 500, color: C.dim, align: 'right', spacing: 0.5,
     });
-    goldRule(ctx, 18, gridY1 + 15, 344, gridY1 + 15, 0.12, 1);
-    const cardW = (332 - 12) / 3;
-    const cardH = 62;
-    const gap = 6;
-    for (let i = 0; i < boardRows.length; i += 1) {
+    goldRule(ctx, 18, GRID_RULE_Y, 344, GRID_RULE_Y, 0.12, 1);
+    for (let i = 0; i < rows.length; i += 1) {
       const rr = {
-        x: 14 + (i % 3) * (cardW + gap),
-        y: gridY1 + 24 + Math.floor(i / 3) * (cardH + gap),
-        w: cardW, h: cardH,
+        x: 14 + (i % 3) * (CARD_W + CARD_GAP),
+        y: GRID_Y + Math.floor(i / 3) * (CARD_H + CARD_GAP),
+        w: CARD_W,
+        h: CARD_H,
       };
-      rr.row = boardRows[i];
-      drawSkinCard(ctx, boardRows[i], rr, 'board', stats, unseen);
+      drawSkinCard(ctx, rows[i], rr, type, stats, unseen, titleChar);
     }
+    ctx.restore();
+  }
 
-    // 棋子网格
-    const gridY2 = 362;
-    text(ctx, '棋子', 18, gridY2 + 6, { size: 12, weight: 700, color: C.gold, align: 'left', spacing: 2 });
-    text(ctx, pieceOwned + ' / ' + pieceRows.length + ' 已解锁', 344, gridY2 + 6, {
-      size: 9, weight: 500, color: C.dim, align: 'right', spacing: 0.5,
+  /** 当前装备的完整信息（token + cosmetics 静态描述）。 */
+  function equippedFullInfo() {
+    const info = equippedSkinInfo();
+    const boardDef = safe(() => cosmeticDef(info.boardId), null);
+    const pieceDef = safe(() => cosmeticDef(info.pieceId), null);
+    const boardData = (boardDef && boardDef.def) || {};
+    const pieceData = (pieceDef && pieceDef.def) || {};
+    return Object.assign({}, info, {
+      boardDesc: boardData.desc || '',
+      boardCond: boardData.conditionText || '默认拥有',
+      pieceDesc: pieceData.desc || '',
+      pieceCond: pieceData.conditionText || '默认拥有',
     });
-    goldRule(ctx, 18, gridY2 + 15, 344, gridY2 + 15, 0.12, 1);
-    for (let i = 0; i < pieceRows.length; i += 1) {
-      const rr = {
-        x: 14 + (i % 3) * (cardW + gap),
-        y: gridY2 + 24 + Math.floor(i / 3) * (cardH + gap),
-        w: cardW, h: cardH,
-      };
-      rr.row = pieceRows[i];
-      drawSkinCard(ctx, pieceRows[i], rr, 'pieces', stats, unseen);
-    }
+  }
 
-    // 当前棋子大样
-    const sampleY = 548;
-    text(ctx, '当前棋子 · ' + eqPiece.name, 180, 522, { size: 9, weight: 600, color: C.muted, spacing: 1.2 });
+  function drawBoardShowcase(ctx, infoY) {
+    const info = equippedFullInfo();
+    panel(ctx, 14, infoY, 332, 594 - infoY, 13);
+    drawMiniBoard(ctx, 24, infoY + 9, 92, info.board, info.pieces);
+    const bx = 132;
+    text(ctx, info.board.name, bx, infoY + 26, { size: 13, weight: 700, color: '#f2e2c0', align: 'left', spacing: 1 });
+    text(ctx, '当前棋盘 · 已装备', bx, infoY + 43, {
+      size: 8, weight: 600, color: 'rgba(214,186,138,0.92)', align: 'left', spacing: 0.5,
+    });
+    let yy = infoY + 62;
+    for (const line of wrapText(ctx, info.boardDesc, 186, 8, 500).slice(0, 2)) {
+      text(ctx, line, bx, yy, { size: 8, weight: 500, color: C.muted, align: 'left', spacing: 0.2 });
+      yy += 12;
+    }
+    text(ctx, '解锁条件 · ' + info.boardCond, bx, infoY + 94, {
+      size: 7.8, weight: 500, color: 'rgba(150,132,102,0.9)', align: 'left', spacing: 0.2,
+    });
+    text(ctx, '点按其它棋盘卡片即装备 · 对局立刻生效', bx, infoY + 112, {
+      size: 7.6, weight: 500, color: 'rgba(137,122,95,0.82)', align: 'left', spacing: 0.2,
+    });
+  }
+
+  function drawPiecesShowcase(ctx, infoY) {
+    const info = equippedFullInfo();
+    panel(ctx, 14, infoY, 332, 594 - infoY, 13);
+    text(ctx, '当前棋子 · ' + info.pieces.name, 180, infoY + 24, { size: 12, weight: 700, color: '#f2e2c0', spacing: 1.4 });
     const samples = [1, -1, 5, -4, 6];
     for (let i = 0; i < samples.length; i += 1) {
-      drawMiniPiece(ctx, 86 + i * 47, sampleY, 17, eqPiece, samples[i]);
+      drawMiniPiece(ctx, 62 + i * 60, infoY + 78, 19, info.pieces, samples[i]);
     }
-    text(ctx, '解锁条件全部可见 · 无随机 · 不逼日常', 180, 592, {
-      size: 8.5, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 1,
+    let yy = infoY + 106;
+    for (const line of wrapText(ctx, info.pieceDesc, 300, 8, 500).slice(0, 1)) {
+      text(ctx, line, 180, yy, { size: 8, weight: 500, color: C.muted, spacing: 0.2 });
+      yy += 12;
+    }
+    text(ctx, '解锁条件 · ' + info.pieceCond, 180, yy + 2, {
+      size: 7.8, weight: 500, color: 'rgba(150,132,102,0.9)', spacing: 0.2,
+    });
+  }
+
+  function drawFrameShowcase(ctx, infoY, titleChar) {
+    const info = equippedFullInfo();
+    panel(ctx, 14, infoY, 332, 594 - infoY, 13);
+    text(ctx, '当前头像框 · ' + info.frame.name, 180, infoY + 24, { size: 12, weight: 700, color: '#f2e2c0', spacing: 1.4 });
+    // 50px / 70px 两档实拍：装备后显示在称号卡与主菜单印章外圈（只展示，不影响棋局）
+    drawAvatarFrame(ctx, 112, infoY + 104, 50, info.frame, { angle: -0.045 });
+    drawSeal(ctx, 112, infoY + 104, 50, titleChar, { angle: -0.045, charSize: 30 });
+    drawAvatarFrame(ctx, 252, infoY + 102, 70, info.frame, { angle: -0.045 });
+    drawSeal(ctx, 252, infoY + 102, 70, titleChar, { angle: -0.045, charSize: 42 });
+    text(ctx, '50px / 70px 实拍 · 装备后在称号卡与主菜单印章外圈生效', 180, infoY + 180, {
+      size: 7.6, weight: 500, color: 'rgba(137,122,95,0.82)', spacing: 0.2,
+    });
+  }
+
+  function drawSkins(ctx, intro) {
+    const rows = skinRows(category);
+    const titleChar = Array.from(String(titleInfo().name || '弈'))[0];
+    const info = equippedSkinInfo();
+
+    // 顶部：当前装备预览（棋盘 / 棋子 / 头像框 + 印章实拍）
+    ctx.save();
+    ctx.globalAlpha *= intro;
+    panel(ctx, 14, CONTENT_Y, 332, 84, 13);
+    drawMiniBoard(ctx, 22, CONTENT_Y + 5, 66, info.board, info.pieces);
+    text(ctx, '棋盘 · ' + info.board.name, 102, CONTENT_Y + 16, {
+      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    });
+    text(ctx, '棋子 · ' + info.pieces.name, 102, CONTENT_Y + 34, {
+      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    });
+    text(ctx, '头像框 · ' + info.frame.name, 102, CONTENT_Y + 52, {
+      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    });
+    text(ctx, '点按已解锁卡片即时装备 · 外观只影响展示', 102, CONTENT_Y + 72, {
+      size: 7.2, weight: 500, color: 'rgba(150,132,102,0.9)', align: 'left', spacing: 0.1, maxWidth: 160,
+    });
+    drawAvatarFrame(ctx, 300, CONTENT_Y + 42, 40, info.frame, { angle: -0.045 });
+    drawSeal(ctx, 300, CONTENT_Y + 42, 40, titleChar, { angle: -0.045, charSize: 24 });
+    ctx.restore();
+
+    // 分类切换 + 当前分类网格
+    drawCategorySwitch(ctx, intro);
+    drawCategoryGrid(ctx, intro, category, rows, titleChar);
+
+    // 底部：当前分类大样（棋盘 3 行 / 头像框 2 行，底部面板高度自适应）
+    const gridRows = Math.ceil(rows.length / 3);
+    const infoY = gridRows >= 3 ? 462 : 400;
+    ctx.save();
+    ctx.globalAlpha *= intro;
+    if (category === 'board') drawBoardShowcase(ctx, infoY);
+    else if (category === 'pieces') drawPiecesShowcase(ctx, infoY);
+    else drawFrameShowcase(ctx, infoY, titleChar);
+    text(ctx, '解锁条件全部可见 · 无随机 · 不逼日常 · 只展示不影响棋局', 180, GRID_FOOTER_Y, {
+      size: 8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.4,
     });
     ctx.restore();
   }
@@ -1072,6 +1235,15 @@ export function createCollectionScene(game) {
   // 交互
   // ------------------------------------------------------------------------
 
+  /** 收藏页分类切换（board / pieces / frame）；同时写入 app.collectionCategory 供快照/返回恢复。 */
+  function setCategory(name) {
+    const found = CATEGORIES.some((c) => c.id === name);
+    if (!found) return false;
+    category = name;
+    app.collectionCategory = name;
+    return true;
+  }
+
   function setTab(name) {
     const found = TABS.some((x) => x.id === name);
     if (!found) return false;
@@ -1105,27 +1277,18 @@ export function createCollectionScene(game) {
   }
 
   function skinCardRects() {
-    const prog = progress();
-    const stats = statsInfo();
+    const rows = skinRows(category);
     const out = [];
-    const cardW = (332 - 12) / 3;
-    const cardH = 62;
-    const gap = 6;
-    const boardRows = skinRows('board');
-    const pieceRows = skinRows('pieces');
-    const pushGrid = (rows, y0, type) => {
-      for (let i = 0; i < rows.length; i += 1) {
-        out.push({
-          x: 14 + (i % 3) * (cardW + gap),
-          y: y0 + 24 + Math.floor(i / 3) * (cardH + gap),
-          w: cardW, h: cardH, row: rows[i], type,
-        });
-      }
-    };
-    pushGrid(boardRows, 196, 'board');
-    pushGrid(pieceRows, 362, 'pieces');
-    void prog;
-    void stats;
+    for (let i = 0; i < rows.length; i += 1) {
+      out.push({
+        x: 14 + (i % 3) * (CARD_W + CARD_GAP),
+        y: GRID_Y + Math.floor(i / 3) * (CARD_H + CARD_GAP),
+        w: CARD_W,
+        h: CARD_H,
+        row: rows[i],
+        type: category,
+      });
+    }
     return out;
   }
 
@@ -1157,6 +1320,14 @@ export function createCollectionScene(game) {
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
       if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
     } else if (tab === 'skins') {
+      // 分类切换：棋盘 / 棋子 / 头像框
+      for (let i = 0; i < CATEGORIES.length; i += 1) {
+        if (!hit(categoryRect(i), x, y)) continue;
+        press('cat-' + CATEGORIES[i].id);
+        app.audio.play('click');
+        setCategory(CATEGORIES[i].id);
+        return;
+      }
       for (const c of skinCardRects()) {
         if (!hit(c, x, y)) continue;
         press(c.row.id);
@@ -1171,9 +1342,12 @@ export function createCollectionScene(game) {
           return;
         }
         const ok = safe(() => progress().equipCosmetic(c.row.id), false);
-        app.audio.play(ok ? 'click' : 'click');
-        if (ok) say('已装备「' + c.row.name + '」· 对局立即生效');
-        else say('装备失败：该外观尚未拥有');
+        app.audio.play('click');
+        if (ok) {
+          if (c.type === 'frame') say('已装备头像框「' + c.row.name + '」· 称号卡印章立即生效');
+          else if (c.type === 'pieces') say('已装备「' + c.row.name + '」· 对局棋子立即生效');
+          else say('已装备「' + c.row.name + '」· 对局棋盘立即生效');
+        } else say('装备失败：该外观尚未拥有');
         return;
       }
     } else if (tab === 'grove') {
@@ -1207,6 +1381,9 @@ export function createCollectionScene(game) {
       skillT = 0;
       const wanted = app.collectionTab;
       if (TABS.some((x) => x.id === wanted)) tab = wanted;
+      const wantedCat = app.collectionCategory;
+      if (CATEGORIES.some((c) => c.id === wantedCat)) category = wantedCat;
+      else if (app.collectionCategory == null) category = 'board';
     },
     exit() {
       markTabSeen(tab);
@@ -1250,8 +1427,25 @@ export function createCollectionScene(game) {
     },
     debug: {
       setTab(name) { return setTab(name); },
-      /** 快照工具通用读取（collection 无对局状态，返回当前页签）。 */
-      status() { return { scene: 'collection', tab }; },
+      /** 收藏页分类（v1.4 快照/测试）：board / pieces / frame；顺带切到「收藏」页。 */
+      setCategory(name) {
+        const ok = setCategory(name);
+        if (ok && tab !== 'skins') setTab('skins');
+        return ok;
+      },
+      getCategory() { return category; },
+      /** 收藏页当前分类的卡片布局（测试/快照用，不参与游戏逻辑）。 */
+      cardRects() {
+        return skinCardRects().map((c) => ({
+          id: c.row.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h,
+          unlocked: !!c.row.unlocked, equipped: !!c.row.equipped,
+        }));
+      },
+      categoryRects() {
+        return CATEGORIES.map((c, i) => Object.assign({ id: c.id, label: c.label }, categoryRect(i)));
+      },
+      /** 快照工具通用读取（collection 无对局状态，返回当前页签/分类）。 */
+      status() { return { scene: 'collection', tab, category }; },
       getTab() { return tab; },
       openDetail(levelId) {
         const list = groveProfiles();

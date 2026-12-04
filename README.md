@@ -231,3 +231,47 @@ npm run playoff                # 新 vs v1.2.0 同时间自对弈门禁
 npm run calibrate && npm run aibench
 npm run verify                 # 文件/导出面/测试/截图/LAN 数据通道自检
 ```
+
+
+## v1.4「军师点拨 + 外观扩充 + 落子无悔」（v1.4.0 · 2026-12-04 交付待发布）
+
+> 起因：玩家反馈三件事——提示只给箭头学不到「为什么」；部分棋子皮肤不好看/看不清，希望扩充皮肤与头像框；
+> 高难度不该能悔棋且需要正向引导。本轮对应三块：**教得会的提示**、**看得清的外观**、**有温度的规则**。
+
+### 一、军师点拨（提示 = 最强棋力 + 讲解）
+
+- 提示固定第 10 阶（`HINT_LEVEL_ID=10`）分析；新增纯函数 `src/ai/coach.js`：
+  `buildHintLesson` 把「最佳着法 + 根着法 + 0-2 步确定性推演」转成结构化中文 Lesson：
+  走法记谱、一句话结论、2-3 条**由真实局面事实推出**的理由（成杀/得子/解围/护子/占线/活子）、预计变化、可迁移棋理。
+- worker 新增 `{type:'coach'}` 消息，`app.ai.coach()` 浏览器 Worker / Node 同步兜底统一；每局仍 3 次。
+- 对局底部「军师点拨」卷轴面板（`src/render/coach-panel.js`，契约 §14.4）：走法大字 + 结论 + 攻/守/变/理理由 +
+  预计变化 + 棋理；0.18s 上滑淡入、点面板收起，不遮棋盘。
+- 红线：提示只读分析，不改变对局 AI 强度/参数；`reasons` 不得编造（`test/ai.test.js` 固定局面事实一致门禁）。
+
+### 二、外观：可读性优先 + 扩充皮肤 + 头像框
+
+- 可读性：棋子新增可选「字底衬 / 字晕 / 加粗描边」机制（默认 ivory 观感不变）；`src/render/skins.js` 导出 WCAG 纯函数，
+  `test/ui.test.js` 硬门禁：棋子字色 vs 子面 ≥ 4.0、棋子外缘 vs 每个棋盘中心区底色 ≥ 1.6。
+- 扩充：棋子 5→8（月白青瓷/玄铁银钩/琥珀鎏金）、棋盘 6→8（竹影清风/赤霞晚照）；全部确定性解锁。
+- 头像框（新外观类别，6 个）：`src/render/avatar-frames.js`，画在称号印章外圈（收藏页 50px/70px 实拍、主菜单印章、
+  棋力档案印章），只装饰不遮字；`progress.cosmetics.equipped.frame` 持久化，旧档自动补 `frame.simple`。
+- 收藏页「收藏」tab 改为 棋盘/棋子/头像框 三分类，点按已解锁即装备；解锁条件全部可见、无随机、不逼日常。
+
+### 三、第 4 阶起落子无悔
+
+- `src/config.js` 新增 `NO_UNDO_FROM_LEVEL=4` 唯一来源：第 4 阶起悔棋不可用，按钮变「落子无悔」，
+  点击给正向引导（不冷冰冰禁用）；开局 intro、页脚、选关页与玩法说明四处软披露。
+- 1-3 阶保留悔棋与「悔棋之约」（clean5 达成后悔棋化为重开，且只在低阶生效）；菜单玩法说明同步更新。
+
+### 四、验证（v1.4.0）
+
+```bash
+npm test                                      # 125 项全绿（新增 test/ui.test.js / test/coach.test.js / v1.4 app 测试）
+node tools/snapshot.mjs --scenario all --dpr 2 # 26 场景（hint-coach / skin-* / collection-skins-* / menu-frame）
+node tools/browser-verify.mjs                 # 真浏览器：军师点拨真实 Worker 面板/第 4 阶无悔/头像框/零 console 错误
+npm run aibench                               # 默认对局着法零变化（v1.4 未调参）
+npm run verify                                # 文件/导出面/125 测试/26 截图/LAN 数据通道 全绿
+```
+
+- 本轮未改 AI 参数（LEVELS_CONFIG_VERSION 仍为 4），不需要 calibrate/playoff；`findBestMove` 默认行为零变化。
+- 已知取舍：军师点拨单次约 3s（L10 2900ms + 浅层推演），浏览器 Worker 不阻塞 UI；L10 开局首着可能反直觉，lesson 如实解释。

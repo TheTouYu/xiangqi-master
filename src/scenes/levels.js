@@ -2,7 +2,7 @@
 // 行内一眼：评级 / 成长偏移（+N / 待复盘 / 成长关闭）/ 学会的杀型或换谱 / 今日手风 / 成长阶段进度条；
 // 右侧独立热区（30×28）打开「棋士成长」面板；顶部成长总览横幅突出「AI 会长大」。
 // 红线：成长只是展示，不影响棋局规则与信息量；L1-L3 显示「新手期 · 不施压」。
-import { VIEW } from '../config.js';
+import { VIEW, NO_UNDO_FROM_LEVEL } from '../config.js';
 import {
   C, FONT, text, drawTopChrome, drawIcon, drawSeal, drawToast, fillRR, strokeRR, fillCircle, ring,
   goldRule, softGlow, clamp, easeOutCubic, createCachedLayer, paintSceneBackdrop, drawModalFrame, drawButton,
@@ -24,6 +24,7 @@ const BTN_CLOSE = { x: PANEL.x + 212, y: 502, w: 90, h: 40 };
 
 const CHIP_TOP = 25.5;   // 行内胶囊中心（相对行顶）
 const STAGE_Y = 37.5;    // 行内阶段行中心（相对行顶，留出底部圆角余量）
+const NO_UNDO_TAG = '落子无悔'; // v1.4：第 NO_UNDO_FROM_LEVEL 阶起的行内小标记
 
 /** 胶囊 tone → 颜色。 */
 const TONES = {
@@ -412,9 +413,28 @@ export function createLevelSelectScene(game) {
     return x + w;
   }
 
+  /** v1.4「落子无悔」小标记：行底右侧金线小胶囊，纯披露不可点（不占成长胶囊位置）。 */
+  function noUndoTagRect(ctx, b) {
+    const w = measure(ctx, NO_UNDO_TAG, 7.2, 700) + 11;
+    return { x: b.x + b.w - 44 - w, y: b.y + STAGE_Y - 6.5, w, h: 13 };
+  }
+
+  function drawNoUndoTag(ctx, b, tag) {
+    fillRR(ctx, tag.x, tag.y, tag.w, tag.h, 6.5, 'rgba(217,164,65,0.10)');
+    strokeRR(ctx, tag.x + 0.4, tag.y + 0.4, tag.w - 0.8, tag.h - 0.8, 6.1, 'rgba(217,164,65,0.30)', 0.7);
+    text(ctx, NO_UNDO_TAG, tag.x + tag.w / 2, b.y + STAGE_Y + 0.3, {
+      size: 7.2, weight: 700, color: 'rgba(232,200,142,0.9)', spacing: 0.2,
+    });
+  }
+
   /** 行底：成长阶段文字 + 细进度条（用 stage.label / stage.progress）。 */
-  function drawStageLine(ctx, b, view, unlocked) {
-    if (!unlocked) return;
+  function drawStageLine(ctx, b, view, unlocked, levelId) {
+    // 第 4 阶起：行底右侧给「落子无悔」留一个小标记位（锁阶也显示，提前说明规则）。
+    const tag = levelId >= NO_UNDO_FROM_LEVEL ? noUndoTagRect(ctx, b) : null;
+    if (!unlocked) {
+      if (tag) drawNoUndoTag(ctx, b, tag);
+      return;
+    }
     const meta = stageMeta(view, unlocked);
     const y = b.y + STAGE_Y;
     const x = b.x + 50;
@@ -423,8 +443,12 @@ export function createLevelSelectScene(game) {
       size: 6.8, weight: 600, color: labelColor, align: 'left', spacing: 0.3,
     });
     const barX = x + lw + 6;
-    const barW = (b.x + b.w - 44) - barX;
-    if (barW < 16) return;
+    const barEnd = tag ? tag.x - 6 : b.x + b.w - 44;
+    const barW = barEnd - barX;
+    if (barW < 16) {
+      if (tag) drawNoUndoTag(ctx, b, tag);
+      return;
+    }
     const by = y - 1.2;
     fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(0,0,0,0.4)');
     // 四分之一刻度：把「成长进度」读成一把尺。
@@ -443,6 +467,7 @@ export function createLevelSelectScene(game) {
     } else {
       fillRR(ctx, barX, by, barW, 2.4, 1.2, 'rgba(246,232,204,0.035)');
     }
+    if (tag) drawNoUndoTag(ctx, b, tag);
   }
 
   /** 右侧「成长」热区按钮（打开棋士成长面板，不触发开局）。 */
@@ -640,7 +665,7 @@ export function createLevelSelectScene(game) {
         }
       }
     }
-    drawStageLine(ctx, b, view, unlocked);
+    drawStageLine(ctx, b, view, unlocked, id);
 
     // 右侧「成长」热区入口
     drawGrowthZone(ctx, i, view, cleared);
@@ -854,7 +879,7 @@ export function createLevelSelectScene(game) {
         ctx.save();
         ctx.globalAlpha = intro;
         goldRule(ctx, 140, 594, 220, 594, 0.10, 1);
-        text(ctx, '点击棋阶开始对弈 · 右侧「成长」查看棋士成长', 180, 606, {
+        text(ctx, '点击棋阶开始对弈 · 第 ' + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔 · 右侧「成长」看棋士', 180, 606, {
           size: 9, weight: 500, color: 'rgba(137,122,95,0.62)', spacing: 0.8,
         });
         ctx.restore();
@@ -867,6 +892,10 @@ export function createLevelSelectScene(game) {
         drawToast(ctx, toast, 180, 576, 322, a);
       }
     },
-    debug: { openGrowth, closeGrowth, growthInfo, growthButtonRect },
+    debug: {
+      openGrowth, closeGrowth, growthInfo, growthButtonRect,
+      // v1.4 规则披露（快照/测试）：第 N 阶起落子无悔，行内标记文案。
+      rulesInfo: () => ({ noUndoFromLevel: NO_UNDO_FROM_LEVEL, tag: NO_UNDO_TAG }),
+    },
   };
 }

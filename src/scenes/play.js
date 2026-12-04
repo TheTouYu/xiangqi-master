@@ -2,6 +2,7 @@
 // 契约 docs/CONTRACT.md §7/§8；棋盘渲染委托 src/render/frame.js。
 import {
   VIEW, BOARD, LAYOUT, squarePoint, pointSquare, actionRect, actionLabel, ACTION_IDS,
+  NO_UNDO_FROM_LEVEL,
 } from '../config.js';
 import {
   INITIAL_FEN, createPosition, parseFen, toFen, clonePosition,
@@ -9,8 +10,10 @@ import {
   positionKey, moveToChinese, pieceLabel, sideOf, opposite, isInCheck, findKing,
 } from '../rules/index.js';
 import { getLevel, LEVELS } from '../ai/index.js';
+import { HINT_LEVEL_ID } from '../ai/levels.js';
 import { createFrameRenderer } from '../render/frame.js';
 import { boardSkinById, pieceSkinById } from '../render/skins.js';
+import { drawCoachPanel } from '../render/coach-panel.js';
 
 const CLOCK_RED_START = 0;
 
@@ -63,6 +66,10 @@ export function createPlayScene(game) {
   let aiThinkStart = 0;
   let hint = null; // { from, to, ttl, uses }
   let hintUses = 3;
+  // v1.4 军师点拨：hinting=推演中；coach=结构化教学 lesson（渲染委托 render/coach-panel.js）
+  let hinting = false;
+  let coach = null;
+  let coachT = 0;
   let toast = '';
   let toastTtl = 0;
   let overlayT = 0;
@@ -132,6 +139,17 @@ export function createPlayScene(game) {
 
   function say(msg, ttl = 1.8) { toast = msg; toastTtl = ttl; }
 
+  /** v1.4 落子无悔：第 NO_UNDO_FROM_LEVEL 阶起不再提供悔棋；点击给正向引导而非回退。 */
+  function noUndoActive() { return levelId >= NO_UNDO_FROM_LEVEL; }
+  function noUndoExplain() {
+    const lines = [
+      '落子无悔 · 落子前先看对方最凶的一手',
+      '落子无悔 · 想清三步再出手，就是变强的开始',
+      '落子无悔 · 真正的棋士，先算后落',
+    ];
+    say(lines[moveLog.length % lines.length], 2.8);
+  }
+
   function resetGame(nextLevelId) {
     if (nextLevelId != null) levelId = nextLevelId;
     level = getLevel(levelId) || getLevel(1);
@@ -155,6 +173,9 @@ export function createPlayScene(game) {
     clock = { red: CLOCK_RED_START, black: CLOCK_RED_START };
     hint = null;
     hintUses = 3;
+    hinting = false;
+    coach = null;
+    coachT = 0;
     toast = '';
     toastTtl = 0;
     overlayT = 0;
@@ -174,6 +195,7 @@ export function createPlayScene(game) {
     rewardPreview = null;
     honorEarnedThisGame = false;
     frame.reset();
+    if (noUndoActive()) say('第 ' + levelId + ' 阶起落子无悔 · 落子前先看对方最凶的一手', 3.2);
   }
 
   function finishGame(kind, reason) {
@@ -184,6 +206,9 @@ export function createPlayScene(game) {
     ceremonySfx = {};
     app.ai.cancel();
     aiToken += 1;
+    hinting = false;
+    coach = null;
+    coachT = 0;
     const plies = moveLog.length;
     const seconds = clock.red + clock.black;
     const hintUsed = Math.max(0, 3 - hintUses);
@@ -280,6 +305,9 @@ export function createPlayScene(game) {
     const givesCheck = isInCheck(pos, opposite(pos.turn));
     historyChecks.push(givesCheck);
     moveLog.push({ side: moverSide, notation, check: givesCheck, from, to, captured });
+    coach = null;
+    coachT = 0;
+    hint = null;
 
     if (captured) {
       if (moverSide === 'red') capturedByRed.push(captured);
@@ -374,6 +402,8 @@ export function createPlayScene(game) {
 
   function undo() {
     if (mode === 'over') return;
+    // v1.4 落子无悔：第 4 阶起悔棋关闭（点击只给正向引导，不改变棋局）
+    if (noUndoActive()) { noUndoExplain(); return; }
     // 悔棋之约：达成「一子定乾坤」后，悔棋 = 重开本局（落子无悔）
     if (honorActive()) { restartAfterHonor(); return; }
     if (mode === 'thinking') {
@@ -407,24 +437,47 @@ export function createPlayScene(game) {
   }
 
   function requestHint() {
+    if (hinting) { say('军师正在推演…', 1.2); return; }
     if (mode !== 'idle' || pos.turn !== 'red') return;
     if (hintUses <= 0) { say('本局提示次数已用完'); return; }
     hintUses -= 1;
-    say('正在寻找妙手…', 1.2);
+    hinting = true;
+    coach = null;
+    coachT = 0;
+    hint = null;
+    say('军师推演中…', 3.2);
     app.audio.play('click');
     const token = ++aiToken;
-    const snapshotFen = toFen(pos);
-    app.ai.hint(pos, 6, { keys: historyKeys.slice(), level: getLevel(6) }).then((res) => {
-      if (token !== aiToken || mode === 'over') return;
-      if (res && res.move) {
-        let notation = '';
-        try { notation = moveToChinese(pos, res.move); } catch (err) { notation = ''; }
-        hint = { from: res.move.from, to: res.move.to, ttl: 3.2, uses: hintUses, notation };
+    // v1.4 军师点拨：最强棋力（第 10 阶）算一手，并把「为什么」讲给玩家听。
+    let pending = null;
+    try {
+      pending = app.ai.coach(pos, { keys: historyKeys.slice() });
+    } catch (err) {
+      pending = null;
+    }
+    if (!pending || typeof pending.then !== 'function') {
+      hinting = false;
+      say('提示暂不可用，这一手靠你自己判断', 2);
+      return;
+    }
+    pending.then((res) => {
+      if (token !== aiToken) return;
+      hinting = false;
+      if (mode === 'over' || !res || res.cancelled) return;
+      if (res.move && res.lesson) {
+        let notation = res.lesson.notation || '';
+        if (!notation) { try { notation = moveToChinese(pos, res.move); } catch (err) { notation = ''; } }
+        hint = { from: res.move.from, to: res.move.to, ttl: 14, uses: hintUses, notation };
+        coach = res.lesson;
+        coachT = 0;
         app.audio.play('select');
       } else {
-        say('没有找到提示', 1.4);
+        say('军师也无解，这一手要靠你自己判断', 2.2);
       }
-    }).catch(() => say('提示失败', 1.4));
+    }).catch(() => {
+      hinting = false;
+      say('提示失败，稍后再试', 1.6);
+    });
   }
 
   function openConfirm(type) {
@@ -636,7 +689,7 @@ export function createPlayScene(game) {
     app.audio.play('click');
     if (honorEarnedThisGame) {
       honorEarnedThisGame = false;
-      say('棋士之约已立 · 悔棋按钮变为「重开」', 2.8);
+      say('棋士之约已立 · 低阶对局悔棋化为「重开」', 2.8);
     }
   }
 
@@ -911,7 +964,7 @@ export function createPlayScene(game) {
       ctx.fillText('棋士之约 · 落子无悔', 180, 436);
       ctx.fillStyle = 'rgba(185,166,132,0.9)';
       ctx.font = '9px "CJK", serif';
-      ctx.fillText('此后悔棋按钮将变为「重开本局」', 180, 452);
+      ctx.fillText('此后 1-3 阶对局，悔棋将化为「重开本局」', 180, 452);
     }
 
     // 收下
@@ -1002,6 +1055,14 @@ export function createPlayScene(game) {
       return;
     }
     if (mode === 'confirm') { afterConfirmTap(x, y); return; }
+    // 军师点拨面板：点面板任意处收起（点棋盘仍可正常落子）
+    if (coach) {
+      const inPanel = y >= 442;
+      coach = null;
+      coachT = 0;
+      if (hint) hint.ttl = Math.min(hint.ttl, 4);
+      if (inPanel) { app.audio.play('click'); return; }
+    }
     // 顶栏：返回 & 音效
     if (x <= 52 && y <= 46) { openConfirm('exit'); return; }
     if (x >= 306 && y <= 46) { const on = app.settings.toggleSound(); say(on ? '音效已开启' : '音效已关闭'); return; }
@@ -1026,6 +1087,7 @@ export function createPlayScene(game) {
       if (toastTtl > 0) toastTtl = Math.max(0, toastTtl - dt);
       if (introT > 0) introT = Math.max(0, introT - dt);
       if (hint) { hint.ttl -= dt; if (hint.ttl <= 0) hint = null; }
+      if (coach) coachT += dt;
       if (mode === 'over') {
         overlayT += dt;
         ceremonyT += dt;
@@ -1069,10 +1131,15 @@ export function createPlayScene(game) {
       drawHud(ctx);
       frame.draw(r, api._model());
       drawHintOverlay(ctx);
-      drawInfo(ctx);
-      drawActions(ctx);
-      drawFooter(ctx);
-      if (toastTtl > 0) drawToast(ctx);
+      // v1.4 军师点拨：面板展开时占据底部信息区（不遮棋盘），点任意处收起。
+      const coachOpen = !!coach && mode !== 'over' && !rewardsOpen;
+      if (coachOpen) drawCoachPanel(ctx, { lesson: coach, remaining: hintUses, t: game.time, enterT: coachT });
+      else {
+        drawInfo(ctx);
+        drawActions(ctx);
+        drawFooter(ctx);
+      }
+      if (toastTtl > 0 && !coachOpen) drawToast(ctx);
       if (mode === 'confirm' && confirm) drawConfirm(ctx);
       if (mode === 'over' && result) drawResult(ctx);
       if (rewardsOpen) drawRewardOverlay(ctx);
@@ -1164,6 +1231,7 @@ export function createPlayScene(game) {
     const subParts = [];
     if (level) subParts.push(level.name);
     if (profile && profile.styleLabel) subParts.push(profile.styleLabel);
+    if (noUndoActive()) subParts.push('落子无悔');
     if (profile && app.settings.mood && profile.mood && profile.mood.label) subParts.push('手风' + profile.mood.label);
     if (profile && profile.growth && profile.growth.reviews > 0) subParts.push('已复盘 ' + profile.growth.reviews + ' 次');
     if (!profile) subParts.push('AI 棋力 ' + levelStars(levelId));
@@ -1329,8 +1397,11 @@ export function createPlayScene(game) {
       const id = ACTION_IDS[i];
       const r = actionRect(i);
       let enabled = true;
-      if (id === 'undo') enabled = honorActive() ? mode !== 'over' : snapshots.length > 0 && mode !== 'over';
-      if (id === 'hint') enabled = hintUses > 0 && mode === 'idle' && pos.turn === 'red';
+      if (id === 'undo') {
+        if (noUndoActive()) enabled = mode !== 'over';
+        else enabled = honorActive() ? mode !== 'over' : snapshots.length > 0 && mode !== 'over';
+      }
+      if (id === 'hint') enabled = !hinting && hintUses > 0 && mode === 'idle' && pos.turn === 'red';
       ctx.save();
       ctx.globalAlpha = enabled ? 1 : 0.38;
       ctx.fillStyle = 'rgba(244,230,200,0.06)';
@@ -1345,8 +1416,9 @@ export function createPlayScene(game) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       let label = actionLabel(id);
-      if (id === 'hint') label = '提示 ' + hintUses;
-      if (id === 'undo' && honorActive()) label = '重开';
+      if (id === 'hint') label = hinting ? '推演中' : '提示 ' + hintUses;
+      if (id === 'undo') label = noUndoActive() ? '落子无悔' : (honorActive() ? '重开' : '悔棋');
+      if (id === 'undo' && noUndoActive()) ctx.fillStyle = 'rgba(201,164,94,0.95)';
       ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
       ctx.restore();
     }
@@ -1358,9 +1430,15 @@ export function createPlayScene(game) {
     ctx.fillStyle = 'rgba(150,132,102,0.6)';
     ctx.font = '9px "CJK", serif';
     let text = '点击棋子选中，再点落点落子';
-    if (introT > 0.15 && profile && profile.motto) {
+    if (hinting) {
+      text = '军师推演中' + '···'.slice(0, 1 + (Math.floor(dotsT * 3) % 3));
+      ctx.fillStyle = 'rgba(217,164,65,0.9)';
+    } else if (introT > 0.15 && profile && profile.motto) {
       text = '「' + profile.motto + '」— ' + (profile.master || '');
       ctx.fillStyle = 'rgba(217,164,65,0.8)';
+    } else if (noUndoActive()) {
+      text = '本局落子无悔 · 想清楚再落子';
+      ctx.fillStyle = 'rgba(217,164,65,0.72)';
     } else if (honorActive()) {
       text = '落子无悔 · 「重开」将重开本局';
       ctx.fillStyle = 'rgba(217,164,65,0.72)';
@@ -1930,6 +2008,31 @@ export function createPlayScene(game) {
       let notation = '';
       try { notation = moveToChinese(pos, { from, to }); } catch (err) {}
       hint = { from, to, ttl: 3, uses: hintUses, notation };
+    },
+    /** 军师点拨确定性摆拍：快照/测试用 lesson 直接渲染面板（不触发 AI）。 */
+    setCoach(lesson, remaining) {
+      if (lesson && typeof lesson === 'object') {
+        coach = lesson;
+        coachT = 1;
+        if (remaining != null) hintUses = Math.max(0, Math.floor(Number(remaining) || 0));
+        if (Number.isFinite(Number(lesson.from)) && Number.isFinite(Number(lesson.to))) {
+          hint = { from: lesson.from, to: lesson.to, ttl: 14, uses: hintUses, notation: lesson.notation || '' };
+        }
+      } else {
+        coach = null;
+        coachT = 0;
+      }
+      return coach;
+    },
+    rulesInfo() {
+      return {
+        noUndo: noUndoActive(),
+        noUndoFromLevel: NO_UNDO_FROM_LEVEL,
+        hintLevel: HINT_LEVEL_ID,
+        hintUses,
+        hinting,
+        coachOpen: !!coach,
+      };
     },
     model() { return api._model(); },
   };

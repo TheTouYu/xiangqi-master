@@ -106,14 +106,15 @@ async function main() {
     'src/config.js', 'src/main.js', 'src/app.js',
     'src/rules/index.js', 'src/ai/index.js',
     'src/scenes/menu.js', 'src/scenes/levels.js', 'src/scenes/play.js', 'src/scenes/collection.js',
-    'src/render/frame.js', 'src/render/skins.js',
+    'src/render/frame.js', 'src/render/skins.js', 'src/render/coach-panel.js', 'src/render/avatar-frames.js',
     'src/game/cosmetics.js', 'src/game/player-model.js', 'src/game/ai-growth-view.js',
-    'src/ai/persona.js', 'src/ai/growth.js',
+    'src/ai/persona.js', 'src/ai/growth.js', 'src/ai/coach.js',
     'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
     'tools/calibrate.mjs', 'tools/aibench.mjs', 'tools/playoff.mjs', 'tools/tuning-report.mjs',
     'tools/baselines/ai-v1.2.0/index.js', 'tools/baselines/README.md',
     'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js', 'test/growth-view.test.js',
+    'test/ui.test.js', 'test/coach.test.js',
   ];
   for (const file of required) check('文件 ' + file, existsSync(join(ROOT, file)));
 
@@ -138,16 +139,32 @@ async function main() {
     check('ai.growth: learnFromLoss/summary', typeof growth.learnFromLoss === 'function' && typeof growth.summary === 'function');
     const aiLevels = await import(join(ROOT, 'src/ai/levels.js'));
     check('ai.levels: configVersion ≥ 3（v1.2 起版本化调参）', aiLevels.LEVELS_CONFIG_VERSION >= 3, '实际 ' + aiLevels.LEVELS_CONFIG_VERSION);
+    check('ai.levels: HINT_LEVEL_ID = 10（提示固定最强棋力）', aiLevels.HINT_LEVEL_ID === 10, '实际 ' + aiLevels.HINT_LEVEL_ID);
+    const aiCoach = await import(join(ROOT, 'src/ai/coach.js'));
+    check('ai.coach: buildHintLesson/analyzeHint 可教学讲解', typeof aiCoach.buildHintLesson === 'function' && typeof aiCoach.analyzeHint === 'function');
+    const configModule = await import(join(ROOT, 'src/config.js'));
+    check('config: NO_UNDO_FROM_LEVEL = 4（第 4 阶起落子无悔）', configModule.NO_UNDO_FROM_LEVEL === 4, '实际 ' + configModule.NO_UNDO_FROM_LEVEL);
     const growthView = await import(join(ROOT, 'src/game/ai-growth-view.js'));
     check('game.ai-growth-view: buildGrowthView/growthStage/summarizeGrowth',
       typeof growthView.buildGrowthView === 'function' && typeof growthView.growthStage === 'function' && typeof growthView.summarizeGrowth === 'function');
     const gv6 = growthView.buildGrowthView({ levelId: 6, day: '2026-12-03', deviceId: 'verify' });
     check('成长视图: L6 评级不越过下一阶下界', gv6 && gv6.rating.current < gv6.rating.nextBandMin, JSON.stringify(gv6 && gv6.rating));
     const cosmetics = await import(join(ROOT, 'src/game/cosmetics.js'));
-    check('game.cosmetics: 6 棋盘/5 棋子/20 成就/6 称号',
-      cosmetics.BOARDS.length === 6 && cosmetics.PIECES.length === 5 && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
+    check('game.cosmetics: 8 棋盘/8 棋子/6 头像框/20 成就/6 称号',
+      cosmetics.BOARDS.length === 8 && cosmetics.PIECES.length === 8 && cosmetics.FRAMES.length === 6
+      && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
+    check('game.cosmetics: frame 类别接入 cosmeticDef/COSMETIC_TYPES',
+      Array.isArray(cosmetics.COSMETIC_TYPES) && cosmetics.COSMETIC_TYPES.indexOf('frame') >= 0
+      && !!cosmetics.cosmeticDef('frame.gold') && cosmetics.cosmeticDef('frame.gold').type === 'frame');
     const skins = await import(join(ROOT, 'src/render/skins.js'));
     check('render.skins: 皮肤 token', typeof skins.getBoardSkin === 'function' && typeof skins.getPieceSkin === 'function');
+    check('render.skins: 可读性对比度门禁工具', typeof skins.contrastRatio === 'function' && typeof skins.pieceLabelContrast === 'function');
+    const coachPanel = await import(join(ROOT, 'src/render/coach-panel.js'));
+    check('render.coach-panel: drawCoachPanel/layoutCoachPanel', typeof coachPanel.drawCoachPanel === 'function' && typeof coachPanel.layoutCoachPanel === 'function');
+    const avatarFrames = await import(join(ROOT, 'src/render/avatar-frames.js'));
+    check('render.avatar-frames: 6 头像框 + drawAvatarFrame',
+      Array.isArray(avatarFrames.FRAME_TOKENS) && avatarFrames.FRAME_TOKENS.length === 6
+      && typeof avatarFrames.drawAvatarFrame === 'function' && typeof avatarFrames.frameTokenById === 'function');
     const progressModule = await import(join(ROOT, 'src/game/progress.js'));
     check('game.progress: v2 存档工厂', typeof progressModule.createProgress === 'function');
   } catch (error) {
