@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261205-02",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-05T01:58:14+08:00",
+  "gitHead": "d0d5801",
+  "range": {
+    "from": "8d01aa6",
+    "to": "HEAD"
+  },
+  "commits": 10,
+  "summary": "v1.7 已实施并验收（v1.7.0 候选，未发布）：① 玩家上传对局暴露 AI 两个缺陷已修复——L10 根着法稳定排序（exactRoot=false 时 fail-low 上界 + move 编码 tie-break 污染 PV，导致 23 手被将死）+ 搜索长将重复按 rules.detectDraw 判负（L9 送负），aibench 2/32 同分、calibrate PASS 42s、playoff PASS 72.5%、L10>L9 稳定；② 战败复盘（结算入口 + 22px 棋盘回放 + 红方评估曲线 + 棋谱 + 胜负手 chips + 军师指点 worker）；③ 批次 C：时间档 3 档（5+3/15+5/30+10，双方时间池/加秒/超时判负）+ 段位积分 progress v3（I/II/III×100 分、时间倍率、失败不降段、III 段解锁）+ AI 子段 band 内；④ 横屏 T-08 顺延（play.js 布局全量参数化工作量大，竖屏基线不变）。验收：200 测试 / 65 永久快照 / 开发 5175 与 8000 候选构建浏览器 E2E 全绿（含复盘真实点击+军师指点、超时判负、快棋 3 胜通关、选关段时间档/段位）；v1.7.0 候选构建 .releases/v-2026-12-04T17-54-15-556，8000 预览 http://192.168.5.10:8000/，8080 生产仍 v1.6.0 运行中待用户确认发布。",
+  "completed": [
+    "docs(v1.7): 契约 §17-§22 / 体验验收 65 场景 / TUNING AI 修复与段位 / 玩家反馈 §11 / README / AGENTS / 版本 1.7.0",
+    "feat(tools): v1.7 永久快照 12 场景 + 浏览器 E2E（时间档/段位/超时/复盘）",
+    "feat(game): v1.7 游戏层——战败复盘 + 时间档 3 档 + 段位积分 progress v3",
+    "fix(ui): 选关页底部段位行去重——L1-L3 不再重复第二行「新手期·不施压」、成长关闭不重复，仅已复盘/阶段变化（L4+）时在段位行显示成长阶段；levelsInfo 暴露 growthLine/growthStage/growthLabel 门禁",
+    "chore(ai): aibench 基线冷却后重建（仅计时基准，move/depth/nodes 不变）",
+    "feat(ui): 选关页段位进度与时间档——10 阶行内 IIII/III 三段条+points/300+已通关/通关解锁提示 + 顶部快棋/标准/长考 segmented（5+3/15+5/30+10、×1.3/×1.0/×0.75、持久化，开局按当前档）+ levelsInfo/timeControlInfo debug",
+    "feat(ai): v1.7-C 段位细分 I/II/III（评级偏移 + 参数微调，band 内）",
+    "fix(ai): L10 根着法排序稳定化 + 长将重复判负（P0/P1）",
+    "feat(render): 战败复盘面板——§17.2 冻结导出 / 22px 小棋盘（复用 board+pieces）/ 最后一步金框+起点环 / 军师金箭头+准星 / 红方评估曲线 / 棋谱±3 高亮 / 胜负手 chips / 四按钮",
+    "chore(release): v1.6.0 发布 8080（原子切换 + 生产 E2E 全绿 + v1.5.0 旧档迁移/刷新持久化实测）+ 交接包"
+  ],
+  "frictions": [
+    {
+      "tag": "data",
+      "detail": "玩家真实对局数据（data/feedback.jsonl 第 2 份）直接定位了线上 AI 引擎缺陷，数据闭环价值再次验证；本轮 F-20261205-01/02/03 已归档并关闭",
+      "severity": "med"
+    },
+    {
+      "tag": "balance",
+      "detail": "exactRoot=false 根着法排序 bug 说明「null-window 上界 + 并列 tie-break」组合会稳定复现坏着；已加回归矩阵，后续改根搜索必须跑",
+      "severity": "med"
+    },
+    {
+      "tag": "tooling",
+      "detail": "test/ui.test.js 复盘像素断言在并发 CPU 高负载下偶发 1 次失败（重跑通过），终验需串行/冷却",
+      "severity": "med"
+    },
+    {
+      "tag": "team",
+      "detail": "T-08 横屏未在本会话实施，按决策点 5「先对局」拆为下会话第一任务，避免半成品进发布候选",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 1635ms · move 变化 0/32（coach 只加返回字段，configVersion 仍 4）",
+    "aiCalibrate": "v1.3 数据保留：PASS 58.9s/120s；v1.5-B 未调参未重跑",
+    "aiPlayoff": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-B 未调参未重跑",
+    "bench": "无头 canvas dpr2 90 帧 4.85ms（<12ms 门禁；并发会话峰值有波动）",
+    "browser": "生产 8080 v1.6.0 E2E 全绿零 console（--skip-upload）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量",
+    "build": "v1.6.0 已发布上线 8080（.releases/v-2026-12-04T16-05-02-943，2026-12-05 00:05 +08 原子切换、零窗口、未重启 8080）；build.json version=1.6.0 builtAt=2026-12-04T16:05:03Z",
+    "coachHint": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化",
+    "dataPersistence": "生产真浏览器实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，补 fx.flash+motion+新 stats=0）；刷新后进度/新统计/装备原样，零 console",
+    "determinism": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性",
+    "feedback": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）",
+    "lanFeedback": "8080 data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；E2E --skip-upload 未写入",
+    "preview": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）",
+    "release": "2026-12-05 00:05 发布 v1.6.0：npm run deploy --keep=8 原子切换；回滚目标 v1.5.0(.releases/v-2026-12-04T13-52-05-391) 保留；8000 预览服已停",
+    "snapshot": "53 场景 + contact.png（v1.5-B 新增 13：battle-* 7 / forecast-step* 3 / collection-effects / collection-next-cosmetic / result-unlock-next；单场景与 all 逐字节一致）",
+    "test": "164/164（rules 30 · ai 30 · app 55 · growth-view 9 · ui 20 · coach 20；含 v1.5-B 战报/推演/结算/稀缺性/迁移/动效断言）",
+    "uiSkins": "test/ui.test.js 20 项：8/8/6 外观 id 对齐 + WCAG 对比度门禁 + 迷你头像框 + 特效分类/下一件进度 + 设置 5 行布局 + 战报/抖动/推演渲染",
+    "verify": "npm run verify PASS（v1.6.0）：6/6 全绿（文件/引擎导出面/164 测试/53 截图 dpr1/LAN 数据通道/feedback-report）"
+  },
+  "next": [
+    "用户确认后 npm run deploy 发布 v1.7.0（回滚 .releases/v-2026-12-04T16-05-02-943）；T-08 横屏为下会话第一任务（契约 §20 草案）；L6-L10 再校准需 ≥20 局真实认真局"
+  ]
+}

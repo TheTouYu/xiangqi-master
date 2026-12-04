@@ -2,9 +2,11 @@
 // 默认：音效开、AI 成长开（L4 起生效，L1-L3 不学习）、今日手风显示开、悔棋之约开、对局指引开、对局动效开。
 // 全部可关，纯本地。v3 增量：honor（悔棋之约：低阶悔棋化为重开）、guide（首次规则说明卡）、
 // motion（v1.5-B 对局动效：关闭 = 减弱动态效果：战报不抖动、粒子减量、推演静态展示）。
+// v4 增量（v1.7-B）：timeControl（默认 5+3/15+5/30+10 中的标准档）；迁移链 v3→v2→v1 全部保留。
 const KEY = 'settings.v4';
-const LEGACY = 'settings.v2';
-const LEGACY2 = 'settings.v1';
+const LEGACY = 'settings.v3';
+const LEGACY2 = 'settings.v2';
+const LEGACY3 = 'settings.v1';
 
 function sanitize(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -24,12 +26,14 @@ export function createSettings(game) {
   const stored = game.save.get(KEY, null);
   const legacy = stored == null ? game.save.get(LEGACY, null) : null;
   const legacy2 = stored == null && legacy == null ? game.save.get(LEGACY2, null) : null;
-  const state = sanitize(stored == null ? (legacy == null ? legacy2 : legacy) : stored);
+  const legacy3 = stored == null && legacy == null && legacy2 == null ? game.save.get(LEGACY3, null) : null;
+  const state = sanitize(stored == null ? (legacy == null ? (legacy2 == null ? legacy3 : legacy2) : legacy) : stored);
   if (stored == null) {
     game.save.set(KEY, state);
     try {
       if (legacy != null) game.save.delete(LEGACY);
       if (legacy2 != null) game.save.delete(LEGACY2);
+      if (legacy3 != null) game.save.delete(LEGACY3);
     } catch (err) { /* 旧键清理失败不影响使用 */ }
   }
 

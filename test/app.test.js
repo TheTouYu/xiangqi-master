@@ -1468,3 +1468,19 @@ test('v1.7-A 复盘：战败后打开复盘、步进、跳胜负手、军师指�
   assert.equal(app.progress.unlocked, unlockedBefore);
   assert.equal(scene.debug.resultInfo().kind, 'lose');
 });
+
+test('settings v4：v3 旧档迁移保留 honor/guide/motion/aiLearn 与新增时间档默认', () => {
+  const game = fakeSaveGame({
+    'settings.v3': { sound: false, aiLearn: false, mood: false, honor: false, guide: false, motion: false },
+  });
+  const settings = createSettings(game);
+  assert.equal(settings.sound, false);
+  assert.equal(settings.aiLearn, false);
+  assert.equal(settings.mood, false);
+  assert.equal(settings.honor, false, 'v3 的悔棋之约设置必须迁移保留');
+  assert.equal(settings.guide, false);
+  assert.equal(settings.motion, false, 'v3 的对局动效设置必须迁移保留');
+  assert.equal(settings.timeControl, 'standard', 'v4 新增时间档默认标准');
+  assert.ok(game.save.get('settings.v4') != null);
+  assert.equal(game.save.get('settings.v3'), null, '旧键迁移后清理');
+});

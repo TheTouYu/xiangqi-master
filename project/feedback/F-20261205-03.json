@@ -11,11 +11,15 @@
     "ux"
   ],
   "severity": "med",
-  "status": "open",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261205-02"
   ],
   "relatedRetros": [],
   "evidence": [],
-  "fingerprint": "新需求战败后复盘功能逐步回放/胜负手标记/军师指点#ux"
+  "fingerprint": "新需求战败后复盘功能逐步回放/胜负手标记/军师指点#ux",
+  "resolution": {
+    "summary": "v1.7-A 战败复盘已交付：结算入口 + 逐步回放 + 评估曲线 + 胜负手 + 军师指点；4 永久快照 + 单测 + 浏览器 E2E",
+    "at": "2026-12-05T01:51:51+08:00"
+  }
 }

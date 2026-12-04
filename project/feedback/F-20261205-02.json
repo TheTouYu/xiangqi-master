@@ -12,9 +12,10 @@
     "balance"
   ],
   "severity": "high",
-  "status": "open",
+  "status": "fixed",
   "relatedTasks": [
-    "T-20261205-01"
+    "T-20261205-01",
+    "T-20261204-07"
   ],
   "relatedRetros": [],
   "evidence": [
@@ -22,5 +23,9 @@
       "path": "data/feedback.jsonl"
     }
   ],
-  "fingerprint": "ai十阶难度曲线不稳上传对局l86负l9/l10光速通过含l9长将判负各阶挑战通过时间不合理#ai"
+  "fingerprint": "ai十阶难度曲线不稳上传对局l86负l9/l10光速通过含l9长将判负各阶挑战通过时间不合理#ai",
+  "resolution": {
+    "summary": "已修复 L9 长将送负（搜索按 rules.detectDraw 判负）+ L10 排序 bug；calibrate/playoff/相邻阶自对弈验证 L10>L9 稳定、L8/L9 参数未动；段位细分/时间档同时交付",
+    "at": "2026-12-05T01:51:50+08:00"
+  }
 }

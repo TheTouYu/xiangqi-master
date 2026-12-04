@@ -767,12 +767,14 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'battle-timeout', title: '战报 · 超时「超时」大字（时间档系统预留视觉，批次 C 接入判负）',
+    name: 'battle-timeout', title: '战报 · 超时「超时」大字（v1.7 真实时间档：红方 00:00 时间用尽判负）',
     setup(app, game) {
       app.progress.reset('all');
       const scene = freshPlay(app, game);
       scene.debug.setLevel(3);
       scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setTimeControl('standard');
+      scene.debug.setClock(0, 899);
       scene.debug.setThinking(false);
       scene.debug.battleClear();
       scene.debug.battleFx('timeout', { clear: true });

@@ -4,8 +4,8 @@
   "title": "【P0】v1.7 AI 修复：L10 根着法排序 bug + 长将重复判定 + 阶梯校准",
   "role": "ai-dev",
   "goal": "修复 searchPosition rootIteration fail-low 边界分 + move 编码 tie-break 打乱 PV 顺序导致 L10 近乎随机走子；修复搜索把长将重复当和棋 0（应判长将方负）；回归测试 + aibench/calibrate/相邻阶对拍验证 L8<L9<L10；重放上传对局验证。",
-  "status": "open",
-  "owner": null,
+  "status": "done",
+  "owner": "lead",
   "scope": [
     "src/ai/search.js",
     "src/ai/index.js",
@@ -24,6 +24,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-05T00:40:56+08:00",
-  "updatedAt": "2026-12-05T00:40:56+08:00",
-  "result": null
+  "updatedAt": "2026-12-05T01:51:20+08:00",
+  "result": "P0/P1 已修复：L10 根着法稳定排序（fail-low 上界污染 PV）+ 搜索长将重复按 detectDraw 判负；aibench 2/32 同分、calibrate PASS 42s、playoff PASS 72.5%；重放上传局不再复现坏着"
 }

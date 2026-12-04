@@ -4,8 +4,8 @@
   "title": "【P2】v1.5-C AI 挡位细分：每阶 3 难度段 × 3 时间档积分升级（progress v3）",
   "role": "lead",
   "goal": "10 阶 × 3 子段（I/II/III，硬评分带内 ratingOffset 实现，不越阶）；段位积分：每段 100 分，胜利得分=基础100×时间档倍率（快1.3/标1.0/长0.75）×对手强度；快棋胜可直接升段、长考需再赢一局；失败不降段、胜利至少推进 1 段进度；解锁下一阶=本阶III段打满并在III段击败；选关页展示 3 段进度与当前段。",
-  "status": "open",
-  "owner": null,
+  "status": "done",
+  "owner": "lead",
   "scope": [
     "src/game/progress.js",
     "src/ai/levels.js",
@@ -21,11 +21,12 @@
     "T-20261204-06"
   ],
   "relatedFeedback": [
-    "F-20261204-09"
+    "F-20261204-09",
+    "F-20261205-02"
   ],
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-04T18:57:52+08:00",
-  "updatedAt": "2026-12-04T18:57:52+08:00",
-  "result": null
+  "updatedAt": "2026-12-05T01:51:20+08:00",
+  "result": "v1.7-C 已交付：progress v3（每阶 I/II/III×100 分 + 时间倍率 + 失败扣20不降段 + III段打满解锁 + 旧档迁移），选关页三段进度，AI 子段 strengthIndex band 内单调；单测/快照/E2E 全绿"
 }

@@ -11,7 +11,7 @@
     "ai"
   ],
   "severity": "high",
-  "status": "open",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261205-01"
   ],
@@ -21,5 +21,10 @@
       "path": "data/feedback.jsonl"
     }
   ],
-  "fingerprint": "第10阶棋圣ai重大bug玩家23手光速被将死根着法排序bug导致近乎随机走子#ai"
+  "fingerprint": "第10阶棋圣ai重大bug玩家23手光速被将死根着法排序bug导致近乎随机走子#ai",
+  "resolution": {
+    "summary": "P0 已修复：L10 根着法排序稳定化（fail-low 上界 + move 编码 tie-break 污染 PV）；同 nodeLimit 与 exactRoot 最优一致；快照/单测/重放真实对局验证",
+    "commit": "f227ba2",
+    "at": "2026-12-05T01:51:50+08:00"
+  }
 }
