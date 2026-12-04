@@ -9,7 +9,7 @@
 
 xiangqi-master v1.4.0（game）· v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）
 - 目标：active 1 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head b8c11b6 · 工作区 有未提交改动
+- 交接：branch master · head 70e3515 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -66,7 +66,7 @@ xiangqi-master v1.4.0（game）· v1.4.0 已交付待发布（军师点拨 L10 �
 
 - 检查：aiBench ok · npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）；aiCalibrate ok · v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑；aiPlayoff ok · v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑；bench ok · 无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测；browser ok · dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误；build ok · v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）；coachHint ok · analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化；lanFeedback ok · 线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过；release ok · 2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验；snapshot ok · 26 场景 + contact.png（新增 hint-coach / skin-iron-night / skin-porcelain-snow / skin-amber-ink / collection-skins-pieces/frames / collection-profile-frame / menu-frame）；test ok · 125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）；uiSkins ok · test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）；verify ok · npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿
 - 快照：26 个 · shots/contact.png
-- 健康数据 gitHead：b8c11b6（与当前 HEAD 一致）
+- 健康数据 gitHead：70e3515（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -95,9 +95,9 @@ xiangqi-master v1.4.0（game）· v1.4.0 已交付待发布（军师点拨 L10 �
 
 ## 9. 交接元数据
 
-- git：branch master · head b8c11b6 · dirty true
+- git：branch master · head 70e3515 · dirty true
 - versions：xiangqi-master 1.4.0 · node 24
 - toolkit：game-forge 0.6.0
-- generatedAt：2026-12-04T16:47:27+08:00
+- generatedAt：2026-12-04T16:48:43+08:00
 - stats：lines 103 · tokenEstimate 3038
 

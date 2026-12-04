@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T16:47:27+08:00",
+  "generatedAt": "2026-12-04T16:48:43+08:00",
   "git": {
-    "head": "b8c11b6",
+    "head": "70e3515",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "70e3515 feat(v1.4): 军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔",
       "b8c11b6 chore(release): v1.3.0 重新发布 8080（原子构建 v-2026-12-04T02-22-22-098 + LAN IP 更新 + 交付归档）",
       "3c6c0cd chore(release): v1.3.0 上线 8080（数据通道启用 + 服务器重启）",
       "6d5e9e6 chore(handoff): v1.3.0 交接包同步（全门禁通过，待用户确认发布）",
-      "037959d docs(v1.3): 状态/健康/任务/约束同步 v1.3.0（AI 65% playoff + 成长可视化 + 数据通道）",
-      "f78d01f feat(v1.3): 棋士成长可视化 + 局域网匿名对局数据通道"
+      "037959d docs(v1.3): 状态/健康/任务/约束同步 v1.3.0（AI 65% playoff + 成长可视化 + 数据通道）"
     ]
   },
   "phase": "v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）",
@@ -266,8 +266,8 @@
       "count": 26,
       "contact": "shots/contact.png"
     },
-    "gitHead": "b8c11b6",
-    "generatedAt": "2026-12-04T08:47:26.697Z"
+    "gitHead": "70e3515",
+    "generatedAt": "2026-12-04T08:48:42.564Z"
   },
   "versions": {
     "xiangqi-master": "1.4.0",
