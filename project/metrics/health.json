@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T18:16:26.324Z",
-  "gitHead": "7185333",
+  "generatedAt": "2026-12-04T18:28:55.992Z",
+  "gitHead": "21d0983",
   "ok": true,
   "checks": {
     "test": {
@@ -18,7 +18,7 @@
     },
     "browser": {
       "ok": true,
-      "detail": "开发 5175 与 8000 v1.7.0 候选构建浏览器 E2E 全绿零 console：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量"
+      "detail": "生产 8080 v1.7.0 浏览器 E2E 全绿零 console（--skip-upload 未写线上数据）：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量"
     },
     "bench": {
       "ok": true,
@@ -27,11 +27,11 @@
     },
     "build": {
       "ok": true,
-      "detail": "v1.7.0 候选构建 .releases/v-2026-12-04T18-05-39-116（build.json version=1.7.0 builtAt=2026-12-04T18:05:40Z）；未切换 dist；8080 仍 v1.6.0 运行中"
+      "detail": "v1.7.0 已发布上线 8080：.releases/v-2026-12-04T18-25-05-340（2026-12-05 02:25 原子切换、零窗口、未重启 8080）；build.json version=1.7.0 builtAt=2026-12-04T18:25:05Z"
     },
     "dataPersistence": {
       "ok": true,
-      "detail": "真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console"
+      "detail": "生产 8080 真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console"
     },
     "aiCalibrate": {
       "ok": true,
@@ -47,11 +47,11 @@
     },
     "lanFeedback": {
       "ok": true,
-      "detail": "8080 data/feedback.jsonl 保持 2 份玩家真实上传未动；8000 候选使用独立预览文件；verify 数据通道 PASS"
+      "detail": "data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件"
     },
     "release": {
       "ok": true,
-      "detail": "未发布：发布候选 .releases/v-2026-12-04T18-05-39-116（v1.7.0）；8080 仍 v1.6.0 运行中；用户确认后 npm run deploy，回滚目标 .releases/v-2026-12-04T16-05-02-943"
+      "detail": "2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容"
     },
     "uiSkins": {
       "ok": true,
@@ -71,7 +71,7 @@
     },
     "preview": {
       "ok": true,
-      "detail": "8000 预览服运行中：v1.7.0 候选 .releases/v-2026-12-04T18-05-39-116（http://192.168.5.10:8000/，build.json 1.7.0）；8080 生产 v1.6.0 未动"
+      "detail": "8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版"
     },
     "review": {
       "ok": true,
