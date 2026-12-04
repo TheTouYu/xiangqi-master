@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T02:15:24+08:00",
+  "generatedAt": "2026-12-05T02:15:49+08:00",
   "git": {
-    "head": "014056f",
+    "head": "e1d87ec",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "e1d87ec chore(handoff): v1.7.0 候选交接包（AI 修复/复盘/时间档/段位积分验收，发布待确认，T-08 下会话第一任务）",
       "014056f chore(health): v1.7.0 候选验收数据（201 测试/65 快照/E2E/迁移/bench/候选构建）",
       "7185333 fix(game): settings v3→v4 迁移链补全 + v1.7 收尾（反馈/任务/状态/retro）",
       "d0d5801 docs(v1.7): 契约 §17-§22 / 体验验收 65 场景 / TUNING AI 修复与段位 / 玩家反馈 §11 / README / AGENTS / 版本 1.7.0",
-      "e819035 feat(tools): v1.7 永久快照 12 场景 + 浏览器 E2E（时间档/段位/超时/复盘）",
-      "f862299 feat(game): v1.7 游戏层——战败复盘 + 时间档 3 档 + 段位积分 progress v3"
+      "e819035 feat(tools): v1.7 永久快照 12 场景 + 浏览器 E2E（时间档/段位/超时/复盘）"
     ]
   },
-  "phase": "v1.7.0 候选已实施并验收（AI 修复/战败复盘/时间档/段位积分，200 测试 · 65 快照 · E2E 全绿）；8080 生产仍 v1.6.0 运行中，发布待用户确认；T-08 横屏下会话第一任务",
+  "phase": "v1.7.0 候选已实施并验收（AI 修复/战败复盘/时间档/段位积分，201 测试 · 65 快照 · E2E 全绿）；8080 生产仍 v1.6.0 运行中，发布待用户确认；T-08 横屏下会话第一任务",
   "goals": [
     {
       "id": "G1",
