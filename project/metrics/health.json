@@ -1,61 +1,61 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T16:10:10.742Z",
-  "gitHead": "8d01aa6",
+  "generatedAt": "2026-12-04T18:15:09.204Z",
+  "gitHead": "7185333",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "164/164（rules 30 · ai 30 · app 55 · growth-view 9 · ui 20 · coach 20；含 v1.5-B 战报/推演/结算/稀缺性/迁移/动效断言）"
+      "detail": "201/201（rules 30 · ai 39 · app 60 · growth-view 9 · ui 28 · coach 20 · review 8 · progress 7；含 v1.7 AI 修复/时间档/段位/复盘/迁移断言）"
     },
     "verify": {
       "ok": true,
-      "detail": "npm run verify PASS（v1.6.0）：6/6 全绿（文件/引擎导出面/164 测试/53 截图 dpr1/LAN 数据通道/feedback-report）"
+      "detail": "npm run verify PASS（v1.7.0）：6/6 全绿（文件/引擎导出面/201 测试/65 截图 dpr1/LAN 数据通道/feedback-report）"
     },
     "snapshot": {
       "ok": true,
-      "detail": "53 场景 + contact.png（v1.5-B 新增 13：battle-* 7 / forecast-step* 3 / collection-effects / collection-next-cosmetic / result-unlock-next；单场景与 all 逐字节一致）"
+      "detail": "65 场景 + contact.png（v1.7 新增 12：time-* 5 / result-* 3 / review-* 4）；v1.7 13 场景双进程逐字节一致 determinism PASS；QA 逐张复核 65/65 无 P1/P2"
     },
     "browser": {
       "ok": true,
-      "detail": "生产 8080 v1.6.0 E2E 全绿零 console（--skip-upload）：军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量"
+      "detail": "开发 5175 与 8000 v1.7.0 候选构建浏览器 E2E 全绿零 console：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量"
     },
     "bench": {
       "ok": true,
-      "avgMs": 4.85,
-      "detail": "无头 canvas dpr2 90 帧 4.85ms（<12ms 门禁；并发会话峰值有波动）"
+      "detail": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
+      "avgMs": 5.88
     },
     "build": {
       "ok": true,
-      "detail": "v1.6.0 已发布上线 8080（.releases/v-2026-12-04T16-05-02-943，2026-12-05 00:05 +08 原子切换、零窗口、未重启 8080）；build.json version=1.6.0 builtAt=2026-12-04T16:05:03Z"
+      "detail": "v1.7.0 候选构建 .releases/v-2026-12-04T18-05-39-116（build.json version=1.7.0 builtAt=2026-12-04T18:05:40Z）；未切换 dist；8080 仍 v1.6.0 运行中"
     },
     "dataPersistence": {
       "ok": true,
-      "detail": "生产真浏览器实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，补 fx.flash+motion+新 stats=0）；刷新后进度/新统计/装备原样，零 console"
+      "detail": "真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console"
     },
     "aiCalibrate": {
       "ok": true,
-      "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.5-B 未调参未重跑"
+      "detail": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）"
     },
     "aiBench": {
       "ok": true,
-      "detail": "npm run aibench PASS 32 局面 1635ms · move 变化 0/32（coach 只加返回字段，configVersion 仍 4）"
+      "detail": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）"
     },
     "aiPlayoff": {
       "ok": true,
-      "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-B 未调参未重跑"
+      "detail": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%"
     },
     "lanFeedback": {
       "ok": true,
-      "detail": "8080 data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；E2E --skip-upload 未写入"
+      "detail": "8080 data/feedback.jsonl 保持 2 份玩家真实上传未动；8000 候选使用独立预览文件；verify 数据通道 PASS"
     },
     "release": {
       "ok": true,
-      "detail": "2026-12-05 00:05 发布 v1.6.0：npm run deploy --keep=8 原子切换；回滚目标 v1.5.0(.releases/v-2026-12-04T13-52-05-391) 保留；8000 预览服已停"
+      "detail": "未发布：发布候选 .releases/v-2026-12-04T18-05-39-116（v1.7.0）；8080 仍 v1.6.0 运行中；用户确认后 npm run deploy，回滚目标 .releases/v-2026-12-04T16-05-02-943"
     },
     "uiSkins": {
       "ok": true,
-      "detail": "test/ui.test.js 20 项：8/8/6 外观 id 对齐 + WCAG 对比度门禁 + 迷你头像框 + 特效分类/下一件进度 + 设置 5 行布局 + 战报/抖动/推演渲染"
+      "detail": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板"
     },
     "coachHint": {
       "ok": true,
@@ -72,6 +72,10 @@
     "preview": {
       "ok": false,
       "detail": "8000 预览服已停（8080 已发布同内容 v1.6.0，预览使命完成）"
+    },
+    "review": {
+      "ok": true,
+      "detail": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试"
     }
   }
 }
