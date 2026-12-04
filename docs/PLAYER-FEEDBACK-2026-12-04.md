@@ -204,3 +204,45 @@
 - 批次 A 默认决策：悔棋之约采用 **A+C 方案**（重开二次确认 + 设置可关闭）；其余 5 个决策点留到 B/C 批次前再确认。
 - 新会话开工顺序：T-20261204-09（体验门禁/feedback-report，先建验收基线）→ T-20261204-01（接口/UI 修复）→ T-20261204-02（悔棋之约/和棋原因/棋谱导出）；每步补永久 snapshot 场景并贴图，再起 8000 预览复核。
 - 新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：实施 v1.5 批次 A（T-01/02/09 先修 P0）→ 8000 预览复核 → 发布确认」**
+
+## 9. v1.5-A 实施记录（2026-12-04 本会话，批次 A 完成待 8000 预览复核）
+
+> 决策：用户拍板「按建议默认值先开」；悔棋之约采用 A+C（重开二次确认 + 设置可关闭）。本记录由 Lead 在批次 A 完成后回填。
+
+### 9.1 逐条状态
+
+| 反馈 | 状态 | 落地内容 | 证据 |
+| --- | --- | --- | --- |
+| §2.1 无悔引导 UI + 无截图证据 | ✅ 完成 | 第 4 阶+ 首次「棋士之约」半屏卡（金印/3 行正向文案/知道了/持久一次）；按钮锁形图标+「约」角标；点击打开完整说明面板（替代 2 行 toast）；toast 与页脚不再重叠（页脚下移 y=628）；设置「对局指引」可关 | 场景 no-undo-guide-card / no-undo-guide-tap / no-undo-guide-lock；test/app.test.js 引导卡/说明面板断言 |
+| §2.2 对局 HUD 无头像框 | ✅ 完成 | drawAvatarFrameMini（28px 简化版）接入对局玩家卡；AI 侧默认素心环；收藏-头像框「已装备 · 对局可见」标注 | 场景 play-hud-frame / collection-skins-frames；test/ui.test.js 迷你框 6 token；test/app.test.js hudInfo().playerFrame |
+| §2.3 将军提示小气+遮挡时钟 | 🟡 部分（A 止血，B 升级） | 移除遮挡时钟的「被将军」HUD chip，改整卡红边 + 页脚提示；修复将军判定方向 bug（将军！toast/音效/棋谱「!」/长将判负接线恢复）。大气战报大字/特效/抖动/3 个新皮肤 = 批次 B T-04 | 场景 game-check / game-check-give / result-longcheck；长将回归测试 |
+| §2.4 解锁稀缺性（一把三件） | ⏳ 未做（批次 B T-05） | — | — |
+| §2.5 悔棋 bug：前 3 阶点悔棋立刻重开 | ✅ 完成 | 1-3 阶达成 clean5 后点「悔棋/重开」→ 二次确认「落子无悔之约」（确认重开/继续对局），取消则棋局不变；设置「悔棋之约」可关闭（关闭后低阶悔棋恢复，成就保留） | test/app.test.js 两分支测试；场景 undo-honor-confirm；E2E 待补 |
+| §2.6 军师阶段文案错 / 要 3 步推演 | 🟡 部分（A 修文案，B 做推演） | 透传 ply=moveLog.length，coach 按 opening/midgame/endgame 选词，中局/残局 lesson 全文不含「开局」；3 步双方棋盘推演可视化 = 批次 B T-03 | test/coach.test.js +6 断言；aibench 32 局面零变化 |
+| §2.7 和棋无原因/无棋谱 | ✅ 完成 | 和棋结算大字原因（三次重复局面/自然限着已满/长将判负）+ 规则说明；和棋按钮「本局棋谱」→ 4 列×16 行分页棋谱面板（原因/手数/用时）；第 2 次重复局面 toast 提示；matchHistory/exportData/上传快照增加 moves（中文记谱，最近 20 局）；tuning-report 棋谱摘要 | 场景 result-draw-repetition / result-draw-move50 / record-panel；test/app.test.js 和棋原因/棋谱面板/重复提示/moves 导出 |
+| §2.8 时间限制 3 档 | ⏳ 未做（批次 C） | — | — |
+| §2.9 AI 段位 3 段 × 3 时间档 | ⏳ 未做（批次 C） | — | — |
+| §2.10 横屏适配 | ⏳ 未做（批次 C） | — | — |
+| §3.1 HUD「手风手风」重复 | ✅ 完成 | HUD 副标题单一来源 hudSubParts()，直接用 mood.label | test/app.test.js hudInfo 断言 |
+| §3.2 初始 20 手信息区大块空白 | ✅ 完成 | 0 手时「开局提示」卡（操作/军师/悔棋规则 3 行） | 场景 game-start |
+| §3.3 装备态未进对局 | ✅ 完成 | 对局 HUD 头像框 + 「装备→各场景」联动验收规则入 docs/EXPERIENCE-ACCEPTANCE.md | 场景 play-hud-frame / collection-profile-frame / menu-frame |
+| §4 流程问题 | ✅ 完成 | 新建 docs/EXPERIENCE-ACCEPTANCE.md（13 项瞬时状态清单 + 6 条流程规则）；AGENTS §4 增体验门禁；永久快照场景回填；npm run feedback-report 汇总玩家上传 | docs/EXPERIENCE-ACCEPTANCE.md；tools/feedback-report.mjs；AGENTS.md |
+
+### 9.2 附带修复：将军判定方向（v1.0 起潜伏）
+
+- 根因：commitMove 在 applyMove 后用 isInCheck(pos, opposite(pos.turn)) 判将军 → 合法着法下恒 false。
+- 影响：将军提示/音效、棋谱「!」标记、historyChecks → detected 长将判负在真实对局永不触发。
+- 修复：isInCheck(pos, pos.turn)；frame.notify 指向被将方；新增将军提示 + 长将判负回归测试（app 143 项全绿）。
+
+### 9.3 验证与预览（本会话）
+
+- npm test：143/143 全绿（rules/ai/app/ui/coach/growth-view）。
+- 8000 预览：v1.5.0 构建（.releases/v-2026-12-04T12-09-31-352），供用户实玩复核；8080 生产仍 v1.3.0 未动。
+- 快照/浏览器 E2E/verify/aibench/bench 终验数据由 Lead 在预览复核前统一串行跑并回填本节。
+
+### 9.4 下一步（批次 B/C + 发布）
+
+- 用户 8000 预览复核通过 → 执行 npm run deploy 发布 v1.5.0 到 8080（需用户确认；可回滚 v1.3.0）。
+- 批次 B：T-20261204-03 军师 3 步棋盘推演（含本批已修 phase/ply）、T-20261204-04 战报大字/特效/抖动 + 3 新皮肤、T-20261204-05 解锁稀缺性。
+- 批次 C：T-06 时间限制 3 档 → T-07 段位积分（依赖计时）→ T-08 横屏；届时先确认 5 个遗留决策点（docs §6）。
+- 真实反馈：npm run feedback-report / tuning-report 汇总 8000 预览复核的新上传（含 moves 可逐手复盘）。
