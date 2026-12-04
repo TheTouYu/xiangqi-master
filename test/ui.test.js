@@ -1,4 +1,5 @@
-// test/ui.test.js — v1.4 外观可读性 / 头像框 + v1.5-B 战报特效 / 军师推演层 / 收藏四分类与设置五行的硬门禁。
+// test/ui.test.js — v1.4 外观可读性 / 头像框 + v1.5-B 战报特效 / 军师推演层 / 收藏四分类与设置五行
+//                  + v1.7-A 战败复盘面板（契约 §17.2）的纯布局 / 无头绘制 / 健壮性硬门禁。
 // 纯函数门禁（WCAG 对比度）不需要启动游戏；渲染与收藏页用无头 canvas 实跑，保证 Node 无 document 不崩。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,11 @@ import {
   FORECAST_REVEAL_INTERVAL, FORECAST_TITLE,
   normalizeForecastSteps, revealStepCount, layoutForecast, drawForecastLayer,
 } from '../src/render/forecast-layer.js';
+import {
+  REVIEW_PANEL, reviewLayout, reviewButtonRects, drawReviewPanel,
+} from '../src/render/review-panel.js';
+import { buildReview } from '../src/game/review.js';
+import { createPosition, generateMoves, applyMove } from '../src/rules/index.js';
 import { BOARD } from '../src/config.js';
 import { createHeadlessApp, registerFonts } from '../tools/lib/common.mjs';
 
@@ -736,4 +742,335 @@ test('棋缘设置面板：5 开关（复盘成长/今日手风/悔棋之约/对
   }
   // 五行开关完整重绘（含 toast）不抛
   assert.doesNotThrow(() => { for (let i = 0; i < 4; i += 1) { game.step(1 / 60); game.render(); } });
+});
+
+// ---------------------------------------------------------------------------
+// v1.7-A 战败复盘面板（契约 §17.2）
+// ---------------------------------------------------------------------------
+
+// 固定复盘 fixture：8 手合法着法（红方第 1 手 帅五进一 是败着，黑方第 2 手炮2进7 吃马），
+// 结果按「负 · 将死」构造，buildReview 会追加第 8 手 kind='mate' 的胜负手。
+const REVIEW_MOVES = [[85, 76], [19, 82], [64, 67], [1, 20], [88, 69], [0, 1], [89, 88], [33, 42]];
+
+function replayReviewMoves(moves) {
+  let pos = createPosition();
+  const positions = [pos];
+  for (const [from, to] of moves) {
+    const found = generateMoves(pos).find((m) => m.from === from && m.to === to);
+    assert.ok(found, '复盘 fixture 着法必须合法：' + from + '→' + to);
+    pos = applyMove(pos, found);
+    positions.push(pos);
+  }
+  return positions;
+}
+
+const REVIEW_FIXTURE = (() => {
+  const input = REVIEW_MOVES.map(([from, to], i) => ({ from, to, side: i % 2 === 0 ? 'red' : 'black' }));
+  const review = buildReview({
+    moves: input,
+    result: { kind: 'lose', reason: 'checkmate' },
+    levelId: 6,
+    levelName: '一级棋士',
+    timeControl: 'standard',
+  });
+  assert.ok(review, 'buildReview fixture 必须有效');
+  return { review, positions: replayReviewMoves(REVIEW_MOVES) };
+})();
+
+function reviewModel(step = 2, over = {}) {
+  const { review, positions } = REVIEW_FIXTURE;
+  const n = Number(step);
+  const safeStep = Math.max(0, Math.min(positions.length - 1, Number.isFinite(n) ? Math.floor(n) : 0));
+  return Object.assign({
+    view: { width: 360, height: 640 },
+    review,
+    step: safeStep,
+    pos: positions[safeStep],
+    lastMove: safeStep >= 1 ? review.plies[Math.min(safeStep, review.plies.length) - 1] : null,
+    hint: null,
+    hintLoading: false,
+    reduced: false,
+    title: '复盘 · 第 6 阶 · 一级棋士',
+    subtitle: '负 · 将死 · 8 手',
+  }, over);
+}
+
+function pixelsOf(canvas, x, y, w, h) {
+  return canvas.getContext('2d').getImageData(x, y, w, h).data;
+}
+
+function countPixels(data, test) {
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (test(data[i], data[i + 1], data[i + 2], data[i + 3])) n += 1;
+  }
+  return n;
+}
+
+function insideBox(rect, box = { x: 0, y: 0, w: 360, h: 640 }) {
+  return rect.x >= box.x && rect.y >= box.y && rect.x + rect.w <= box.x + box.w && rect.y + rect.h <= box.y + box.h;
+}
+
+function withBackdrop() {
+  const { canvas, ctx } = ctx360();
+  ctx.fillStyle = '#150f0a';
+  ctx.fillRect(0, 0, 360, 640);
+  return { canvas, ctx };
+}
+
+test('复盘面板：冻结导出 + 布局矩形合法（360×640 内、无重叠、22px 格 / 34px 曲线）', () => {
+  assert.ok(Object.isFrozen(REVIEW_PANEL), 'REVIEW_PANEL 必须冻结');
+  assert.deepEqual({ ...REVIEW_PANEL }, { x: 16, y: 44, w: 328, h: 552 });
+  assert.equal(typeof reviewLayout, 'function');
+  assert.equal(typeof reviewButtonRects, 'function');
+  assert.equal(typeof drawReviewPanel, 'function');
+
+  const lay = reviewLayout();
+  assert.deepEqual(reviewLayout(), lay, 'reviewLayout 必须是纯函数（两次调用完全一致）');
+  assert.ok(insideBox(lay.panel), '面板必须落在 360×640 内');
+  assert.deepEqual(lay.panel, { ...REVIEW_PANEL });
+
+  // 棋盘：22px 格（契约 §17.2）、9 路 × 10 行；外框不越面板、不压标题/曲线
+  assert.equal(lay.board.cell, 22, '契约：复盘棋盘 22px 格');
+  assert.equal(lay.board.w, 8 * 22);
+  assert.equal(lay.board.h, 9 * 22);
+  assert.ok(lay.board.x - 12 >= lay.panel.x, '棋盘左溢出面板');
+  assert.ok(lay.board.x + lay.board.w + 12 <= lay.panel.x + lay.panel.w, '棋盘右溢出面板');
+  assert.ok(lay.board.y - 8 >= lay.panel.y + 36, '棋盘压到标题/金线');
+  assert.ok(lay.board.y + lay.board.h <= lay.curve.y - 8, '棋盘压到评估曲线');
+
+  // 曲线：契约高 34px，位于棋盘与棋谱之间
+  assert.equal(lay.curve.h, 34, '契约：评估曲线高 34px');
+  assert.ok(insideBox(lay.curve, lay.panel), '曲线溢出面板');
+  assert.ok(lay.curve.y > lay.board.y + lay.board.h, '曲线应在棋盘下方');
+  assert.ok(lay.curve.y + lay.curve.h <= lay.moveList.bg.y, '曲线压到棋谱区');
+
+  // 底部四按钮：都在面板内、热区 ≥40×28、横向互不重叠、左右留边
+  const order = ['prev', 'next', 'hint', 'close'];
+  let prev = null;
+  for (const key of order) {
+    const r = lay.buttons[key];
+    assert.ok(r, key + ' 按钮缺失');
+    assert.ok(insideBox(r, lay.panel), key + ' 溢出面板');
+    assert.ok(r.w >= 40 && r.h >= 28, key + ' 热区过小：' + r.w + '×' + r.h);
+    if (prev) assert.ok(r.x >= prev.x + prev.w + 2, key + ' 与前一按钮重叠');
+    prev = r;
+  }
+  assert.ok(lay.buttons.prev.x >= lay.panel.x + 10);
+  assert.ok(lay.buttons.close.x + lay.buttons.close.w <= lay.panel.x + lay.panel.w - 10);
+
+  // 棋谱：7 行（当前步 ±3 手）行高一致、互不重叠、不压 chips / 底部按钮
+  assert.equal(lay.moveList.rows.length, 7, '棋谱应给当前步 ±3 手留 7 行');
+  let lastRow = null;
+  for (const row of lay.moveList.rows) {
+    assert.ok(insideBox(row, lay.moveList.bg), '棋谱行溢出棋谱区');
+    if (lastRow) assert.ok(row.y >= lastRow.y + lastRow.h, '棋谱行重叠');
+    lastRow = row;
+  }
+  assert.ok(lastRow.y + lastRow.h <= lay.chipsY, '棋谱压到胜负手 chips');
+  assert.ok(lay.chipsY + 24 <= lay.buttons.prev.y, 'chips 压到底部按钮');
+  assert.ok(insideBox(lay.chipSlots[2], lay.panel), 'chips 槽位溢出面板');
+});
+
+test('复盘热区：军师指点仅玩家（红）手；step 越界归一化；胜负手 chips 矩形可点击', () => {
+  const { review } = REVIEW_FIXTURE;
+  // 军师指点仅当「当前步是玩家（红方）手」：开局 / 黑方手隐藏，红方手给出固定矩形
+  assert.equal(reviewButtonRects({ review, step: 0 }).hint, null, '初始局面不是玩家手 → 无军师指点');
+  const r1 = reviewButtonRects({ review, step: 1 });
+  assert.ok(r1.hint, '第 1 手是红方 → 应有军师指点热区');
+  assert.deepEqual(r1.hint, reviewButtonRects({ review, step: 3 }).hint, '按钮物理位置不应随步数跳动');
+  assert.equal(reviewButtonRects({ review, step: 2 }).hint, null, '第 2 手是黑方 → 隐藏军师指点');
+  assert.ok(reviewButtonRects({ review, step: 7 }).hint, '第 7 手是红方 → 有军师指点');
+  // step 越界归一化：999 → 8（最后一手黑方）；-5 → 0
+  assert.equal(reviewButtonRects({ review, step: 999 }).hint, null);
+  assert.equal(reviewButtonRects({ review, step: -5 }).hint, null);
+  // 非法 / 缺失 model：四键恒在、不抛
+  for (const bad of [null, undefined, {}, { review: null }, { review: { plies: 'x' } }, { review, step: 'abc' }, { review, step: NaN }]) {
+    assert.doesNotThrow(() => reviewButtonRects(bad), 'reviewButtonRects 不应抛错：' + String(bad));
+    const rects = reviewButtonRects(bad);
+    for (const key of ['prev', 'next', 'close']) assert.ok(rects[key], key + ' 热区缺失');
+    assert.ok('hint' in rects);
+    assert.ok(Array.isArray(rects.chips));
+  }
+
+  // 胜负手 chips：2 个（第 1 手败着 + 第 8 手终局被将死），按 ply 升序、选中态跟 step
+  const step1 = reviewButtonRects({ review, step: 1 });
+  assert.equal(step1.chips.length, 2);
+  assert.deepEqual(step1.chips.map((c) => c.ply), [1, 8]);
+  assert.equal(step1.chips[0].label, '第 1 手 · 败着');
+  assert.equal(step1.chips[0].kind, 'blunder');
+  assert.equal(step1.chips[0].selected, true);
+  assert.equal(step1.chips[1].kind, 'mate');
+  assert.equal(step1.chips[1].selected, false);
+  for (const chip of step1.chips) {
+    assert.ok(insideBox(chip.rect, REVIEW_PANEL), 'chip 溢出面板');
+    assert.ok(chip.rect.w >= 96 && chip.rect.h >= 22, 'chip 热区过小');
+  }
+  assert.ok(step1.chips[1].rect.x > step1.chips[0].rect.x, 'chips 应横向排列');
+  assert.equal(reviewButtonRects({ review, step: 8 }).chips[1].selected, true, '第 8 手时 mate chip 选中');
+  // 空 review 无 chips
+  assert.deepEqual(reviewButtonRects({ review: { plies: [], curve: [], keyMoments: [] }, step: 0 }).chips, []);
+});
+
+test('复盘绘制：面板 / 棋盘 / 曲线 / 按钮 / 胜负手都有像素，hint 金色箭头 + 准星可检测', () => {
+  const { canvas, ctx } = withBackdrop();
+  // 用带正/负评估的曲线验证「红优金 / 红劣青」两种线色（曲线视觉与真实曲线同构）
+  const review = {
+    ...REVIEW_FIXTURE.review,
+    curve: [0, 240, 180, -60, -420, -380, -300, -260, -240],
+  };
+  const model = reviewModel(3, {
+    review,
+    hint: { from: 64, to: 67, notation: '炮八平五', text: '炮镇中路' },
+  });
+  const ret = drawReviewPanel(ctx, model);
+  assert.ok(ret, '合法 model 必须返回布局');
+  for (const key of ['panel', 'board', 'curve', 'buttons', 'hint']) assert.ok(ret[key], 'draw 返回缺 ' + key);
+  assert.equal(ret.step, 3);
+  assert.equal(ret.total, 8);
+  assert.equal(ret.labels.hint, '军师指点');
+  assert.equal(ret.labels.subtitle, '负 · 将死 · 8 手');
+  assert.ok(ret.hint && ret.hint.notation === '炮八平五', 'hint 存在时应返回箭头布局');
+  assert.deepEqual(ret.hint.from, { x: 114, y: 252 }, 'hint 起点应为 64 的格点');
+  assert.deepEqual(ret.hint.to, { x: 180, y: 252 }, 'hint 终点应为 67 的格点');
+
+  // 面板：面板内（棋盘左侧）是深色木质，不透明且不是纯黑
+  const panelPx = pixelsOf(canvas, 40, 200, 1, 1);
+  assert.equal(panelPx[3], 255, '面板必须不透明');
+  assert.ok(panelPx[0] + panelPx[1] + panelPx[2] < 260, '面板应为深色木质');
+
+  // 棋盘：纸面亮色像素足够（真实画出棋盘，不是空框）
+  const b = ret.board;
+  const boardData = pixelsOf(canvas, b.x + 2, b.y + 2, b.w - 4, b.h - 4);
+  const paper = countPixels(boardData, (r, g, bl) => r + g + bl > 420 && r > 180);
+  assert.ok(paper > 3000, '棋盘纸面亮色像素不足：' + paper);
+
+  // 棋子：第 3 手后 炮八平五 的炮在 67；19×19 邻域应有棋子子面亮色
+  const cannon = pixelsOf(canvas, b.x + 4 * 22 - 9, b.y + 7 * 22 - 9, 19, 19);
+  const cannonBright = countPixels(cannon, (r, g, bl) => r + g + bl > 420 && r > 180);
+  assert.ok(cannonBright > 100, '复盘棋盘应画出棋子：' + cannonBright);
+
+  // 评估曲线：金（红优）+ 青（红劣）+ 胜负手红点都可检出
+  const c = ret.curve;
+  const curveData = pixelsOf(canvas, c.x, c.y, c.w, c.h);
+  const gold = countPixels(curveData, (r, g, bl) => r > 190 && g > 140 && bl < 150);
+  const teal = countPixels(curveData, (r, g, bl) => bl > 140 && g > 150 && g > r + 20);
+  const redDots = countPixels(curveData, (r, g, bl) => r > 140 && r > g + 60 && r > bl + 70);
+  assert.ok(gold > 60, '评估曲线金色（红优）像素不足：' + gold);
+  assert.ok(teal > 80, '评估曲线青色（红劣）像素不足：' + teal);
+  assert.ok(redDots > 20, '评估曲线应标出胜负手红点：' + redDots);
+
+  // 底部按钮：四个热区内都有可读笔画像素
+  for (const key of ['prev', 'next', 'hint', 'close']) {
+    const rect = ret.buttons[key];
+    const data = pixelsOf(canvas, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
+    const ink = countPixels(data, (r, g, bl, a) => a > 0 && r + g + bl > 260);
+    assert.ok(ink > 20, key + ' 按钮应有可见笔画：' + ink);
+  }
+
+  // 胜负手 chip：跳到败着那一手时 chip 变为暖红高亮底（与未选中态可区分）
+  assert.equal(ret.chips[0].selected, false, '第 3 手时败着 chip 未选中');
+  const selectedCanvas = withBackdrop();
+  const selectedRet = drawReviewPanel(selectedCanvas.ctx, reviewModel(1, { review }));
+  assert.equal(selectedRet.chips[0].ply, 1);
+  assert.equal(selectedRet.chips[0].selected, true, '第 1 手时败着 chip 选中');
+  const chip = selectedRet.chips[0];
+  const chipData = pixelsOf(selectedCanvas.canvas, Math.round(chip.rect.x), Math.round(chip.rect.y), Math.round(chip.rect.w), Math.round(chip.rect.h));
+  const warm = countPixels(chipData, (r, g, bl) => r > 100 && r > g + 30 && r > bl + 30);
+  assert.ok(warm > 200, '选中的胜负手 chip 应有高亮底色：' + warm);
+});
+
+test('复盘绘制：确定性（两次逐字节一致）＋ hint 箭杆像素 ＋ reduced 安全', () => {
+  const draw = (model) => {
+    const { canvas, ctx } = withBackdrop();
+    const ret = drawReviewPanel(ctx, model);
+    return { canvas, ctx, ret };
+  };
+  const model = reviewModel(3);
+  const a = draw(model);
+  const b = draw(model);
+  const da = pixelsOf(a.canvas, 0, 0, 360, 640);
+  const db = pixelsOf(b.canvas, 0, 0, 360, 640);
+  assert.equal(Buffer.compare(Buffer.from(da.buffer), Buffer.from(db.buffer)), 0,
+    '同 model 两次绘制必须逐字节一致（禁 Math.random / 时间依赖）');
+
+  // 军师金色箭头：箭头航段中点区域的亮金像素显著多于无 hint 版本
+  const hintModel = reviewModel(3, { hint: { from: 64, to: 67, notation: '炮八平五', text: '' } });
+  const withHint = draw(hintModel);
+  const noHint = draw(reviewModel(3));
+  const hi = withHint.ret.hint;
+  assert.ok(hi, '红方手 + hint 应返回箭头布局');
+  const mx = Math.round((hi.from.x + hi.to.x) / 2 - 20);
+  const my = Math.round((hi.from.y + hi.to.y) / 2 - 6);
+  const goldOf = (canvas) => {
+    const data = pixelsOf(canvas, mx, my, 40, 12);
+    return countPixels(data, (r, g, bl) => r > 210 && g > 160 && bl < 160);
+  };
+  const g1 = goldOf(withHint.canvas);
+  const g0 = goldOf(noHint.canvas);
+  assert.ok(g1 > g0 + 30, '军师金色箭杆应有可检测像素（有 hint=' + g1 + '，无 hint=' + g0 + '）');
+  assert.equal(noHint.ret.hint, null);
+
+  // reduced（关闭动效）：仍能完整绘制，箭头静态保留
+  const reduced = draw(reviewModel(3, {
+    reduced: true,
+    hint: { from: 64, to: 67, notation: '炮八平五', text: '' },
+  }));
+  assert.ok(reduced.ret && reduced.ret.hint, 'reduced 模式必须可绘制且箭头仍在');
+  assert.doesNotThrow(() => draw(reviewModel(5, { reduced: true })));
+
+  // 源码门禁：确定性随机只能走 theme.mulberry32，禁 Math.random
+  const src = readFileSync(new URL('../src/render/review-panel.js', import.meta.url), 'utf8');
+  assert.ok(!/Math\.random\s*\(/.test(src), '复盘面板禁止使用 Math.random');
+});
+
+test('复盘面板健壮性：空 review / step 越界 / hint=null / hintLoading / 脏 pos / 无 canvas 都不抛', () => {
+  const { ctx } = ctx360();
+  // 空 review：绘制空复盘态（不编造棋谱/胜负手）
+  const emptyReview = { plies: [], curve: [0], keyMoments: [] };
+  const empty = drawReviewPanel(ctx, { view: { width: 360, height: 640 }, review: emptyReview, step: 0, pos: null });
+  assert.ok(empty, '空 review 也应绘制空复盘态');
+  assert.equal(empty.step, 0);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.buttons.hint, null);
+  assert.deepEqual(empty.chips, []);
+  assert.match(empty.labels.subtitle, /暂无|无棋谱/);
+  // review 缺失：仍是空复盘态
+  const noReview = drawReviewPanel(ctx, {});
+  assert.ok(noReview, '空 model 也应绘制空复盘态');
+  assert.match(noReview.labels.subtitle, /暂无/);
+  // step 越界归一化
+  assert.equal(drawReviewPanel(ctx, reviewModel(999)).step, 8);
+  assert.equal(drawReviewPanel(ctx, reviewModel(-5)).step, 0);
+  assert.equal(drawReviewPanel(ctx, reviewModel(0, { step: 'abc' })).step, 0);
+  // 脏 pos：棋盘照画但没棋子，不抛
+  assert.doesNotThrow(() => drawReviewPanel(ctx, reviewModel(2, { pos: { board: new Int8Array(7) } })));
+  assert.doesNotThrow(() => drawReviewPanel(ctx, reviewModel(2, { pos: null })));
+  assert.doesNotThrow(() => drawReviewPanel(ctx, reviewModel(2, { pos: { board: [] } })));
+  // hintLoading：红方手上按钮显示「军师推演中…」，仍占位但无箭头
+  const loading = drawReviewPanel(ctx, reviewModel(1, { hint: null, hintLoading: true }));
+  assert.ok(loading.buttons.hint, 'loading 时军师按钮仍在');
+  assert.equal(loading.labels.hint, '军师推演中…');
+  assert.equal(loading.hint, null);
+  assert.match(loading.labels.info, /推演中/);
+  // 黑方手：即使传了 hint 也不画箭头、不给军师按钮
+  const blackStep = drawReviewPanel(ctx, reviewModel(2, { hint: { from: 64, to: 67, notation: '炮八平五' } }));
+  assert.equal(blackStep.hint, null, '当前步是黑方手时不应画军师箭头');
+  assert.equal(blackStep.buttons.hint, null);
+  // 脏 hint：过滤越界坐标
+  assert.equal(drawReviewPanel(ctx, reviewModel(1, { hint: { from: -1, to: 999 } })).hint, null);
+  assert.equal(drawReviewPanel(ctx, reviewModel(1, { hint: { from: 3, to: 3 } })).hint, null);
+  // 拿不到 canvas / 残缺 ctx：返回 null 或安全降级，不抛
+  const model = reviewModel(1, { hint: { from: 85, to: 76, notation: '帅五进一' } });
+  assert.equal(drawReviewPanel(null, model), null);
+  assert.equal(drawReviewPanel(undefined, model), null);
+  assert.equal(drawReviewPanel({}, model), null);
+  assert.doesNotThrow(() => drawReviewPanel({ save() {}, restore() {}, fillRect() {} }, model));
+  assert.doesNotThrow(() => drawReviewPanel({
+    save() {}, restore() {}, fillRect() {}, createLinearGradient() { throw new Error('boom'); },
+  }, model));
+  // 连续绘制 5 帧（无动画状态）：不抛且不残留 ctx 状态
+  assert.doesNotThrow(() => {
+    for (let i = 0; i < 5; i += 1) drawReviewPanel(ctx, reviewModel(2, { hint: { from: 64, to: 67, notation: '炮八平五' } }));
+  });
 });
