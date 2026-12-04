@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T21:39:14+08:00",
+  "generatedAt": "2026-12-04T21:39:51+08:00",
   "git": {
-    "head": "cf2e82b",
+    "head": "264c6ba",
     "branch": "master",
-    "dirty": true,
+    "dirty": false,
     "lastCommits": [
+      "264c6ba chore(v1.5-a): 收尾——retro R-20261204-03 + 关闭已解决债务 + state/handoff 同步（终验全绿待发布确认）",
       "cf2e82b fix(v1.5-a): 审计修复——被将提示优先级/高亮红边/文案区分、开局提示按悔棋之约状态、锁形图标留白、看棋谱冻结收获浮层、快照场景确定性重置",
       "04e0cae chore(v1.5-a): 关闭 5 条已修反馈（无悔引导/对局头像框/悔棋之约/和棋原因/moves 与体验门禁）",
       "0a4ccd3 docs(v1.5-a): 体验验收清单补长将/现状标注 + state 记录批次 A 完成与预览待复核",
-      "eb59cbb feat(v1.5-a): 长将判负永久场景 + 将军提示/长将浏览器 E2E 断言",
-      "4a3880b fix(v1.5-a): 长将判负结算尾行与难度票标题重叠（prominent 原因下尾行不再跟随下移）"
+      "eb59cbb feat(v1.5-a): 长将判负永久场景 + 将军提示/长将浏览器 E2E 断言"
     ]
   },
   "phase": "v1.5 批次 A（P0 修复）已实施 + 独立审计修复 + 终验全绿；8000 预览 v1.5.0 待用户复核，发布 8080 需用户确认",
@@ -445,6 +445,6 @@
   ],
   "stats": {
     "lines": 107,
-    "tokenEstimate": 3780
+    "tokenEstimate": 3777
   }
 }
