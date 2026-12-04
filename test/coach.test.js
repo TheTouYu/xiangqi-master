@@ -1,12 +1,14 @@
-// test/coach.test.js — v1.4「军师点拨」面板 + 落子无悔文案门禁（契约 §14.4/§14.2）；
-// v1.5-A 增补：军师 lesson 按 phase 选词（残局不再说「开局」，玩家反馈 §2.6）+ ply 透传门禁。
+// test/coach.test.js — v1.5-B「军师点拨」面板改造：只保留 结论（记谱 + verdict）+ 棋理 tip + 重播/收起 按钮；
+// 双方 3 步推演改由棋盘层 forecast-layer 承担（契约 §16.5/§16.6），面板热区返回 { panel, dismiss, replay }。
+// 另含 v1.4/v1.5-A 的落子无悔文案、菜单/选关渲染、军师 phase 选词与 ply 透传门禁。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import {
-  COACH_PANEL, COACH_DISMISS, COACH_ENTER_DURATION,
+  COACH_PANEL, COACH_DISMISS, COACH_REPLAY, COACH_COLLAPSE, COACH_ENTER_DURATION,
   drawCoachPanel, layoutCoachPanel, normalizeLesson, normalizeRemaining,
-  truncateToWidth, coachPanelRect, coachDismissRect, hitRect, hitCoachPanel,
+  truncateToWidth, coachPanelRect, coachDismissRect, coachReplayRect, coachCollapseRect,
+  hitRect, hitCoachPanel,
 } from '../src/render/coach-panel.js';
 import { HELP_SECTIONS, menuFrameId } from '../src/scenes/menu.js';
 import { NO_UNDO_FROM_LEVEL } from '../src/config.js';
@@ -43,11 +45,22 @@ function canvasCtx() {
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
+function measureOf(ctx) {
+  return (str, size, weight) => {
+    ctx.save();
+    ctx.font = weight + ' ' + size + 'px ' + "'CJK', serif";
+    const w = ctx.measureText(str).width;
+    ctx.restore();
+    return w;
+  };
+}
+
 /** 布局结果里所有文本都必须落在面板内，且左/右对齐不越界。 */
 function assertLayoutInside(lay) {
   const p = lay.panel;
   const inner = lay.inner;
   assert.ok(p === COACH_PANEL || (p.x === COACH_PANEL.x && p.y === COACH_PANEL.y && p.w === COACH_PANEL.w && p.h === COACH_PANEL.h));
+  assert.ok(Array.isArray(lay.texts) && lay.texts.length > 0, '面板必须有文本');
   for (const el of lay.texts) {
     assert.ok(el && Number.isFinite(el.x) && Number.isFinite(el.y), '文字坐标必须是有限数：' + JSON.stringify(el));
     assert.ok(Number.isFinite(el.width) && el.width >= 0, '文字宽度必须是有限非负数：' + JSON.stringify(el));
@@ -64,6 +77,21 @@ function assertLayoutInside(lay) {
   }
 }
 
+function assertButtonsInside(lay) {
+  for (const key of ['replay', 'collapse']) {
+    const r = lay[key];
+    assert.ok(r && Number.isFinite(r.x) && Number.isFinite(r.y), key + ' 热区缺失');
+    assert.ok(r.w >= 32 && r.h >= 32, key + ' 热区必须 ≥32×32，实际 ' + r.w + '×' + r.h);
+    assert.ok(r.x >= lay.panel.x && r.x + r.w <= lay.panel.x + lay.panel.w, key + ' 横向越界');
+    assert.ok(r.y >= lay.panel.y && r.y + r.h <= lay.panel.y + lay.panel.h, key + ' 纵向越界');
+  }
+  // 按钮不得压标题/记谱/棋理等文字（都在按钮上方）
+  for (const el of lay.texts) {
+    assert.ok(el.y + 8 <= lay.replay.y && el.y + 8 <= lay.collapse.y,
+      el.kind + ' 压到重播/收起按钮：y=' + el.y);
+  }
+}
+
 function brightnessAt(canvas, x, y) {
   const d = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
   return d[0] + d[1] + d[2];
@@ -77,7 +105,7 @@ test('布局：面板固定 at 底部信息区，不遮棋盘、不超逻辑画�
   assert.ok(COACH_PANEL.x >= 0 && COACH_PANEL.x + COACH_PANEL.w <= 360);
 });
 
-test('布局：关闭 × 热区 ≥32×32 且完全在面板内', () => {
+test('布局：关闭 × / 重播 / 收起 热区 ≥32×32 且完全在面板内', () => {
   const p = coachPanelRect();
   const d = coachDismissRect();
   assert.ok(d.w >= 32 && d.h >= 32, 'dismiss 热区必须 ≥32×32，实际 ' + d.w + '×' + d.h);
@@ -88,38 +116,44 @@ test('布局：关闭 × 热区 ≥32×32 且完全在面板内', () => {
   assert.equal(hitCoachPanel({ panel: p, dismiss: d }, 180, 100), null);
   assert.equal(hitCoachPanel({ panel: p, dismiss: d }, NaN, 560), null);
   assert.equal(hitRect(d, d.x, d.y), true, '含边界命中');
+  // v1.5-B 重播热区：固定布局、≥32×32、在面板内、不压关闭 ×
+  const replay = coachReplayRect();
+  assert.deepEqual(replay, { x: COACH_REPLAY.x, y: COACH_REPLAY.y, w: COACH_REPLAY.w, h: COACH_REPLAY.h });
+  assert.ok(replay.w >= 32 && replay.h >= 32, '重播热区必须 ≥32×32');
+  assert.ok(replay.x >= p.x && replay.x + replay.w <= p.x + p.w);
+  assert.ok(replay.y >= p.y && replay.y + replay.h <= p.y + p.h);
+  assert.equal(hitRect(replay, replay.x + replay.w / 2, replay.y + replay.h / 2), true);
+  assert.equal(hitRect(replay, NaN, replay.y), false);
+  assert.equal(hitRect(null, 1, 1), false);
+  const collapse = coachCollapseRect();
+  assert.ok(hitRect(collapse, collapse.x, collapse.y));
+  assert.ok(replay.x + replay.w <= collapse.x, '重播与收起按钮不重叠');
+  // 面板命中不把按钮算成关闭（play.js 单独用 coachReplayRect 判定重播，其余点击收起）
+  assert.equal(hitCoachPanel({ panel: p, dismiss: d }, replay.x + 5, replay.y + 5), 'panel');
 });
 
-test('布局：完整 lesson 的文案全部落在面板内', () => {
+test('布局：完整 lesson 只保留 结论（记谱 + verdict）+ 棋理 tip，不再画理由/预计变化', () => {
   const { ctx } = canvasCtx();
-  const lay = layoutCoachPanel({
-    lesson: FULL_LESSON,
-    remaining: 2,
-    measure: (str, size, weight) => {
-      ctx.save();
-      ctx.font = weight + ' ' + size + 'px ' + "'CJK', serif";
-      const w = ctx.measureText(str).width;
-      ctx.restore();
-      return w;
-    },
-  });
+  const lay = layoutCoachPanel({ lesson: FULL_LESSON, remaining: 2, measure: measureOf(ctx) });
   assert.ok(lay, '完整 lesson 必须能布局');
-  assert.equal(lay.reasons.length, 3);
   assert.equal(lay.title.text, '军师点拨');
   assert.equal(lay.uses.text, '剩 2 次');
   assert.equal(lay.notation.text, '炮二平五');
   assert.equal(lay.verdict.text, '抢占中路，先手在握');
-  assert.equal(lay.line.prefix, '预计变化');
-  assert.match(lay.line.text, /马8进7 → 马二进三/);
   assert.equal(lay.tip.text, '中炮先手，贵在出子速度');
+  assert.equal(lay.reasons, undefined, 'v1.5-B 面板不再渲染理由列表（改由推演层承担）');
+  assert.equal(lay.line, undefined, 'v1.5-B 面板不再渲染预计变化（改由推演层承担）');
+  assert.deepEqual(lay.texts.map((el) => el.kind).sort(), ['notation', 'tip', 'title', 'uses', 'verdict']);
   assertLayoutInside(lay);
-  // 文本垂直分布：标题 < 记谱 < 理由 < 预计 < 棋理，不互相压字。
+  assertButtonsInside(lay);
+  // 垂直次序：标题 < 结论 < 棋理 < 按钮，互不压字
   assert.ok(lay.title.y < lay.notation.y);
-  assert.ok(lay.notation.y < lay.reasons[0].y);
-  assert.ok(lay.reasons[2].y < lay.line.y);
-  assert.ok(lay.line.y < lay.tip.y);
-  // 剩余次数与关闭按钮不重叠。
-  assert.ok(lay.uses.x - lay.uses.width >= lay.notation.x, '剩余次数不能压到记谱');
+  assert.ok(lay.notation.y < lay.tip.y);
+  assert.ok(lay.tip.y < lay.replay.y);
+  // 剩余次数与记谱不重叠（行不同）
+  assert.ok(lay.uses.y < lay.notation.y - 10);
+  // 重播/收起两个按钮不重叠
+  assert.ok(lay.replay.x + lay.replay.w <= lay.collapse.x);
 });
 
 test('布局：严重超长文案截断不溢出（脏数据防御）', () => {
@@ -141,16 +175,11 @@ test('布局：严重超长文案截断不溢出（脏数据防御）', () => {
     ],
     tip: long('棋', 220),
   };
-  const measure = (str, size, weight) => {
-    ctx.save();
-    ctx.font = weight + ' ' + size + 'px ' + "'CJK', serif";
-    const w = ctx.measureText(str).width;
-    ctx.restore();
-    return w;
-  };
+  const measure = measureOf(ctx);
   const lay = layoutCoachPanel({ lesson, remaining: 3, measure });
   assert.ok(lay);
   assertLayoutInside(lay);
+  assertButtonsInside(lay);
   for (const el of lay.texts) {
     if (el.kind === 'title' || el.kind === 'uses') continue;
     if (el.text.length > 1) assert.ok(el.text.endsWith('…'), el.kind + ' 超长文案必须补省略号：' + el.text.length);
@@ -200,17 +229,20 @@ test('truncateToWidth：超宽截断且宽度不超限', () => {
   assert.equal(truncateToWidth('任何', measure, 0, 10, 500), '');
 });
 
-test('绘制：空 lesson 返回 null；缺 ctx 不抛；partial lesson 可画', () => {
+test('绘制：空 lesson 返回 null；缺 ctx 不抛；partial lesson 可画并返回三个热区', () => {
   const { ctx } = canvasCtx();
   assert.equal(drawCoachPanel(ctx, { lesson: null }), null);
   assert.equal(drawCoachPanel(ctx, { lesson: undefined }), null);
   assert.equal(drawCoachPanel(ctx, { lesson: {} }), null);
   assert.equal(drawCoachPanel(ctx, { lesson: '', remaining: 2 }), null);
   assert.equal(drawCoachPanel(null, { lesson: FULL_LESSON }), null);
+  assert.equal(drawCoachPanel({}, { lesson: FULL_LESSON }), null);
   const rects = drawCoachPanel(ctx, { lesson: { notation: '马二进三', verdict: '出子' }, remaining: 0 });
   assert.ok(rects);
   assert.deepEqual(rects.panel, coachPanelRect());
   assert.deepEqual(rects.dismiss, coachDismissRect());
+  assert.deepEqual(rects.replay, coachReplayRect(), 'drawCoachPanel 必须返回 replay 热区');
+  assert.deepEqual(rects.replay, coachReplayRect());
 });
 
 test('绘制：0.18s 入场淡入（enterT 越小越淡，0 时不可见）', () => {
@@ -232,25 +264,21 @@ test('绘制：0.18s 入场淡入（enterT 越小越淡，0 时不可见）', ()
   assert.ok(full > mid, '入场完成应最亮');
 });
 
-test('绘制：面板像素不压出逻辑画布、理由/棋理实际落笔', () => {
+test('绘制：面板像素不压出逻辑画布、结论/棋理/重播按钮实际落笔', () => {
   const { canvas, ctx } = canvasCtx();
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, 360, 640);
-  const lay = layoutCoachPanel({
-    lesson: FULL_LESSON, remaining: 2,
-    measure: (str, size, weight) => {
-      ctx.save();
-      ctx.font = weight + ' ' + size + 'px ' + "'CJK', serif";
-      const w = ctx.measureText(str).width;
-      ctx.restore();
-      return w;
-    },
-  });
+  const lay = layoutCoachPanel({ lesson: FULL_LESSON, remaining: 2, measure: measureOf(ctx) });
   drawCoachPanel(ctx, { lesson: FULL_LESSON, remaining: 2, enterT: 1, t: 1 });
-  // 面板底色 + 左上/右上角装饰都在画布内（越界绘制会被 canvas 裁剪但不报错，这里验关键点有字）。
-  assert.ok(brightnessAt(canvas, 180, 500) > 0, '面板底部区域应有内容');
+  // 面板底色 / 底边 / 棋理金标 / 重播按钮都要有落笔
+  assert.ok(brightnessAt(canvas, 180, 500) > 0, '结论区域应有内容');
   assert.ok(brightnessAt(canvas, 180, 620 - 1) > 0, '面板底边可见');
-  assert.ok(brightnessAt(canvas, 34, lay.reasons[0].cy) > 0, '理由圆标应有落笔');
+  assert.ok(brightnessAt(canvas, 34, lay.tip.y) > 0, '棋理小金标应有落笔');
+  const replayCx = lay.replay.x + lay.replay.w / 2;
+  const replayCy = lay.replay.y + lay.replay.h / 2;
+  assert.ok(brightnessAt(canvas, replayCx, replayCy) > 0, '重播按钮应有落笔');
+  // 面板本体不越出 y∈[446,620] 的逻辑区域（y<444 只允许很弱的柔光晕）
+  assert.ok(brightnessAt(canvas, 180, 430) < 120, '面板本体不得画到棋盘区域（y<444）');
 });
 
 // ---------------------------------------------------------------------------
@@ -307,7 +335,6 @@ test('选关：渲染 + 成长面板打开不抛；rulesInfo 披露第 4 阶起�
   assert.ok(scene.debug && typeof scene.debug.rulesInfo === 'function');
   assert.deepEqual(scene.debug.rulesInfo().noUndoFromLevel, NO_UNDO_FROM_LEVEL);
   assert.equal(scene.debug.rulesInfo().tag, '落子无悔');
-  // 第 4 阶行已解锁 → 行底缩进度条 + 右侧小标记的绘制路径。
   scene.debug.openGrowth(4);
   for (let i = 0; i < 6; i += 1) {
     game.step(1 / 60);
@@ -317,6 +344,7 @@ test('选关：渲染 + 成长面板打开不抛；rulesInfo 披露第 4 阶起�
   game.step(1 / 60);
   game.render();
 });
+
 // ---------------------------------------------------------------------------
 // 主菜单印章外圈：已装备头像框（契约 §14.4 / 任务第 5 步）
 // ---------------------------------------------------------------------------
@@ -330,7 +358,6 @@ test('主菜单头像框：读取已装备 frame，缺字段/脏数据兜底素�
   assert.equal(menuFrameId({ cosmetics: { equipped: { frame: '' } } }), 'frame.simple');
   assert.equal(menuFrameId({ cosmetics: { equipped: { frame: 'frame.bogus' } } }), 'frame.simple');
   assert.equal(menuFrameId({ cosmetics: { equipped: { frame: 'frame.gold' } } }), 'frame.gold');
-  // 抛异常的 progress 也不应拖垮菜单。
   const hostile = { get cosmetics() { throw new Error('boom'); } };
   assert.equal(menuFrameId(hostile), 'frame.simple');
 });
@@ -339,7 +366,12 @@ test('主菜单头像框：更换已装备框后印章外圈实际重绘', async
   const { game } = await createHeadlessApp({ dpr: 1 });
   const app = game.app;
   app.progress.reset('all');
-  for (let id = 1; id <= 6; id += 1) app.progress.recordWin(id); // 通关 6 阶 → 解锁鎏金蟠龙
+  for (let id = 1; id <= 6; id += 1) app.progress.recordWin(id);
+  // v1.5-B：单局最多解锁 1 件，前面还有更稀有的候选，需要多赢几局才能拿到鎏金蟠龙
+  for (let i = 0; i < 30 && !app.progress.cosmetics.owned.includes('frame.gold'); i += 1) {
+    app.progress.recordWin(6);
+  }
+  assert.ok(app.progress.cosmetics.owned.includes('frame.gold'), '通关 6 阶后应最终拥有鎏金蟠龙');
   assert.equal(app.progress.cosmetics.equipped.frame, 'frame.simple');
   for (let i = 0; i < 24; i += 1) {
     game.step(1 / 60);
@@ -366,22 +398,15 @@ test('主菜单头像框：更换已装备框后印章外圈实际重绘', async
 // v1.5-A 军师文案：按 phase 选词 + ply 透传（玩家反馈 §2.6 / 契约 §14.1）
 // ---------------------------------------------------------------------------
 
-// 受控残局（红方宫殿被己方子完全堵死，黑卒堵住两个象眼）：
-// 红马 i9 只有两步合法着法，两步都只命中「活子」事实 → makeTip 必走活子棋理；
-// 于是 tip 的阶段用词完全由 opts.ply 决定，不依赖搜索最终选到哪一步。
 const PHASE_FEN = 'k8/9/9/9/9/9/9/3p1p3/4B4/3AKA2N w - - 0 1';
-// 一步杀（红双车错）：搜索提前收手，适合测 ply 透传；无 ply 时子力兜底会判残局。
 const COACH_MATE_FEN = '3k5/9/2R1R4/9/9/9/9/9/9/4K4 w - - 0 1';
-// 标准开局局面（合成 analysis 扫全部合法着法，覆盖各类 tag 的文案）。
 const COACH_START_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
-// 比「活子」更优先的 tag：这些文案不受阶段选词影响（活子选词只在没有更高优先级 tag 时生效）。
 const HIGHER_PRIORITY_TAGS = ['成杀', '得子', '解围', '护子', '先手', '制中'];
 
 function lessonText(lesson) {
   return JSON.stringify(lesson);
 }
 
-// 合成 analysis：只做 lesson 文案，不跑搜索（确定性、快）。
 function syntheticAnalysis(move) {
   return {
     best: { from: move.from, to: move.to, score: 0, mate: null },
@@ -451,10 +476,8 @@ test('透传：worker coach 消息把 ply 交给 analyzeHint 判阶段', () => {
   assert.equal(withPly.coach, true);
   assert.ok(withPly.lesson, 'worker coach 必须回 lesson');
   assert.equal(withPly.lesson.phase, 'opening', 'ply 必须透传：同一局面按子力兜底会判 endgame');
-  // 反向对照：不带 ply 仍走 fullmove/子力兜底（残局）
   const noPly = handleWorkerMessage({ id: 902, type: 'coach', fen: toFen(pos), keys: [] });
   assert.equal(noPly.lesson.phase, 'endgame', '无 ply 时按子力兜底判残局');
-  // 非法 ply（负数 / 垃圾值）应被忽略，不得污染阶段判断
   for (const bad of [-1, 'x', NaN]) {
     const reply = handleWorkerMessage({ id: 903, type: 'coach', fen: toFen(pos), keys: [], ply: bad });
     assert.equal(reply.lesson.phase, 'endgame', '非法 ply=' + String(bad) + ' 应被忽略');
@@ -462,16 +485,13 @@ test('透传：worker coach 消息把 ply 交给 analyzeHint 判阶段', () => {
 });
 
 test('透传：ai-controller Node 兜底 coach 把 ply 交给 analyzeHint 判阶段', async () => {
-  // Node 无全局 Worker → 走 analyzeHint 同步兜底（契约 §14.1）
   const ai = createAiController(null);
   const pos = parseFen(COACH_MATE_FEN);
   const endgame = await ai.coach(pos, { keys: [], ply: 70 });
   assert.ok(endgame.lesson && !endgame.error, '兜底必须返回 lesson');
   assert.equal(endgame.lesson.phase, 'endgame');
-  // 关键断言：同一局面 ply=4 必须判 opening（无透传时子力兜底会判 endgame）
   const opening = await ai.coach(pos, { keys: [], ply: 4 });
   assert.equal(opening.lesson.phase, 'opening', 'ai-controller 必须把 ply 透传给 analyzeHint');
-  // 非法 ply 回退子力兜底，不改变阶段判断
   const bogus = await ai.coach(pos, { keys: [], ply: -10 });
   assert.equal(bogus.lesson.phase, 'endgame', '非法 ply 不应影响阶段兜底');
 });

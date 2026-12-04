@@ -1,10 +1,11 @@
-// v1.4 军师点拨面板（契约 §14.4）。
-// 对局底部卷轴卡片：走法记谱 + 一句话结论 + 2-3 条理由 + 预计变化 + 棋理。
+// v1.4 军师点拨面板（契约 §14.4）；v1.5-B 改造（契约 §16.5/§16.6）：
+// 底部面板只保留「结论（记谱 + verdict）+ 棋理 tip + 重播/收起按钮」；双方 3 步推演改由棋盘层
+// src/render/forecast-layer.js 承担，面板不再重复画理由/预计变化，把空间让给大字结论与棋理。
+// 保留标题「军师点拨」/ 剩余次数 / 关闭 × / 0.18s 入场动画 / y∈[446,620] 布局约束。
 // 纯渲染模块：不读 DOM/存储、不 import skins.js；Node 无 document 环境安全。
 // 布局全部走纯函数（可注入 measure），绘制只消费布局结果，保证 360×640 不溢出。
 import {
-  C, FONT, clamp, easeOutCubic, text, fillRR, strokeRR, fillCircle, ring,
-  goldRule, diamond, softGlow, softShadow, drawSeal,
+  C, FONT, clamp, easeOutCubic, text, fillRR, strokeRR, goldRule, diamond, softGlow, softShadow, drawSeal, drawButton,
 } from './theme.js';
 
 /** 面板占据底部信息区（不遮棋盘：棋盘底 y=444）。 */
@@ -13,36 +14,27 @@ export const COACH_PANEL = { x: 10, y: 446, w: 340, h: 174 };
 /** 关闭 × 热区（≥32×32，契约 §14.4）。 */
 export const COACH_DISMISS = { x: 306, y: 452, w: 34, h: 34 };
 
+/** 重播按钮热区（契约 v1.5-B：play.js 集成 import coachReplayRect()，固定布局）。 */
+export const COACH_REPLAY = { x: 26, y: 574, w: 140, h: 32 };
+
+/** 收起按钮热区（点按后关闭面板；视觉与 × 一致语义）。 */
+export const COACH_COLLAPSE = { x: 194, y: 574, w: 140, h: 32 };
+
 /** 入场时长（秒）：0.18s 上滑淡入。 */
 export const COACH_ENTER_DURATION = 0.18;
 
 const PAD_X = 16;
 const LEFT = COACH_PANEL.x + PAD_X;              // 26
 const RIGHT = COACH_PANEL.x + COACH_PANEL.w - PAD_X; // 334
-const TITLE_Y = COACH_PANEL.y + 16;              // 462
-const MOVE_Y = COACH_PANEL.y + 51;               // 497
-const RULE_Y = COACH_PANEL.y + 64;               // 510
-const REASON_TOP = COACH_PANEL.y + 75;           // 521
-const REASON_STEP = 16.5;
-const LINE_Y = COACH_PANEL.y + 124;              // 570
-const TIP_Y = COACH_PANEL.y + 143;               // 589
+const TITLE_Y = COACH_PANEL.y + 17;              // 463
+const RULE_Y = COACH_PANEL.y + 38;               // 484
+const MOVE_Y = COACH_PANEL.y + 68;               // 514
+const TIP_Y = COACH_PANEL.y + 104;               // 550
+const BTN_Y = COACH_PANEL.y + 128;               // 574
 
-const NOTATION_SIZE = 19.5;
+const NOTATION_SIZE = 20;
 const VERDICT_SIZE = 10.5;
-const REASON_SIZE = 9.5;
-const LINE_SIZE = 9;
-const TIP_SIZE = 9;
-
-const REASON_ICONS = {
-  攻: { bg: 'rgba(190,64,38,0.24)', line: 'rgba(214,110,78,0.72)', text: '#f0b090' },
-  守: { bg: 'rgba(120,160,86,0.20)', line: 'rgba(159,196,124,0.62)', text: '#c8e0a8' },
-  变: { bg: 'rgba(217,164,65,0.18)', line: 'rgba(232,186,105,0.62)', text: '#f0d49e' },
-  理: { bg: 'rgba(176,156,116,0.16)', line: 'rgba(206,186,146,0.48)', text: '#e6d3ac' },
-};
-
-function pickIcon(icon) {
-  return Object.prototype.hasOwnProperty.call(REASON_ICONS, icon) ? icon : '理';
-}
+const TIP_SIZE = 9.5;
 
 /** 面板外框（纯数据）。 */
 export function coachPanelRect() {
@@ -52,6 +44,16 @@ export function coachPanelRect() {
 /** 关闭按钮热区（纯数据）。 */
 export function coachDismissRect() {
   return { x: COACH_DISMISS.x, y: COACH_DISMISS.y, w: COACH_DISMISS.w, h: COACH_DISMISS.h };
+}
+
+/** 重播按钮热区（纯数据，固定布局；play.js 的点按命中用）。 */
+export function coachReplayRect() {
+  return { x: COACH_REPLAY.x, y: COACH_REPLAY.y, w: COACH_REPLAY.w, h: COACH_REPLAY.h };
+}
+
+/** 收起按钮热区（纯数据）。 */
+export function coachCollapseRect() {
+  return { x: COACH_COLLAPSE.x, y: COACH_COLLAPSE.y, w: COACH_COLLAPSE.w, h: COACH_COLLAPSE.h };
 }
 
 /** 矩形命中（含边界）。 */
@@ -81,7 +83,7 @@ function fallbackMeasure(str, size) {
 
 /**
  * 归一化 lesson：空/非法返回 null；字段裁剪到契约上限（防御 AI 脏数据）。
- * 不改写内容语义，只保证渲染安全。
+ * v1.5-B：面板不再渲染 reasons/line，但归一化继续保留（调用方/tests 仍可消费）。
  */
 export function normalizeLesson(lesson) {
   if (!lesson || typeof lesson !== 'object') return null;
@@ -115,6 +117,11 @@ export function normalizeLesson(lesson) {
   return { from, to, notation, verdict, reasons, line, tip };
 }
 
+const REASON_ICONS = { 攻: 1, 守: 1, 变: 1, 理: 1 };
+function pickIcon(icon) {
+  return Object.prototype.hasOwnProperty.call(REASON_ICONS, icon) ? icon : '理';
+}
+
 /** 归一化剩余次数：仅接受有限非负数，其余返回 null（不显示）。 */
 export function normalizeRemaining(remaining) {
   const n = Number(remaining);
@@ -142,10 +149,14 @@ export function truncateToWidth(str, measure, maxWidth, size, weight) {
   return chars.slice(0, Math.max(0, lo)).join('') + ell;
 }
 
+function rectCopy(r) {
+  return { x: r.x, y: r.y, w: r.w, h: r.h };
+}
+
 /**
- * 纯布局：返回所有文本的位置/宽度与热区，绘制层只按它落笔。
+ * 纯布局：返回文本位置/宽度与热区，绘制层只按它落笔。
  * opts: { lesson, remaining, measure? }
- * 返回 null 当 lesson 无效。
+ * 返回 null 当 lesson 无效；texts 只含标题/次数/记谱/结论/棋理（按钮用 replay/collapse rect）。
  */
 export function layoutCoachPanel(opts = {}) {
   const lesson = normalizeLesson(opts.lesson);
@@ -154,6 +165,8 @@ export function layoutCoachPanel(opts = {}) {
   const remaining = normalizeRemaining(opts.remaining);
   const panel = coachPanelRect();
   const dismiss = coachDismissRect();
+  const replay = coachReplayRect();
+  const collapse = coachCollapseRect();
 
   const title = {
     kind: 'title', text: '军师点拨', x: LEFT + 24, y: TITLE_Y,
@@ -171,14 +184,14 @@ export function layoutCoachPanel(opts = {}) {
     : null;
   if (uses) uses.width = m(uses.text, uses.size, uses.weight);
 
-  // 走法记谱（大字）+ 一句话结论（右对齐）。
+  // 结论：走法记谱（大字）+ 一句话 verdict（右对齐）。
   const notation = {
     kind: 'notation', text: truncateToWidth(lesson.notation, m, 118, NOTATION_SIZE, 700),
     x: LEFT, y: MOVE_Y, size: NOTATION_SIZE, weight: 700, align: 'left', color: '#f8e8c4',
   };
   notation.width = m(notation.text, notation.size, notation.weight);
   const verdictX = notation.text ? Math.min(RIGHT, LEFT + notation.width + 14) : LEFT;
-  const verdictMax = Math.max(0, RIGHT - verdictX - (notation.text ? 0 : 0));
+  const verdictMax = Math.max(0, RIGHT - verdictX);
   const verdict = lesson.verdict
     ? {
       kind: 'verdict',
@@ -190,34 +203,7 @@ export function layoutCoachPanel(opts = {}) {
     : null;
   if (verdict) verdict.width = m(verdict.text, verdict.size, verdict.weight);
 
-  const reasonMax = RIGHT - (LEFT + 20);
-  const reasons = lesson.reasons.map((r, i) => {
-    const row = {
-      kind: 'reason', icon: r.icon, x: LEFT + 20, y: REASON_TOP + i * REASON_STEP,
-      cx: LEFT + 7.5, cy: REASON_TOP + i * REASON_STEP,
-      text: truncateToWidth(r.text, m, reasonMax, REASON_SIZE, 500),
-      size: REASON_SIZE, weight: 500, align: 'left', color: 'rgba(228,214,186,0.94)',
-    };
-    row.width = m(row.text, row.size, row.weight);
-    return row;
-  });
-
-  const lineChain = lesson.line.map((it) => it.notation).join(' → ');
-  const prefixW = m('预计变化', 8, 500);
-  const lineText = lineChain
-    ? truncateToWidth(lineChain, m, RIGHT - (LEFT + prefixW + 10), LINE_SIZE, 500)
-    : '';
-  const line = lineText
-    ? {
-      kind: 'line', text: lineText, x: LEFT + prefixW + 10, y: LINE_Y,
-      size: LINE_SIZE, weight: 500, align: 'left',
-      color: 'rgba(216,192,152,0.92)', prefix: '预计变化',
-      prefixX: LEFT, prefixY: LINE_Y, prefixSize: 8, prefixWeight: 500,
-      prefixColor: 'rgba(170,152,120,0.78)',
-    }
-    : null;
-  if (line) line.width = m(line.text, line.size, line.weight);
-
+  // 棋理：小金标 + 一句可迁移的道理。
   const tipText = lesson.tip
     ? truncateToWidth(lesson.tip, m, RIGHT - (LEFT + 40), TIP_SIZE, 500)
     : '';
@@ -225,20 +211,18 @@ export function layoutCoachPanel(opts = {}) {
     ? {
       kind: 'tip', text: tipText, x: LEFT + 40, y: TIP_Y,
       size: TIP_SIZE, weight: 500, align: 'left',
-      color: 'rgba(226,208,172,0.9)',
+      color: 'rgba(226,208,172,0.94)',
     }
     : null;
   if (tip) tip.width = m(tip.text, tip.size, tip.weight);
 
-  const texts = [title, uses, notation, verdict, line, tip]
-    .concat(reasons)
-    .filter(Boolean);
+  const texts = [title, uses, notation, verdict, tip].filter(Boolean);
 
   return {
-    panel, dismiss,
-    title, uses, notation, verdict, reasons, line, tip,
+    panel, dismiss, replay, collapse,
+    title, uses, notation, verdict, tip,
     texts,
-    inner: { left: LEFT, right: RIGHT, top: REASON_TOP, bottom: COACH_PANEL.y + COACH_PANEL.h },
+    inner: { left: LEFT, right: RIGHT, top: TITLE_Y, bottom: COACH_PANEL.y + COACH_PANEL.h },
   };
 }
 
@@ -246,11 +230,18 @@ function measureWith(ctx) {
   return (str, size, weight) => {
     const s = String(str == null ? '' : str);
     if (!s) return 0;
-    ctx.save();
-    ctx.font = (weight == null ? 500 : weight) + ' ' + size + 'px ' + FONT;
-    const w = ctx.measureText(s).width;
-    ctx.restore();
-    return w;
+    try {
+      if (!ctx || typeof ctx.measureText !== 'function' || typeof ctx.save !== 'function') {
+        return fallbackMeasure(s, size);
+      }
+      ctx.save();
+      ctx.font = (weight == null ? 500 : weight) + ' ' + size + 'px ' + FONT;
+      const w = ctx.measureText(s).width;
+      ctx.restore();
+      return Number.isFinite(w) ? w : fallbackMeasure(s, size);
+    } catch (err) {
+      return fallbackMeasure(s, size);
+    }
   };
 }
 
@@ -316,8 +307,17 @@ function drawDismiss(ctx, lay) {
   ctx.restore();
 }
 
+function drawButtons(ctx, lay, pressedK) {
+  drawButton(ctx, Object.assign({}, lay.replay, {
+    r: 10, variant: 'ghost', label: '重播推演', labelSize: 11.5, letterSpacing: 1.6,
+  }), { pressed: pressedK });
+  drawButton(ctx, Object.assign({}, lay.collapse, {
+    r: 10, variant: 'ghost', label: '收起', labelSize: 11.5, letterSpacing: 1.6,
+  }), { pressed: pressedK });
+}
+
 function drawContent(ctx, lay, t) {
-  // 标题行：小朱印「军」+ 标题 + 剩余次数。
+  // 标题行：小朱印「军」+ 标题 + 剩余次数 + 关闭 ×。
   const title = lay.title;
   const sealX = lay.inner.left + 9;
   softGlow(ctx, sealX, title.y, 15, 'rgba(190,64,38,ALPHA)', 0.16 + 0.05 * (0.5 + 0.5 * Math.sin(t * 2.2)));
@@ -335,7 +335,10 @@ function drawContent(ctx, lay, t) {
   }
   drawDismiss(ctx, lay);
 
-  // 记谱大字 + 结论。
+  goldRule(ctx, lay.inner.left, RULE_Y, lay.inner.right, RULE_Y, 0.16, 1);
+  diamond(ctx, (lay.inner.left + lay.inner.right) / 2, RULE_Y, 2.2, 'rgba(232,190,110,0.42)');
+
+  // 结论：记谱大字 + verdict。
   const notation = lay.notation;
   if (notation.text) {
     text(ctx, notation.text, notation.x, notation.y, {
@@ -351,45 +354,12 @@ function drawContent(ctx, lay, t) {
     });
   }
 
-  goldRule(ctx, lay.inner.left, RULE_Y, lay.inner.right, RULE_Y, 0.16, 1);
-  diamond(ctx, (lay.inner.left + lay.inner.right) / 2, RULE_Y, 2.2, 'rgba(232,190,110,0.42)');
-
-  // 2-3 条理由：攻/守/变/理 小圆标。
-  for (const row of lay.reasons) {
-    const tone = REASON_ICONS[row.icon] || REASON_ICONS.理;
-    fillCircle(ctx, row.cx, row.cy, 7.5, tone.bg);
-    ring(ctx, row.cx, row.cy, 7.5, tone.line, 0.8);
-    ctx.save();
-    ctx.font = '700 7.5px ' + FONT;
-    ctx.fillStyle = tone.text;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(row.icon, row.cx, row.cy + 0.3);
-    ctx.restore();
-    text(ctx, row.text, row.x, row.cy + 0.3, {
-      size: row.size, weight: row.weight, color: row.color, align: 'left',
-      spacing: 0.3, maxWidth: lay.inner.right - row.x,
-    });
-  }
-
-  // 预计变化。
-  if (lay.line) {
-    text(ctx, lay.line.prefix, lay.line.prefixX, lay.line.prefixY, {
-      size: lay.line.prefixSize, weight: lay.line.prefixWeight, color: lay.line.prefixColor,
-      align: 'left', spacing: 0.2,
-    });
-    text(ctx, lay.line.text, lay.line.x, lay.line.y, {
-      size: lay.line.size, weight: lay.line.weight, color: lay.line.color, align: 'left',
-      spacing: 0.2, maxWidth: lay.inner.right - lay.line.x,
-    });
-  }
-
-  // 棋理：小金标 + 一句可迁移的道理。
+  // 棋理：小金标 + 一句可迁移的道理（大字号，替代旧理由列表）。
   if (lay.tip) {
-    fillRR(ctx, lay.inner.left, lay.tip.y - 7, 30, 14, 7, 'rgba(217,164,65,0.12)');
-    strokeRR(ctx, lay.inner.left + 0.5, lay.tip.y - 6.5, 29, 13, 6.5, 'rgba(217,164,65,0.34)', 0.8);
+    fillRR(ctx, lay.inner.left, lay.tip.y - 8, 30, 15, 7.5, 'rgba(217,164,65,0.12)');
+    strokeRR(ctx, lay.inner.left + 0.5, lay.tip.y - 7.5, 29, 14, 7, 'rgba(217,164,65,0.34)', 0.8);
     text(ctx, '棋理', lay.inner.left + 15, lay.tip.y + 0.3, {
-      size: 7.2, weight: 700, color: '#e8c98a', spacing: 0.6,
+      size: 7.4, weight: 700, color: '#e8c98a', spacing: 0.6,
     });
     text(ctx, lay.tip.text, lay.tip.x, lay.tip.y, {
       size: lay.tip.size, weight: lay.tip.weight, color: lay.tip.color, align: 'left',
@@ -400,8 +370,8 @@ function drawContent(ctx, lay, t) {
 
 /**
  * 画军师点拨面板。
- * opts: { lesson, remaining, t=0, enterT=COACH_ENTER_DURATION }
- * 返回 { panel, dismiss }（面板可见/可关闭热区）；lesson 为空返回 null。
+ * opts: { lesson, remaining, t=0, enterT=COACH_ENTER_DURATION, pressed? }
+ * 返回 { panel, dismiss, replay }（面板/关闭 ×/重播热区）；lesson 为空返回 null。
  */
 export function drawCoachPanel(ctx, opts = {}) {
   if (!ctx || typeof ctx.save !== 'function') return null;
@@ -415,13 +385,22 @@ export function drawCoachPanel(ctx, opts = {}) {
   const enterT = Number.isFinite(Number(opts.enterT)) ? Number(opts.enterT) : COACH_ENTER_DURATION;
   const t = Number.isFinite(Number(opts.t)) ? Number(opts.t) : 0;
   const k = easeOutCubic(clamp(enterT / COACH_ENTER_DURATION));
+  const pressedK = opts.pressed ? clamp(Number(opts.pressed)) : 0;
 
   ctx.save();
   ctx.globalAlpha *= k;
   ctx.translate(0, (1 - k) * 14);
   drawPanelBody(ctx, lay);
   drawContent(ctx, lay, t);
+  drawButtons(ctx, lay, pressedK);
   ctx.restore();
 
-  return { panel: coachPanelRect(), dismiss: coachDismissRect() };
+  return { panel: coachPanelRect(), dismiss: coachDismissRect(), replay: coachReplayRect() };
 }
+
+export default {
+  COACH_PANEL, COACH_DISMISS, COACH_REPLAY, COACH_COLLAPSE, COACH_ENTER_DURATION,
+  coachPanelRect, coachDismissRect, coachReplayRect, coachCollapseRect,
+  normalizeLesson, normalizeRemaining, truncateToWidth, layoutCoachPanel, drawCoachPanel,
+  hitRect, hitCoachPanel,
+};

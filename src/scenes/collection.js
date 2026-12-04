@@ -1,7 +1,7 @@
-// 棋缘场景：棋力档案 / 收藏（棋盘 · 棋子 · 头像框 三分类）/ 棋士录 / 荣誉成就。
+// 棋缘场景：棋力档案 / 收藏（棋盘 · 棋子 · 头像框 · 特效 四分类）/ 棋士录 / 荣誉成就。
 // 红线：外观、称号、成就只影响展示，绝不改变棋局规则/视野/信息量；数据全部来自本地 progress v2。
 // 360×640 竖屏中文 UI；四页均无需滚动；换装即时生效（渲染层按 token.id 重建缓存）；
-// 头像框只装饰称号印章外圈（v1.4 契约 §14.4），不遮挡文字。
+// 头像框只装饰称号印章外圈（v1.4 契约 §14.4），不遮挡文字；v1.5-B 增加特效分类与「下一件外观」进度（契约 §16.6）。
 import { VIEW } from '../config.js';
 import {
   C, FONT, text, drawIcon, drawSeal, drawButton, drawToast, drawModalFrame, drawTopChrome,
@@ -13,7 +13,7 @@ import {
   FRAME_TOKENS, DEFAULT_FRAME_ID, frameTokenById, drawAvatarFrame,
 } from '../render/avatar-frames.js';
 import { drawNewDot, drawCountBadge, drawNewTag } from '../render/badges.js';
-import { cosmeticDef, ACHIEVEMENTS, FRAMES } from '../game/cosmetics.js';
+import { cosmeticDef, ACHIEVEMENTS, FRAMES, EFFECTS } from '../game/cosmetics.js';
 import { LEVELS } from '../ai/levels.js';
 import { pieceLabel } from '../rules/index.js';
 
@@ -32,11 +32,12 @@ const TAB_X = 14;
 const TAB_W = 332;
 const CONTENT_Y = 104;
 
-/** 「收藏」页三分类（v1.4）：棋盘 / 棋子 / 头像框；type 即 cosmetics 的类别 id。 */
+/** 「收藏」页四分类（v1.5-B）：棋盘 / 棋子 / 头像框 / 特效；type 即 cosmetics 的类别 id。 */
 const CATEGORIES = [
   { id: 'board', label: '棋盘', title: '棋盘皮肤' },
   { id: 'pieces', label: '棋子', title: '棋子皮肤' },
   { id: 'frame', label: '头像框', title: '头像框' },
+  { id: 'effect', label: '特效', title: '战报特效' },
 ];
 const CAT_Y = 196;
 const CAT_H = 26;
@@ -137,6 +138,11 @@ function frameEquippedNote(type, equipped) {
   return type === 'frame' && equipped ? '已装备 · 对局可见' : '';
 }
 
+/** 特效分类卡片的标注（v1.5-B）：装备后对局战报立即换样式；只展示，不影响棋局。 */
+function effectEquippedNote(type, equipped) {
+  return type === 'effect' && equipped ? '已装备 · 战报生效' : '';
+}
+
 export function createCollectionScene(game) {
   const app = game.app;
   let t = 0;
@@ -178,7 +184,32 @@ export function createCollectionScene(game) {
     return safe(() => progress().stats, {}) || {};
   }
 
-  /** v1.5-A 设置状态（防御式读取：旧档 / 单测没有新字段时按默认开启处理）。 */
+  /** v1.5-B「下一件外观」（契约 §16.6）：progress.nextCosmetic() + 进度条；旧 API / 全收集优雅降级。 */
+  function nextCosmeticInfo() {
+    const prog = progress();
+    const fn = safe(() => prog.nextCosmetic, null);
+    if (typeof fn !== 'function') return { available: false, all: false, next: null };
+    const next = safe(() => fn.call(prog), null);
+    if (!next || typeof next !== 'object' || !next.id) return { available: true, all: true, next: null };
+    const need = Math.max(1, Math.floor(Number(next.need) || 1));
+    const have = clamp(Math.floor(Number(next.have) || 0), 0, need);
+    return {
+      available: true,
+      all: false,
+      next: {
+        id: String(next.id),
+        name: String(next.name || next.id),
+        type: String(next.type || ''),
+        conditionText: String(next.conditionText || ''),
+        rarity: Math.max(0, Math.floor(Number(next.rarity) || 0)),
+        have,
+        need,
+        ratio: clamp(Number(next.ratio) || have / need),
+      },
+    };
+  }
+
+  /** v1.5-A/B 设置状态（防御式读取：旧档 / 单测没有新字段时按默认开启处理）。 */
   function settingsState() {
     const settings = app.settings;
     return {
@@ -186,21 +217,28 @@ export function createCollectionScene(game) {
       mood: safe(() => settings.mood !== false, true),
       honor: safe(() => settings.honor !== false, true),
       guide: safe(() => settings.guide !== false, true),
+      motion: safe(() => settings.motion !== false, true),
     };
   }
 
-  /** 当前装备的棋盘 / 棋子 / 头像框（旧档/异常时逐项回退默认）。 */
+  /** 当前装备的棋盘 / 棋子 / 头像框 / 特效（旧档/异常时逐项回退默认）。 */
   function equippedSkinInfo() {
     const cos = safe(() => progress().cosmetics, { owned: [], equipped: {} }) || { owned: [], equipped: {} };
     const equipped = cos.equipped || {};
     const frameId = FRAME_TOKENS.some((tk) => tk.id === equipped.frame) ? equipped.frame : DEFAULT_FRAME_ID;
+    const effectDef = safe(() => {
+      const found = cosmeticDef(equipped.effect);
+      return found && found.type === 'effect' ? found.def : EFFECTS[0];
+    }, EFFECTS[0]) || EFFECTS[0];
     return {
       boardId: boardSkinById(equipped.board).id,
       pieceId: pieceSkinById(equipped.pieces).id,
       frameId,
+      effectId: effectDef.id,
       board: boardSkinById(equipped.board),
       pieces: pieceSkinById(equipped.pieces),
       frame: frameTokenById(frameId),
+      effect: effectDef,
     };
   }
 
@@ -211,12 +249,14 @@ export function createCollectionScene(game) {
       // 兜底：即使 progress 是旧接口，也展示全部静态定义（未解锁态）。
       const tokens = type === 'board' ? skinList().boards
         : type === 'pieces' ? skinList().pieces
-          : FRAMES.map((d) => ({ id: d.id, name: d.name }));
+          : type === 'frame' ? FRAMES.map((d) => ({ id: d.id, name: d.name }))
+            : EFFECTS.map((d) => ({ id: d.id, name: d.name }));
       const cos = safe(() => prog.cosmetics, { owned: [], equipped: {} }) || { owned: [], equipped: {} };
       const equipped = cos.equipped || {};
       const eqId = type === 'board' ? equipped.board
         : type === 'pieces' ? equipped.pieces
-          : (equipped.frame || DEFAULT_FRAME_ID);
+          : type === 'frame' ? (equipped.frame || DEFAULT_FRAME_ID)
+            : (equipped.effect || EFFECTS[0].id);
       list = tokens.map((tk) => ({
         id: tk.id,
         name: tk.name,
@@ -503,28 +543,30 @@ export function createCollectionScene(game) {
   // Tab 1：棋力档案
   // ------------------------------------------------------------------------
 
-  // v1.5-A 设置面板（四行开关）：成长时间线压到 5 条（y=300 h=128）后，
-  // 设置面板 y=436 h=140 容纳 AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引；
-  // 行 label y=454/482/510/538（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
-  const SETTINGS_PANEL = { x: 14, y: 436, w: 332, h: 140 };
+  // v1.5-A/B 设置面板（五行开关）：成长时间线压到 5 条（y=300 h=128）后，
+  // 设置面板 y=430 h=146 容纳 AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引 / 对局动效；
+  // 行 label y=448/472/496/520/544（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
+  const SETTINGS_PANEL = { x: 14, y: 430, w: 332, h: 146 };
   const TOGGLE_W = 44;
-  const TOGGLE_H = 24;
-  const TOGGLE_LEARN = { x: 286, y: 442, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_MOOD = { x: 286, y: 470, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_HONOR = { x: 286, y: 498, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_GUIDE = { x: 286, y: 526, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_H = 22;
+  const TOGGLE_LEARN = { x: 286, y: 436, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MOOD = { x: 286, y: 462, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_HONOR = { x: 286, y: 488, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_GUIDE = { x: 286, y: 514, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MOTION = { x: 286, y: 540, w: TOGGLE_W, h: TOGGLE_H };
   const SETTING_ROWS = [
     { key: 'learn', title: 'AI 复盘成长', desc: '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', toggle: TOGGLE_LEARN },
     { key: 'mood', title: '今日手风显示', desc: '在棋士录 / 选关页显示棋士当日状态与台词', toggle: TOGGLE_MOOD },
     { key: 'honor', title: '悔棋之约', desc: '达成「一子定乾坤」后，1-3 阶悔棋化为「重开」（可关闭）', toggle: TOGGLE_HONOR },
     { key: 'guide', title: '对局指引', desc: '首次进入新规则时弹说明卡（如第 4 阶落子无悔），可关闭', toggle: TOGGLE_GUIDE },
+    { key: 'motion', title: '对局动效', desc: '关闭 = 减弱动态：战报不抖动、粒子减量、推演静态全显', toggle: TOGGLE_MOTION },
   ];
-  const SETTINGS_LABEL_Y = [454, 482, 510, 538];
+  const SETTINGS_LABEL_Y = [447, 473, 499, 525, 551];
   const EXPORT_BTN = { x: 105, y: 580, w: 150, h: 30, r: 10 };
   const EXPORT_BTN_PAIR = { x: 26, y: 580, w: 148, h: 30, r: 10 };
   const UPLOAD_BTN = { x: 186, y: 580, w: 148, h: 30, r: 10 };
 
-  /** v1.5-A 设置面板快照（qa 快照 / E2E 用）：4 个开关状态 + 每个开关的可点按矩形。 */
+  /** v1.5-A/B 设置面板快照（qa 快照 / E2E 用）：5 个开关状态 + 每个开关的可点按矩形。 */
   function settingsInfo() {
     const st = settingsState();
     const rect = (r) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
@@ -533,11 +575,13 @@ export function createCollectionScene(game) {
       mood: st.mood,
       honor: st.honor,
       guide: st.guide,
+      motion: st.motion,
       toggles: {
         learn: rect(TOGGLE_LEARN),
         mood: rect(TOGGLE_MOOD),
         honor: rect(TOGGLE_HONOR),
         guide: rect(TOGGLE_GUIDE),
+        motion: rect(TOGGLE_MOTION),
       },
     };
   }
@@ -673,7 +717,7 @@ export function createCollectionScene(game) {
       }
     }
 
-    // 设置（v1.5-A 四行开关：AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引；360×640 不压导出按钮）
+    // 设置（v1.5-A/B 五行开关：AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引 / 对局动效；360×640 不压导出按钮）
     panel(ctx, SETTINGS_PANEL.x, SETTINGS_PANEL.y, SETTINGS_PANEL.w, SETTINGS_PANEL.h, 13);
     const settingState = settingsState();
     for (let i = 0; i < SETTING_ROWS.length; i += 1) {
@@ -755,6 +799,65 @@ export function createCollectionScene(game) {
     });
   }
 
+  /** 特效皮肤小样（v1.5-B）：闪击／墨溅／金印／涟漪，纯装饰、确定性不闪。 */
+  function drawEffectPreview(ctx, cx, cy, r, effectId, glow) {
+    const found = safe(() => cosmeticDef(effectId), null);
+    const id = found && found.type === 'effect' ? found.def.id : EFFECTS[0].id;
+    ctx.save();
+    if (glow) softGlow(ctx, cx, cy, r * 1.8, 'rgba(232,186,105,ALPHA)', 0.18);
+    if (id === 'fx.ink') {
+      // 墨溅：中心浓墨 + 放射墨点（确定性，不随时间抖动）
+      fillCircle(ctx, cx, cy, r * 0.42, 'rgba(28,19,13,0.92)');
+      const rng = mulberry32(941 + id.length * 17);
+      for (let i = 0; i < 7; i += 1) {
+        const ang = rng() * Math.PI * 2;
+        const dist = r * (0.5 + rng() * 0.85);
+        fillCircle(ctx, cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist * 0.8,
+          Math.max(0.8, r * (0.08 + rng() * 0.16)), 'rgba(30,20,14,0.82)');
+      }
+    } else if (id === 'fx.seal') {
+      // 金印：放射金线 + 方印轮廓
+      ctx.strokeStyle = 'rgba(240,196,110,0.95)';
+      ctx.lineWidth = Math.max(1, r * 0.09);
+      for (let i = 0; i < 8; i += 1) {
+        const ang = (i / 8) * Math.PI * 2 + 0.12;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r * 0.55, cy + Math.sin(ang) * r * 0.55);
+        ctx.lineTo(cx + Math.cos(ang) * r * 1.05, cy + Math.sin(ang) * r * 1.05);
+        ctx.stroke();
+      }
+      ctx.strokeRect(cx - r * 0.44, cy - r * 0.44, r * 0.88, r * 0.88);
+    } else if (id === 'fx.ripple') {
+      // 涟漪：三道同心圆
+      for (let i = 0; i < 3; i += 1) {
+        ring(ctx, cx, cy, r * (0.35 + i * 0.3), 'rgba(169,198,226,' + (0.9 - i * 0.22).toFixed(2) + ')', Math.max(0.8, r * 0.09));
+      }
+    } else {
+      // 闪击：一粗一细斜向快门白光 + 上下横线
+      ctx.strokeStyle = 'rgba(255,248,224,0.95)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.4, r * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.72, cy + r * 0.62);
+      ctx.lineTo(cx + r * 0.72, cy - r * 0.62);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(0.8, r * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.5, cy + r * 0.86);
+      ctx.lineTo(cx + r * 0.5, cy - r * 0.86);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,196,110,0.7)';
+      ctx.lineWidth = Math.max(0.8, r * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.05, cy - r * 0.62);
+      ctx.lineTo(cx - r * 0.25, cy - r * 0.62);
+      ctx.moveTo(cx + r * 0.25, cy + r * 0.62);
+      ctx.lineTo(cx + r * 1.05, cy + r * 0.62);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawSkinCard(ctx, row, r, type, stats, unseen, titleChar) {
     const boardToken = boardSkinById(safe(() => progress().cosmetics.equipped.board, 'board.wood'));
     const pieceToken = pieceSkinById(safe(() => progress().cosmetics.equipped.pieces, 'piece.ivory'));
@@ -775,6 +878,8 @@ export function createCollectionScene(game) {
       drawSeal(ctx, r.x + 20, r.y + 22, 17, titleChar || '弈', {
         angle: -0.045, charSize: 11, glow: false, shadow: false,
       });
+    } else if (type === 'effect') {
+      drawEffectPreview(ctx, r.x + 20, r.y + 22, 10, row.id, true);
     } else {
       drawMiniPiece(ctx, r.x + 18, swY + 12, 10.5, pieceToken, 1);
     }
@@ -782,10 +887,10 @@ export function createCollectionScene(game) {
     if (unlocked && unseen && unseen.cosmetics.has(row.id)) {
       drawNewDot(ctx, r.x + (type === 'board' ? 31 : 28), r.y + 10, 3.1);
     }
-    const tx = r.x + (type === 'frame' ? 38 : 37);
+    const tx = r.x + (type === 'frame' || type === 'effect' ? 38 : 37);
     text(ctx, row.name, tx, r.y + 14, {
       size: 9.5, weight: 700, color: unlocked ? '#f2e2c0' : 'rgba(168,150,120,0.9)',
-      align: 'left', spacing: 0.5, maxWidth: r.w - (type === 'frame' ? 43 : 44),
+      align: 'left', spacing: 0.5, maxWidth: r.w - (type === 'frame' || type === 'effect' ? 43 : 44),
     });
     let condLines = wrapText(ctx, row.conditionText || row.desc || '', r.w - (tx - r.x) - 6, 7, 500).slice(0, 2);
     // 避免第二行只剩一个字：宁可省略号截断，也不出现孤字
@@ -801,12 +906,12 @@ export function createCollectionScene(game) {
     let stateText;
     let stateColor;
     let stateSize = 8;
-    const note = frameEquippedNote(type, equipped);
+    const note = frameEquippedNote(type, equipped) || effectEquippedNote(type, equipped);
     if (equipped) {
-      // v1.5-A：已装备头像框多一行小字标注（只占原「已装备」状态行，不新增行、不压卡内容）
+      // v1.5-A/B：已装备头像框/特效在状态行加小字标注（不新增行、不压卡内容）
       stateText = note || '已装备';
       stateColor = C.gold;
-      if (note) stateSize = 7.2;
+      if (note) stateSize = 7.0;
     } else if (unlocked) { stateText = '点按装备'; stateColor = 'rgba(214,186,138,0.9)'; }
     else {
       const pr = cosmeticProgress(progress(), row.id, stats);
@@ -826,7 +931,7 @@ export function createCollectionScene(game) {
 
   function cosmeticNewCounts() {
     const unseen = unseenSets();
-    const counts = { board: 0, pieces: 0, frame: 0 };
+    const counts = { board: 0, pieces: 0, frame: 0, effect: 0 };
     for (const id of unseen.cosmetics) {
       const found = safe(() => cosmeticDef(id), null);
       if (found && counts[found.type] != null) counts[found.type] += 1;
@@ -891,11 +996,14 @@ export function createCollectionScene(game) {
     const pieceDef = safe(() => cosmeticDef(info.pieceId), null);
     const boardData = (boardDef && boardDef.def) || {};
     const pieceData = (pieceDef && pieceDef.def) || {};
+    const effectData = info.effect || {};
     return Object.assign({}, info, {
       boardDesc: boardData.desc || '',
       boardCond: boardData.conditionText || '默认拥有',
       pieceDesc: pieceData.desc || '',
       pieceCond: pieceData.conditionText || '默认拥有',
+      effectDesc: effectData.desc || '',
+      effectCond: effectData.conditionText || '默认拥有',
     });
   }
 
@@ -953,6 +1061,39 @@ export function createCollectionScene(game) {
     });
   }
 
+  function drawEffectShowcase(ctx, infoY) {
+    const info = equippedFullInfo();
+    panel(ctx, 14, infoY, 332, 594 - infoY, 13);
+    text(ctx, '当前战报特效 · ' + info.effect.name, 180, infoY + 24, {
+      size: 12, weight: 700, color: '#f2e2c0', spacing: 1.4,
+    });
+    // 四款特效横排小样，已装备项高亮
+    for (let i = 0; i < EFFECTS.length; i += 1) {
+      const def = EFFECTS[i];
+      const cx = 58 + i * 81;
+      const cy = infoY + 76;
+      const equipped = def.id === info.effectId;
+      fillCircle(ctx, cx, cy, 21, equipped ? 'rgba(179,53,31,0.22)' : 'rgba(244,230,200,0.05)');
+      ring(ctx, cx, cy, 21, equipped ? 'rgba(232,186,105,0.62)' : 'rgba(217,164,65,0.2)', 1);
+      drawEffectPreview(ctx, cx, cy, 12.5, def.id, equipped);
+      text(ctx, def.name, cx, cy + 32, {
+        size: 8, weight: equipped ? 700 : 500,
+        color: equipped ? C.gold : 'rgba(160,142,112,0.9)', spacing: 0.6,
+      });
+    }
+    let yy = infoY + 126;
+    for (const line of wrapText(ctx, info.effect.desc || '战报播报特效', 300, 8, 500).slice(0, 1)) {
+      text(ctx, line, 180, yy, { size: 8, weight: 500, color: C.muted, spacing: 0.2 });
+      yy += 12;
+    }
+    text(ctx, '解锁条件 · ' + (info.effect.conditionText || '默认拥有'), 180, yy + 4, {
+      size: 7.8, weight: 500, color: 'rgba(150,132,102,0.9)', spacing: 0.2,
+    });
+    text(ctx, '只在对局关键手播报时出现 · 不改变棋局与信息量', 180, yy + 24, {
+      size: 7.6, weight: 500, color: 'rgba(137,122,95,0.82)', spacing: 0.1,
+    });
+  }
+
   function drawSkins(ctx, intro) {
     const rows = skinRows(category);
     const titleChar = Array.from(String(titleInfo().name || '弈'))[0];
@@ -963,20 +1104,46 @@ export function createCollectionScene(game) {
     ctx.globalAlpha *= intro;
     panel(ctx, 14, CONTENT_Y, 332, 84, 13);
     drawMiniBoard(ctx, 22, CONTENT_Y + 5, 66, info.board, info.pieces);
-    text(ctx, '棋盘 · ' + info.board.name, 102, CONTENT_Y + 16, {
-      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    // 已装备三行 + 第四行「下一件外观」进度（v1.5-B 契约 §16.6：任意分类顶部都显示）
+    text(ctx, '棋盘 · ' + info.board.name, 102, CONTENT_Y + 14, {
+      size: 9.6, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.5, maxWidth: 162,
     });
-    text(ctx, '棋子 · ' + info.pieces.name, 102, CONTENT_Y + 34, {
-      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    text(ctx, '棋子 · ' + info.pieces.name, 102, CONTENT_Y + 30, {
+      size: 9.6, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.5, maxWidth: 162,
     });
-    text(ctx, '头像框 · ' + info.frame.name, 102, CONTENT_Y + 52, {
-      size: 10.5, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.6, maxWidth: 160,
+    text(ctx, '头像框 · ' + info.frame.name, 102, CONTENT_Y + 46, {
+      size: 9.6, weight: 700, color: '#f2e2c0', align: 'left', spacing: 0.5, maxWidth: 162,
     });
-    text(ctx, '点按已解锁卡片即时装备 · 外观只影响展示', 102, CONTENT_Y + 72, {
-      size: 7.2, weight: 500, color: 'rgba(150,132,102,0.9)', align: 'left', spacing: 0.1, maxWidth: 160,
-    });
-    drawAvatarFrame(ctx, 300, CONTENT_Y + 42, 40, info.frame, { angle: -0.045 });
-    drawSeal(ctx, 300, CONTENT_Y + 42, 40, titleChar, { angle: -0.045, charSize: 24 });
+    const nextState = nextCosmeticInfo();
+    if (nextState.available) {
+      if (nextState.next) {
+        const nx = nextState.next;
+        text(ctx, '下一件外观 · ' + nx.name, 102, CONTENT_Y + 64, {
+          size: 7.8, weight: 600, color: '#e8cf9e', align: 'left', spacing: 0.2, maxWidth: 168,
+        });
+        text(ctx, nx.have + '/' + nx.need, 330, CONTENT_Y + 64, {
+          size: 7.4, weight: 600, color: 'rgba(217,164,65,0.95)', align: 'right', spacing: 0.4,
+        });
+        fillRR(ctx, 102, CONTENT_Y + 70, 228, 4, 2, 'rgba(0,0,0,0.5)');
+        if (nx.ratio > 0.01) {
+          const ng = ctx.createLinearGradient(102, 0, 330, 0);
+          ng.addColorStop(0, '#8f2416');
+          ng.addColorStop(0.6, '#c9782f');
+          ng.addColorStop(1, '#e8bc70');
+          fillRR(ctx, 102, CONTENT_Y + 70, Math.max(2, 228 * nx.ratio), 4, 2, ng);
+        }
+        text(ctx, '解锁条件 · ' + nx.conditionText, 102, CONTENT_Y + 79, {
+          size: 6.4, weight: 500, color: 'rgba(150,132,102,0.82)', align: 'left', spacing: 0.1, maxWidth: 228,
+        });
+      } else {
+        text(ctx, '外观全收集 · 所有皮肤与特效已入手', 102, CONTENT_Y + 64, {
+          size: 8, weight: 600, color: '#e8cf9e', align: 'left', spacing: 0.2, maxWidth: 228,
+        });
+        goldRule(ctx, 102, CONTENT_Y + 71, 330, CONTENT_Y + 71, 0.35, 1);
+      }
+    }
+    drawAvatarFrame(ctx, 300, CONTENT_Y + 34, 36, info.frame, { angle: -0.045 });
+    drawSeal(ctx, 300, CONTENT_Y + 34, 36, titleChar, { angle: -0.045, charSize: 22 });
     ctx.restore();
 
     // 分类切换 + 当前分类网格
@@ -990,9 +1157,10 @@ export function createCollectionScene(game) {
     ctx.globalAlpha *= intro;
     if (category === 'board') drawBoardShowcase(ctx, infoY);
     else if (category === 'pieces') drawPiecesShowcase(ctx, infoY);
-    else drawFrameShowcase(ctx, infoY, titleChar);
-    text(ctx, '解锁条件全部可见 · 无随机 · 不逼日常 · 只展示不影响棋局', 180, GRID_FOOTER_Y, {
-      size: 8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.4,
+    else if (category === 'frame') drawFrameShowcase(ctx, infoY, titleChar);
+    else drawEffectShowcase(ctx, infoY);
+    text(ctx, '点按已解锁即装备 · 解锁条件全部可见 · 只展示不影响棋局', 180, GRID_FOOTER_Y, {
+      size: 8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.2,
     });
     ctx.restore();
   }
@@ -1341,6 +1509,16 @@ export function createCollectionScene(game) {
     say(safe(() => settings.guide !== false, true) ? '对局指引：已开启' : '对局指引：已关闭（不再弹说明卡）');
   }
 
+  /** v1.5-B 对局动效：关闭 = 减弱动态（战报不抖动、粒子减量、推演静态全显；只影响展示）。 */
+  function toggleMotion() {
+    const settings = app.settings;
+    if (typeof settings.toggleMotion === 'function') settings.toggleMotion();
+    app.audio.play('click');
+    say(safe(() => settings.motion !== false, true)
+      ? '对局动效：已开启'
+      : '对局动效：已关闭（减弱动态 · 战报不抖动）');
+  }
+
   function goBack() {
     app.audio.play('click');
     if (typeof app.backToMenu === 'function') app.backToMenu();
@@ -1390,6 +1568,7 @@ export function createCollectionScene(game) {
       if (hit(TOGGLE_MOOD, x, y)) { press('toggle-mood'); toggleMood(); return; }
       if (hit(TOGGLE_HONOR, x, y)) { press('toggle-honor'); toggleHonor(); return; }
       if (hit(TOGGLE_GUIDE, x, y)) { press('toggle-guide'); toggleGuide(); return; }
+      if (hit(TOGGLE_MOTION, x, y)) { press('toggle-motion'); toggleMotion(); return; }
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
       if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
     } else if (tab === 'skins') {
@@ -1419,6 +1598,7 @@ export function createCollectionScene(game) {
         if (ok) {
           if (c.type === 'frame') say('已装备头像框「' + c.row.name + '」· 称号卡印章立即生效');
           else if (c.type === 'pieces') say('已装备「' + c.row.name + '」· 对局棋子立即生效');
+          else if (c.type === 'effect') say('已装备特效「' + c.row.name + '」· 对局战报立即生效');
           else say('已装备「' + c.row.name + '」· 对局棋盘立即生效');
         } else say('装备失败：该外观尚未拥有');
         return;
@@ -1512,14 +1692,28 @@ export function createCollectionScene(game) {
         return skinCardRects().map((c) => ({
           id: c.row.id, type: c.type, x: c.x, y: c.y, w: c.w, h: c.h,
           unlocked: !!c.row.unlocked, equipped: !!c.row.equipped,
-          note: frameEquippedNote(c.type, !!c.row.equipped),
+          note: frameEquippedNote(c.type, !!c.row.equipped) || effectEquippedNote(c.type, !!c.row.equipped),
         }));
       },
       categoryRects() {
         return CATEGORIES.map((c, i) => Object.assign({ id: c.id, label: c.label }, categoryRect(i)));
       },
-      /** v1.5-A 设置面板：4 个开关状态 + 每个开关的可点按 rect（qa 快照 / E2E 用）。 */
+      /** v1.5-A/B 设置面板：5 个开关状态 + 每个开关的可点按 rect（qa 快照 / E2E 用）。 */
       settingsInfo() { return settingsInfo(); },
+      /** v1.5-B 下一件外观进度（收藏页顶部进度条；快照/测试用）。 */
+      nextInfo() {
+        const st = nextCosmeticInfo();
+        return {
+          available: st.available,
+          all: st.all,
+          next: st.next ? Object.assign({}, st.next) : null,
+        };
+      },
+      /** v1.5-B 当前装备特效（收藏页特效分类；只展示，不影响棋局）。 */
+      effectInfo() {
+        const info = equippedSkinInfo();
+        return { equipped: info.effectId, name: info.effect.name, list: EFFECTS.map((d) => d.id) };
+      },
       /** 快照工具通用读取（collection 无对局状态，返回当前页签/分类）。 */
       status() { return { scene: 'collection', tab, category }; },
       getTab() { return tab; },
