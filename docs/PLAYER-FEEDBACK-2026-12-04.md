@@ -217,7 +217,7 @@
 | §2.2 对局 HUD 无头像框 | ✅ 完成 | drawAvatarFrameMini（28px 简化版）接入对局玩家卡；AI 侧默认素心环；收藏-头像框「已装备 · 对局可见」标注 | 场景 play-hud-frame / collection-skins-frames；test/ui.test.js 迷你框 6 token；test/app.test.js hudInfo().playerFrame |
 | §2.3 将军提示小气+遮挡时钟 | 🟡 部分（A 止血，B 升级） | 移除遮挡时钟的「被将军」HUD chip，改整卡红边 + 页脚提示；修复将军判定方向 bug（将军！toast/音效/棋谱「!」/长将判负接线恢复）。大气战报大字/特效/抖动/3 个新皮肤 = 批次 B T-04 | 场景 game-check / game-check-give / result-longcheck；长将回归测试 |
 | §2.4 解锁稀缺性（一把三件） | ⏳ 未做（批次 B T-05） | — | — |
-| §2.5 悔棋 bug：前 3 阶点悔棋立刻重开 | ✅ 完成 | 1-3 阶达成 clean5 后点「悔棋/重开」→ 二次确认「落子无悔之约」（确认重开/继续对局），取消则棋局不变；设置「悔棋之约」可关闭（关闭后低阶悔棋恢复，成就保留） | test/app.test.js 两分支测试；场景 undo-honor-confirm；E2E 待补 |
+| §2.5 悔棋 bug：前 3 阶点悔棋立刻重开 | ✅ 完成 | 1-3 阶达成 clean5 后点「悔棋/重开」→ 二次确认「落子无悔之约」（确认重开/继续对局），取消则棋局不变；设置「悔棋之约」可关闭（关闭后低阶悔棋恢复，成就保留） | test/app.test.js 两分支测试；场景 undo-honor-confirm；8000 浏览器 E2E 两分支已补（确认重开 / 继续对局） |
 | §2.6 军师阶段文案错 / 要 3 步推演 | 🟡 部分（A 修文案，B 做推演） | 透传 ply=moveLog.length，coach 按 opening/midgame/endgame 选词，中局/残局 lesson 全文不含「开局」；3 步双方棋盘推演可视化 = 批次 B T-03 | test/coach.test.js +6 断言；aibench 32 局面零变化 |
 | §2.7 和棋无原因/无棋谱 | ✅ 完成 | 和棋结算大字原因（三次重复局面/自然限着已满/长将判负）+ 规则说明；和棋按钮「本局棋谱」→ 4 列×16 行分页棋谱面板（原因/手数/用时）；第 2 次重复局面 toast 提示；matchHistory/exportData/上传快照增加 moves（中文记谱，最近 20 局）；tuning-report 棋谱摘要 | 场景 result-draw-repetition / result-draw-move50 / record-panel；test/app.test.js 和棋原因/棋谱面板/重复提示/moves 导出 |
 | §2.8 时间限制 3 档 | ⏳ 未做（批次 C） | — | — |
@@ -236,9 +236,19 @@
 
 ### 9.3 验证与预览（本会话）
 
-- npm test：143/143 全绿（rules/ai/app/ui/coach/growth-view）。
-- 8000 预览：v1.5.0 构建（.releases/v-2026-12-04T12-09-31-352），供用户实玩复核；8080 生产仍 v1.3.0 未动。
-- 快照/浏览器 E2E/verify/aibench/bench 终验数据由 Lead 在预览复核前统一串行跑并回填本节。
+- npm test：147/147 全绿（rules 30 / ai 29 / app 48 / growth-view 9 / ui 11 / coach 20）。
+- 永久快照：40/40 场景（dpr2）全绿；对局/结算类场景每次开跑前重置存档，**单场景与 --scenario all 产物逐字节一致**（独立审计 P1 修复）。
+- 浏览器 E2E（8000 预览 v1.5.0，--skip-upload）：零 console 错误；引导卡首见/刷新不再弹、说明面板、悔棋之约两分支、和棋原因+棋谱、长将判负、HUD frame.gold、将军/被将提示、导出 moves 全过；8000 feedbackCount 全程保持 2（未污染玩家数据）。
+- npm run verify：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）。
+- npm run aibench：PASS 32 局面 move 变化 0（UI/文案批次不改 AI）；npm run bench：90 帧 dpr2 3.22ms/帧（<12ms 门禁）。
+- 独立审计（fresh-context verifier）：verdict pass-with-risks，0 个 P0；P1×2（第 4 阶起被将页脚不可达 / 快照场景受 clean5 污染+恒真断言）与 P2×6 已在发布前修复并入回归测试，本记录数字为修复后终验。
+- 8000 预览：v1.5.0 构建（root 见 project/state.json metrics.previewUrl），供用户实玩复核；8080 生产仍 v1.3.0 未动。
+
+### 9.3.1 发布前独立审计修复（verifier，2026-12-04）
+
+- P1-1 第 4 阶起被将页脚不可达：footerText 单一来源，被将/将军提示优先于「落子无悔/悔棋之约」常驻文案；被将 toast 改「你被将军，请解将」；被将卡片改高亮双层红边与行棋方区分；新增 footerInfo 优先级回归测试。
+- P1-2 验收证据可自欺：snapshot 对局/结算类场景开跑前统一重置存档与引导标记，单场景与 all 产物逐字节一致；game-check 场景改为真实「红方被将」局面并覆盖第 4 阶优先级。
+- P2：开局提示按悔棋之约状态选词（不再写「1-3 阶可悔棋」）、锁形图标与首字留白、看棋谱时冻结「本局收获」自动弹出、HANDOFF/文档过期项在收尾时重新生成。
 
 ### 9.4 下一步（批次 B/C + 发布）
 

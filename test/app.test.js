@@ -1009,3 +1009,88 @@ test('v1.5-A 将军接线修复：走子将军触发提示/checkSide，长将判
   assert.equal(info.reason, 'longcheck');
   assert.equal(info.reasonTitle, '长将判负');
 });
+
+test('v1.5-A 被将军感知：第 4 阶起页脚仍显示解将提示（优先于落子无悔/悔棋之约）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setGuideSeen(true);
+  // 红方被将、红方行棋（黑车 e5 将红帅 e1）
+  scene.debug.setLevel(4);
+  scene.debug.loadFen('4k4/9/9/9/9/4r4/9/9/9/4K4 w - - 0 1');
+  for (let i = 0; i < 230; i += 1) game.step(1 / 60); // 过开场格言
+  assert.equal(scene.debug.status().inCheck, true);
+  assert.ok(scene.debug.footerInfo().text.includes('解将'), '被将时页脚必须先显示解将: ' + JSON.stringify(scene.debug.footerInfo()));
+  // 低阶 + 悔棋之约生效时同样优先
+  app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  assert.equal(app.progress.hasHonor(), true);
+  scene.debug.setLevel(3);
+  scene.debug.loadFen('4k4/9/9/9/9/4r4/9/9/9/4K4 w - - 0 1');
+  for (let i = 0; i < 230; i += 1) game.step(1 / 60);
+  assert.ok(scene.debug.footerInfo().text.includes('解将'), '悔棋之约生效时被将提示也不得被挡住');
+  // 不将军时恢复常驻文案
+  scene.debug.loadFen(INITIAL_FEN);
+  game.step(1 / 60);
+  assert.equal(scene.debug.footerInfo().text, '落子无悔 · 「重开」需二次确认');
+});
+
+test('v1.5-A 将军提示文案：对方被将说「将军！」，我方被将说「你被将军」', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  // 我方被将：黑车 a5→e5 将红帅 e1
+  scene.debug.loadFen('4k4/9/9/9/9/r8/9/9/9/4K4 b - - 0 1');
+  assert.equal(scene.debug.playUserMove(45, 49), true);
+  assert.equal(scene.debug.status().inCheck, true);
+  assert.ok(scene.debug.toastInfo().text.includes('你被将军'), '我方被将文案: ' + scene.debug.toastInfo().text);
+  // 我方将军：红车 a5→e5 将黑将 e10
+  scene.debug.loadFen('4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1');
+  assert.equal(scene.debug.playUserMove(45, 49), true);
+  assert.equal(scene.debug.toastInfo().text, '将军！');
+});
+
+test('v1.5-A 悔棋之约生效时的开局提示不误导（不再写「1-3 阶可悔棋」）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setGuideSeen(true);
+  scene.debug.setLevel(3);
+  scene.debug.loadFen(INITIAL_FEN);
+  for (let i = 0; i < 230; i += 1) game.step(1 / 60); // 过开场格言
+  assert.equal(scene.debug.honorInfo().active, true);
+  const hintLines = scene.debug.openingHintInfo().lines;
+  assert.ok(hintLines.some((line) => line.includes('悔棋之约已生效')), '开局提示应提示悔棋之约已生效: ' + JSON.stringify(hintLines));
+  assert.ok(!hintLines.join('').includes('1-3 阶可悔棋'), '不得再写与「重开」矛盾的 1-3 阶可悔棋');
+  assert.equal(scene.debug.footerInfo().text, '落子无悔 · 「重开」需二次确认');
+});
+
+test('v1.5-A 和棋看棋谱时不自动弹「本局收获」，收起后恢复', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setGuideSeen(true);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(64, 67);
+  scene.debug.playUserMove(1, 20);
+  scene.debug.finish('draw', true, 'repetition'); // 首次和棋会解锁成就 → resultExt.rewards 非空
+  assert.ok(scene.debug.resultInfo().movesCount === 2);
+  assert.equal(scene.debug.openRecord(), true);
+  for (let i = 0; i < 200; i += 1) game.step(1 / 60); // 3.3s，超过 rewardAutoT 2.2s
+  assert.equal(scene.debug.rewardInfo().open, false, '看棋谱时不应自动弹出收获浮层');
+  scene.debug.closeRecord();
+  for (let i = 0; i < 200; i += 1) game.step(1 / 60);
+  assert.equal(scene.debug.rewardInfo().open, true, '收起棋谱后应恢复自动弹出收获');
+});

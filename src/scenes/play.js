@@ -434,7 +434,9 @@ export function createPlayScene(game) {
     if (givesCheck) {
       frame.notify('check', { side: pos.turn });
       app.audio.play('check');
-      say('将军！', 1.4);
+      // v1.5-A：区分「我方被将」与「我方将士对方」，玩家一眼知道该谁解将
+      if (pos.turn === 'red') say('你被将军，请解将', 1.9);
+      else say('将军！', 1.4);
     }
 
     const status = getGameStatus(pos);
@@ -1248,7 +1250,8 @@ export function createPlayScene(game) {
         tickCeremonySfx();
         if (rewardsOpen) {
           rewardT += dt;
-        } else if (rewardAutoT > 0) {
+        } else if (rewardAutoT > 0 && !recordOpen) {
+          // 看棋谱期间不弹「本局收获」，避免面板叠面板；收起棋谱后继续计时
           rewardAutoT = Math.max(0, rewardAutoT - dt);
           if (rewardAutoT === 0) openRewards();
         }
@@ -1445,10 +1448,15 @@ export function createPlayScene(game) {
     ctx.fillText(opts.title, x + 32, y + 24);
 
     // v1.5-A：移除遮挡时钟的「被将军」小胶囊；改为整卡红边强调（大气播报由 v1.5-B 战报系统接管）。
+    // 独立审计反馈：与「当前行棋方」红边几乎同色，被将时用更亮更粗的双层边区分。
     if (opts.check) {
-      ctx.strokeStyle = 'rgba(214,72,48,0.92)';
-      ctx.lineWidth = 1.8;
-      roundRect(ctx, x + 0.8, y + 0.8, w - 1.6, 28.4, 8.6);
+      ctx.strokeStyle = 'rgba(255,96,64,1)';
+      ctx.lineWidth = 2.4;
+      roundRect(ctx, x + 0.6, y + 0.6, w - 1.2, 28.8, 8.8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,186,140,0.55)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, x + 3, y + 3, w - 6, 24, 7);
       ctx.stroke();
     }
 
@@ -1566,10 +1574,18 @@ export function createPlayScene(game) {
     ctx.fillText('开局提示', 50, 484);
     ctx.fillStyle = 'rgba(200,180,140,0.78)';
     ctx.font = '9px "CJK", serif';
-    ctx.fillText('· 点击棋子选中，再点落点落子', 50, 499);
-    ctx.fillText('· 每局 3 次军师点拨 · 第 10 阶棋力讲解', 50, 514);
-    ctx.fillText(noUndoActive() ? '· 第 4 阶起落子无悔，落子前先看对方最凶的一手' : '· 1-3 阶可悔棋，走错一步还能重来', 50, 529);
+    openingHintLines().forEach((line, i) => ctx.fillText(line, 50, 499 + i * 15));
     ctx.restore();
+  }
+
+  /** 开局提示卡文案单一来源（含悔棋之约状态分支；测试/审计用）。 */
+  function openingHintLines() {
+    const undoLine = noUndoActive()
+      ? '· 第 4 阶起落子无悔，落子前先看对方最凶的一手'
+      : honorActive()
+        ? '· 悔棋之约已生效：低阶「悔棋」将变为「重开」'
+        : '· 1-3 阶可悔棋，走错一步还能重来';
+    return ['· 点击棋子选中，再点落点落子', '· 每局 3 次军师点拨 · 第 10 阶棋力讲解', undoLine];
   }
 
   function drawActions(ctx) {
@@ -1600,10 +1616,10 @@ export function createPlayScene(game) {
       if (id === 'undo') label = noUndoActive() ? '落子无悔' : (honorActive() ? '重开' : '悔棋');
       const undoTone = id === 'undo' && noUndoActive();
       if (undoTone) ctx.fillStyle = 'rgba(201,164,94,0.95)';
-      ctx.fillText(label, undoTone ? r.x + r.w / 2 + 5 : r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      ctx.fillText(label, undoTone ? r.x + r.w / 2 + 8 : r.x + r.w / 2, r.y + r.h / 2 + 0.5);
       if (undoTone) {
-        // v1.5-A：锁形小图标 + 角标「约」：让「不可悔」的语义一眼可见
-        drawLockGlyph(ctx, r.x + 11, r.y + r.h / 2, 0.9);
+        // v1.5-A：锁形小图标 + 角标「约」：让「不可悔」的语义一眼可见（图标与首字留白）
+        drawLockGlyph(ctx, r.x + 9.5, r.y + r.h / 2, 0.78);
         ctx.beginPath();
         ctx.arc(r.x + r.w - 9, r.y + 9, 6.6, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(179,39,27,0.95)';
@@ -1641,31 +1657,30 @@ export function createPlayScene(game) {
     ctx.restore();
   }
 
+  /** 页脚文案单一来源（也供 debug.footerInfo 测试）：将军应优先于「落子无悔/悔棋之约」等常驻文案。 */
+  function footerText() {
+    if (hinting) return { text: '军师推演中' + '···'.slice(0, 1 + (Math.floor(dotsT * 3) % 3)), color: 'rgba(217,164,65,0.9)' };
+    if (introT > 0.15 && profile && profile.motto) return { text: '「' + profile.motto + '」— ' + (profile.master || ''), color: 'rgba(217,164,65,0.8)' };
+    // v1.5-A 修复（独立审计 P1）：被将/将军提示必须能覆盖第 4 阶起的常驻「落子无悔」与「悔棋之约」文案。
+    if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) {
+      return pos.turn === 'red'
+        ? { text: '你正被将军，请解将', color: 'rgba(238,126,92,0.95)' }
+        : { text: '对方被将军，正在解将', color: 'rgba(217,164,65,0.9)' };
+    }
+    if (noUndoActive()) return { text: '本局落子无悔 · 想清楚再落子', color: 'rgba(217,164,65,0.72)' };
+    if (honorActive()) return { text: '落子无悔 · 「重开」需二次确认', color: 'rgba(217,164,65,0.72)' };
+    if (mode === 'thinking') return { text: '电脑正在思考…', color: 'rgba(150,132,102,0.6)' };
+    return { text: '点击棋子选中，再点落点落子', color: 'rgba(150,132,102,0.6)' };
+  }
+
   function drawFooter(ctx) {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(150,132,102,0.6)';
+    const info = footerText();
+    ctx.fillStyle = info.color;
     ctx.font = '9px "CJK", serif';
-    let text = '点击棋子选中，再点落点落子';
-    if (hinting) {
-      text = '军师推演中' + '···'.slice(0, 1 + (Math.floor(dotsT * 3) % 3));
-      ctx.fillStyle = 'rgba(217,164,65,0.9)';
-    } else if (introT > 0.15 && profile && profile.motto) {
-      text = '「' + profile.motto + '」— ' + (profile.master || '');
-      ctx.fillStyle = 'rgba(217,164,65,0.8)';
-    } else if (noUndoActive()) {
-      text = '本局落子无悔 · 想清楚再落子';
-      ctx.fillStyle = 'rgba(217,164,65,0.72)';
-    } else if (honorActive()) {
-      text = '落子无悔 · 「重开」需二次确认';
-      ctx.fillStyle = 'rgba(217,164,65,0.72)';
-    } else if (mode === 'thinking') {
-      text = '电脑正在思考…';
-    } else if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) {
-      text = '你正被将军，请解将';
-    }
     // v1.5-A：页脚上移画到底边安全区，避免被短提示 toast 压住（原 612 与 toast 586..616 重叠）
-    ctx.fillText(text, 180, 628);
+    ctx.fillText(info.text, 180, 628);
     ctx.restore();
   }
 
@@ -2586,6 +2601,9 @@ export function createPlayScene(game) {
       return recordPage;
     },
     toastInfo() { return { text: toast, ttl: toastTtl }; },
+    /** v1.5-A：页脚文案（被将提示优先级高于常驻文案；测试/审计用）。 */
+    footerInfo() { return footerText(); },
+    openingHintInfo() { return { lines: openingHintLines() }; },
     model() { return api._model(); },
   };
   api.debug = debug;

@@ -204,12 +204,15 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'game-check', title: '对局 · 被将军（无「被将军」小胶囊；整卡红边 + 页脚解将提示 + 时钟完整）',
+    name: 'game-check', title: '对局 · 被将军（无「被将军」小胶囊；高亮红边 + 页脚解将提示 + 时钟完整）',
     setup(app, game) {
       const scene = freshPlay(app, game);
-      // 第 3 阶：页脚「你正被将军，请解将」可见（第 4 阶起该位置由「落子无悔」文案占用）
-      scene.debug.setLevel(3);
-      scene.debug.loadFen(CHECK_FEN);
+      // v1.5-A 修复后：被将提示优先于「落子无悔/悔棋之约」常驻文案，第 4 阶起也可见；
+      // 场景用第 4 阶直接覆盖该优先级（存档已在 harness 里重置，无 clean5 污染）。
+      scene.debug.setGuideSeen(true);
+      scene.debug.setLevel(4);
+      // 红方被将（黑车 e5 将红帅 e1、红方行棋）：验证第 4 阶起页脚解将提示仍优先于「落子无悔」
+      scene.debug.loadFen('4k4/9/9/9/9/4r4/9/9/9/4K4 w - - 0 1');
       scene.debug.setThinking(false);
       // 推进过 3.4s 开场格言，页脚改为被将军提示（验收点：不用小胶囊也能看懂被将）
       frames(game, 210);
@@ -671,6 +674,16 @@ function scenarioList(arg) {
   return SCENARIOS.filter((s) => wanted.includes(s.name));
 }
 
+/**
+ * v1.5-A（独立审计 P1）：对局/结算类场景每次开跑前重置本地存档与「已看过引导」标记，
+ * 避免 --scenario all 时前序场景（如 seedGrowth 的 recordWin(5) 曲线触发 clean5）污染当前场景，
+ * 保证「单场景运行」与「all 运行」产物一致、可复现。
+ */
+const PLAY_SCENARIO_PREFIXES = ['game-', 'result-', 'no-undo', 'undo-', 'record-', 'hint', 'ai-thinking', 'play-', 'board-skin-', 'skin-'];
+function needsDeterministicReset(name) {
+  return PLAY_SCENARIO_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2), {
     scenario: { type: 'string', default: 'all' },
@@ -693,6 +706,10 @@ async function main() {
 
   for (const scenario of list) {
     try {
+      if (needsDeterministicReset(scenario.name)) {
+        app.progress.reset('all');
+        try { game.save.delete('guide.noUndo.v1'); } catch (err) { /* 无本地存档时忽略 */ }
+      }
       scenario.setup(app, game);
       const canvas = game.canvas;
       const png = await canvas.encode('png');

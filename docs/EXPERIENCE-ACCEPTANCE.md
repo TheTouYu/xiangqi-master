@@ -11,7 +11,7 @@
 | 状态 | 永久 snapshot 场景名 | 视觉验收标准 | 证据路径 | 自动化断言 |
 | --- | --- | --- | --- | --- |
 | 将军（我方将死对方） | `game-check-give` | **v1.5-A 现状**：走子将军触发「将军！」toast + 音效 + 将帅红雾 ring + 棋谱「!」；不与 HUD 时钟/头像框/操作区重叠。大气播报大字/抖动 = 批次 B T-04 待做（届时升级本行） | `shots/game-check-give.png` | 场景存在且出图；将军 toast/checkSide/长将接线回归单测（test/app.test.js） |
-| 被将军（对方将军我方） | `game-check` | **v1.5-A 现状**：HUD **不再有**红色「被将军」小胶囊；整卡红边 + 页脚「你正被将军，请解将」；任何元素不得盖住时钟。播报/大字 = 批次 B T-04 待做 | `shots/game-check.png` | 场景存在；hudInfo().checkChip=false；时钟完整断言 |
+| 被将军（对方将军我方） | `game-check` | **v1.5-A 现状**：HUD **不再有**红色「被将军」小胶囊；高亮双层红边 + 页脚「你正被将军，请解将」（优先级高于落子无悔/悔棋之约，第 4 阶起也可见）+ toast「你被将军，请解将」；任何元素不得盖住时钟。播报/大字 = 批次 B T-04 待做 | `shots/game-check.png` | 场景存在；footerInfo 优先级单测；场景单跑与 all 产物逐字节一致；时钟完整断言 |
 | 吃子 | `game-capture` | **v1.5-A 现状**：交叉点吃子粒子 + 信息区被吃子列表可见，不遮挡 HUD。播报「吃！」= 批次 B T-04 待做 | `shots/game-capture.png` | 场景存在且出图；吃子记录单测 |
 | 绝杀 | `game-checkmate` | **v1.5-A 现状**：将死局面/结算大卡与「将死」原因语义一致。播报「绝杀！」大字 = 批次 B T-04 待做 | `shots/game-checkmate.png` | 场景存在；终局状态单测 |
 | 和棋（三次重复） | `result-draw-repetition` | 结算大字原因「三次重复局面」+ 规则说明 + 「本局棋谱」入口；入口可打开棋谱 | `shots/result-draw-repetition.png` | reason→中文映射单测；棋谱面板开/关断言；导出/上传含 `moves` 断言 |
