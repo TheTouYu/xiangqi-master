@@ -4,6 +4,7 @@
 import { LEVEL_UNLOCK_DEFAULT } from '../config.js';
 import {
   ACHIEVEMENTS, titleFor, evaluateAchievements, evaluateCosmetics, cosmeticDefs, cosmeticDef,
+  nextCosmetic,
 } from './cosmetics.js';
 import {
   defaultPlayer, applyResult, playerLabel, recommendLevel, formText, opponentRating,
@@ -113,16 +114,19 @@ function sanitizeCosmetics(raw) {
   owned.add('board.wood');
   owned.add('piece.ivory');
   owned.add('frame.simple');
+  owned.add('fx.flash');
   const eq = plainObject(src.equipped);
   const boardDef = cosmeticDef(eq.board);
   const pieceDef = cosmeticDef(eq.pieces);
   const frameDef = cosmeticDef(eq.frame);
+  const effectDef = cosmeticDef(eq.effect);
   return {
     owned: Array.from(owned),
     equipped: {
       board: boardDef && boardDef.type === 'board' && owned.has(eq.board) ? eq.board : 'board.wood',
       pieces: pieceDef && pieceDef.type === 'pieces' && owned.has(eq.pieces) ? eq.pieces : 'piece.ivory',
       frame: frameDef && frameDef.type === 'frame' && owned.has(eq.frame) ? eq.frame : 'frame.simple',
+      effect: effectDef && effectDef.type === 'effect' && owned.has(eq.effect) ? eq.effect : 'fx.flash',
     },
   };
 }
@@ -167,6 +171,11 @@ function defaultStats() {
     draws: 0,
     daily: { lastWinDay: '', streak: 0, totalFirstWins: 0 },
     restarts: 0,
+    // v1.5-B（契约 §16.4）：战报/特效里程碑统计（外观解锁条件用；只展示，不影响棋局）
+    capturesTotal: 0,
+    matesTotal: 0,
+    cleanWins: 0,
+    checkComebackWins: 0,
   };
 }
 
@@ -174,7 +183,7 @@ function sanitize(raw) {
   const src = plainObject(raw);
   const stats = defaultStats();
   const s = plainObject(src.stats);
-  for (const key of ['winStreak', 'maxWinStreak', 'noHintWins', 'noUndoWins', 'quickMateWins', 'totalUndo', 'totalHint', 'draws', 'restarts']) {
+  for (const key of ['winStreak', 'maxWinStreak', 'noHintWins', 'noUndoWins', 'quickMateWins', 'totalUndo', 'totalHint', 'draws', 'restarts', 'capturesTotal', 'matesTotal', 'cleanWins', 'checkComebackWins']) {
     stats[key] = Math.max(0, int(s[key], 0));
   }
   stats.clean5 = !!s.clean5;
@@ -216,6 +225,7 @@ function sanitize(raw) {
   seen.cosmetics['board.wood'] = seen.cosmetics['board.wood'] || 1;
   seen.cosmetics['piece.ivory'] = seen.cosmetics['piece.ivory'] || 1;
   seen.cosmetics['frame.simple'] = seen.cosmetics['frame.simple'] || 1;
+  seen.cosmetics['fx.flash'] = seen.cosmetics['fx.flash'] || 1;
   return {
     schemaVersion: SCHEMA,
     unlocked: clampInt(src.unlocked, 1, TOTAL, LEVEL_UNLOCK_DEFAULT),
@@ -327,6 +337,11 @@ export function createProgress(game) {
       dailyWins: (state.stats.daily && state.stats.daily.totalFirstWins) || 0,
       dailyFirstWin: false,
       achievements: { ...state.achievements },
+      // v1.5-B：特效/外观里程碑条件（见 cosmetics.js conditionMet 的 stat 分支）
+      capturesTotal: state.stats.capturesTotal || 0,
+      matesTotal: state.stats.matesTotal || 0,
+      cleanWins: state.stats.cleanWins || 0,
+      checkComebackWins: state.stats.checkComebackWins || 0,
     }, extra || {});
   }
 
@@ -499,6 +514,10 @@ export function createProgress(game) {
       const plies = Math.max(0, int(record.plies, 0));
       const seconds = Math.max(0, Number(record.seconds) || 0);
       const moves = sanitizeMoves(record.moves);
+      // v1.5-B（契约 §16.4）：本局战报里程碑（仅用于外观解锁；缺省按 0/false）
+      const captures = Math.max(0, int(record.captures, 0));
+      const mateDelivered = !!record.mateDelivered;
+      const checked = Math.max(0, int(record.checked, 0));
       const prevTitle = titleFor(api.clearedCount());
       const prevUnlocked = state.unlocked;
       const firstClear = kind === 'win' && !state.wins[levelId];
@@ -525,12 +544,20 @@ export function createProgress(game) {
         if (undo === 0) st.noUndoWins = (st.noUndoWins || 0) + 1;
         if (plies > 0 && plies <= 20) st.quickMateWins = (st.quickMateWins || 0) + 1;
         if (levelId === 5 && hint === 0 && undo === 0) st.clean5 = true;
+        // v1.5-B：无提示且无悔棋的胜局（夜弈星河/特效里程碑条件）
+        if (hint === 0 && undo === 0) st.cleanWins = (st.cleanWins || 0) + 1;
+        // v1.5-B：将死/困毙对手（金印条件）
+        if (mateDelivered) st.matesTotal = (st.matesTotal || 0) + 1;
+        // v1.5-B：单局被将军 ≥10 次后反杀（涟漪条件）
+        if (checked >= 10) st.checkComebackWins = (st.checkComebackWins || 0) + 1;
       } else {
         st.winStreak = 0;
         if (kind === 'draw') st.draws = (st.draws || 0) + 1;
       }
       st.totalUndo = (st.totalUndo || 0) + undo;
       st.totalHint = (st.totalHint || 0) + hint;
+      // v1.5-B：累计吃子（墨溅条件；胜/负/和都累计）
+      st.capturesTotal = (st.capturesTotal || 0) + captures;
 
       const day = typeof record.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(record.day) ? record.day : dateKey(ts);
       const daily = applyDaily(kind, day);
@@ -645,6 +672,14 @@ export function createProgress(game) {
       return true;
     },
     isCosmeticOwned(id) { return state.cosmetics.owned.indexOf(id) >= 0; },
+    /** v1.5-B：下一件未拥有外观 + 达标进度（收藏页/结算「下一件外观」进度条）；全收集返回 null。 */
+    nextCosmetic() {
+      return nextCosmetic(buildSnapshot(), state.cosmetics.owned);
+    },
+    /** v1.5-B：当前已达标但尚未发放的外观件数（单局最多 1 件，其余留待后续对局）。只展示用。 */
+    cosmeticBacklog() {
+      return evaluateCosmetics(buildSnapshot(), state.cosmetics.owned, { max: 99 }).length;
+    },
 
     // ---- 成就 ----
     achievementState() { return api.achievementList(); },
@@ -692,7 +727,7 @@ export function createProgress(game) {
         state.achievements = {};
         state.cosmeticAt = {};
         state.masterAt = {};
-        state.seen = { achievements: {}, cosmetics: { 'board.wood': 1, 'piece.ivory': 1, 'frame.simple': 1 }, masters: {} };
+        state.seen = { achievements: {}, cosmetics: { 'board.wood': 1, 'piece.ivory': 1, 'frame.simple': 1, 'fx.flash': 1 }, masters: {} };
         state.cosmetics = sanitizeCosmetics(null);
       }
       dirty = true;

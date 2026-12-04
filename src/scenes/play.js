@@ -13,8 +13,13 @@ import { getLevel, LEVELS } from '../ai/index.js';
 import { HINT_LEVEL_ID } from '../ai/levels.js';
 import { createFrameRenderer } from '../render/frame.js';
 import { boardSkinById, pieceSkinById } from '../render/skins.js';
-import { drawCoachPanel } from '../render/coach-panel.js';
+import { drawCoachPanel, coachReplayRect } from '../render/coach-panel.js';
 import { drawAvatarFrameMini } from '../render/avatar-frames.js';
+import {
+  createBattleFx, setBattleReduced, setBattleEffect, pushBattleFx, updateBattleFx,
+  battleShakeOffset, drawBattleFx, battleFxInfo,
+} from '../render/battle-fx.js';
+import { drawForecastLayer, revealStepCount, normalizeForecastSteps } from '../render/forecast-layer.js';
 
 const CLOCK_RED_START = 0;
 // v1.5-A：第 4 阶「落子无悔」首次说明卡只弹一次（持久化，可在设置关闭）。
@@ -28,6 +33,15 @@ const RESULT_REASONS = {
   stalemate: { title: '困毙', text: '无子可动 · 按规则判负', prominent: false },
   resign: { title: '认输', text: '', prominent: false },
   debug: { title: '调试结算', text: '', prominent: false },
+};
+
+// v1.5-B（契约 §16.5）：可播报的「吃大子」类型：马/车/炮（吃士相兵不播报，避免刷屏）
+const BIG_CAPTURE_TYPES = [4, 5, 6];
+// 和棋播报小字（与结算原因文案同源语义，但战报只播大方向）
+const BATTLE_DRAW_TEXT = {
+  repetition: '三次重复局面',
+  move50: '自然限着已满',
+  longcheck: '长将判负',
 };
 
 function fmtClock(seconds) {
@@ -83,6 +97,11 @@ export function createPlayScene(game) {
   let hinting = false;
   let coach = null;
   let coachT = 0;
+  // v1.5-B：战报大字/特效/抖动状态机（render/battle-fx.js）+ 军师推演层状态
+  let battleFx = createBattleFx();
+  let resultAnnounceDelay = 0; // 终局战报（绝杀/和棋）先播报，结算卡延迟入场
+  let checkedCount = 0; // 本局玩家被将军次数（涟漪皮肤/数据里程碑用，只统计）
+  let forecastForced = null; // 推演层固定揭示步数（快照/测试确定性；null=时间驱动）
   let toast = '';
   let toastTtl = 0;
   let overlayT = 0;
@@ -184,6 +203,55 @@ export function createPlayScene(game) {
       if (eq && typeof eq.frame === 'string' && eq.frame) return eq.frame;
     } catch (err) { /* 回退默认 */ }
     return 'frame.simple';
+  }
+
+  /** v1.5-B：对局动效开关（设置 motion=false 时减弱动态效果：无抖动、粒子减量、推演静态）。 */
+  function motionOn() {
+    return !(app.settings && app.settings.motion === false);
+  }
+
+  /** v1.5-B：已装备特效皮肤 id（战报播报样式；旧档/异常回退默认「闪击」）。 */
+  function equippedEffectId() {
+    try {
+      const eq = app.progress && app.progress.cosmetics && app.progress.cosmetics.equipped;
+      if (eq && typeof eq.effect === 'string' && eq.effect) return eq.effect;
+    } catch (err) { /* 回退默认 */ }
+    return 'fx.flash';
+  }
+
+  /** 把「设置动效 + 已装备特效」同步给战报状态机（每帧调用成本极低，换设置/换皮肤立即生效）。 */
+  function syncBattleFxSettings() {
+    setBattleReduced(battleFx, !motionOn());
+    setBattleEffect(battleFx, equippedEffectId());
+  }
+
+  /** v1.5-B：战报播报（只加视觉，不改变对局逻辑；终局/将/吃大子三档优先级）。 */
+  function announceMove(info) {
+    const { captured, givesCheck, status, draw, moverSide } = info;
+    syncBattleFxSettings();
+    if (status && (status.status === 'checkmate' || status.status === 'stalemate')) {
+      resultAnnounceDelay = 0.62; // 先让「绝杀！」播报 0.62s，结算大卡再入场
+      pushBattleFx(battleFx, { kind: 'mate' });
+      return;
+    }
+    if (draw) {
+      if (!draw.winner) {
+        resultAnnounceDelay = 0.62;
+        pushBattleFx(battleFx, { kind: 'draw', reasonText: BATTLE_DRAW_TEXT[draw.reason] || '' });
+      }
+      return;
+    }
+    if (givesCheck) {
+      pushBattleFx(battleFx, { kind: pos.turn === 'red' ? 'check-take' : 'check-give' });
+      return;
+    }
+    if (captured && BIG_CAPTURE_TYPES.indexOf(Math.abs(captured)) >= 0) {
+      let label = '';
+      try { label = pieceLabel(captured) || ''; } catch (err) { label = ''; }
+      pushBattleFx(battleFx, moverSide === 'red'
+        ? { kind: 'capture', label }
+        : { kind: 'capture-taken', label });
+    }
   }
 
   /** v1.5-A：首次进入第 4 阶+ 是否弹「棋士之约」说明卡（一次为止，设置可关）。 */
@@ -294,6 +362,11 @@ export function createPlayScene(game) {
     recordOpen = false;
     recordPage = 0;
     equippedFrame = equippedFrameId();
+    battleFx = createBattleFx();
+    resultAnnounceDelay = 0;
+    checkedCount = 0;
+    forecastForced = null;
+    syncBattleFxSettings();
     frame.reset();
     if (noUndoActive()) {
       if (shouldShowGuide()) {
@@ -309,7 +382,8 @@ export function createPlayScene(game) {
     if (mode === 'over') return;
     mode = 'over';
     overlayT = 0;
-    ceremonyT = 0;
+    // v1.5-B：终局战报（绝杀/和棋）先播 0.62s，结算仪式延迟入场，避免大字与落印重叠
+    ceremonyT = -(resultAnnounceDelay || 0);
     ceremonySfx = {};
     app.ai.cancel();
     aiToken += 1;
@@ -354,6 +428,10 @@ export function createPlayScene(game) {
       day: typeof app.today === 'function' ? app.today() : undefined,
       // v1.5-A 数据通道：逐手中文记谱（无个人信息），供结算复盘/导出/上传复核。
       moves: moveLog.map((m) => m.notation),
+      // v1.5-B（契约 §16.4/§16.5）：战报里程碑数据（只用于外观解锁，不影响棋局）
+      captures: capturedByRed.length,
+      mateDelivered: kind === 'win' && (reason === 'checkmate' || reason === 'stalemate'),
+      checked: checkedCount,
     });
     result.unlockedLevel = rec.unlockedLevel || null;
     resultExt = {
@@ -373,6 +451,9 @@ export function createPlayScene(game) {
     const rewards = buildRewards(rec);
     resultExt.rewards = rewards;
     resultExt.rewardsSeen = false;
+    // v1.5-B：单局最多解锁 1 件外观；其余达标件留待后续对局。结算展示「下一件外观」进度。
+    try { resultExt.nextCosmetic = app.progress.nextCosmetic(); } catch (err) { resultExt.nextCosmetic = null; }
+    try { resultExt.cosmeticsQueued = app.progress.cosmeticBacklog ? app.progress.cosmeticBacklog() : 0; } catch (err) { resultExt.cosmeticsQueued = 0; }
     honorEarnedThisGame = !!(rec.achievements || []).some((a) => a.id === 'clean5');
     resultExt.honorEarned = honorEarnedThisGame;
     rewardsOpen = false;
@@ -414,10 +495,12 @@ export function createPlayScene(game) {
     // v1.5-A 修复：applyMove 后 pos.turn 已是「被将方」，原来的 opposite(pos.turn) 指向走子方，
     // 合法着法下恒为 false —— 导致将军 toast/音效/棋谱「!」/长将判负（historyChecks）全链路失效。
     const givesCheck = isInCheck(pos, pos.turn);
+    if (givesCheck && pos.turn === 'red') checkedCount += 1; // v1.5-B：本局被将军次数（涟漪条件）
     historyChecks.push(givesCheck);
     moveLog.push({ side: moverSide, notation, check: givesCheck, from, to, captured });
     coach = null;
     coachT = 0;
+    forecastForced = null;
     hint = null;
 
     if (captured) {
@@ -442,6 +525,8 @@ export function createPlayScene(game) {
     const status = getGameStatus(pos);
     const draw = detectDraw(pos, historyKeys, historyChecks);
     outcome = { status: status.status, winner: status.winner, draw };
+    // v1.5-B：战报播报（绝杀/和棋/将军/吃大子；在结算状态落定后按优先级只播一条）
+    announceMove({ captured, givesCheck, status, draw, moverSide });
     if (status.status === 'checkmate') {
       finishGame(status.winner === 'red' ? 'win' : 'lose', 'checkmate');
       return true;
@@ -548,6 +633,7 @@ export function createPlayScene(game) {
     moveLog.length = snap.logLen;
     outcome = { status: 'playing', winner: null };
     hint = null;
+    forecastForced = null;
     undoCount += 1;
     app.audio.play('click');
     say('已悔棋', 1.2);
@@ -562,6 +648,7 @@ export function createPlayScene(game) {
     hinting = true;
     coach = null;
     coachT = 0;
+    forecastForced = null;
     hint = null;
     say('军师推演中…', 3.2);
     app.audio.play('click');
@@ -667,6 +754,8 @@ export function createPlayScene(game) {
 
   function afterOverlayTap(x, y) {
     if (!result) return;
+    // v1.5-B：终局战报延迟入场期间，结算按钮尚未可见，不接受点击（防误触）
+    if (ceremonyT < 0.12) return;
     for (const chip of feedbackChips()) {
       if (hit(chip.rect, x, y)) {
         chooseFeedback(chip.id);
@@ -1072,7 +1161,30 @@ export function createPlayScene(game) {
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(185,166,132,0.85)';
       ctx.font = '9px "CJK", serif';
-      ctx.fillText('另 ' + (items.length - rects.length) + ' 项已收入棋缘', 180, 372);
+      ctx.fillText('另 ' + (items.length - rects.length) + ' 项已收入棋缘', 180, 358);
+    }
+
+    // v1.5-B（契约 §16.4/§16.5）：单局最多解锁 1 件外观 → 展示「下一件外观」进度条。
+    // 布局：卡片区 122..354（3 张）→ 另 +N 项 358 → 预览区 378..424 → 进度条放 440（有悔棋之约时 464）→ 主按钮 480。
+    const nextCos = resultExt ? resultExt.nextCosmetic : null;
+    if (nextCos) {
+      const textY = honorEarnedThisGame ? 464 : 440;
+      const barY = textY + 6;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(200,180,140,0.92)';
+      ctx.font = '9px "CJK", serif';
+      const ratioText = nextCos.need > 0 ? '  ' + nextCos.have + '/' + nextCos.need : '';
+      ctx.fillText('下一件外观 · ' + nextCos.name + ratioText, 180, textY);
+      const barX = 60;
+      const barW = 240;
+      ctx.fillStyle = 'rgba(217,164,65,0.16)';
+      roundRect(ctx, barX, barY, barW, 4, 2);
+      ctx.fill();
+      const fillW = Math.max(3, barW * Math.max(0, Math.min(1, Number(nextCos.ratio) || 0)));
+      ctx.fillStyle = '#e8bc70';
+      roundRect(ctx, barX, barY, fillW, 4, 2);
+      ctx.fill();
     }
 
     if (rewardPreview) {
@@ -1198,6 +1310,14 @@ export function createPlayScene(game) {
     targets = [];
   }
 
+  /** v1.5-B：重播军师推演（①→②→③ 重新依次点亮；关闭动效时静态全显）。 */
+  function replayForecast() {
+    if (!coach) return false;
+    coachT = 0;
+    forecastForced = null;
+    return true;
+  }
+
   function handleTap(x, y) {
     // v1.5-A：首次规则说明卡 / 落子无悔说明面板：任意点击关闭（点「知道了」也走这里）
     if (guideOpen) { dismissGuide(); return; }
@@ -1209,11 +1329,15 @@ export function createPlayScene(game) {
       return;
     }
     if (mode === 'confirm') { afterConfirmTap(x, y); return; }
-    // 军师点拨面板：点面板任意处收起（点棋盘仍可正常落子）
+    // 军师点拨面板：点「重播」重放推演；点面板收起；点棋盘正常落子
     if (coach) {
+      let replay = null;
+      try { replay = coachReplayRect ? coachReplayRect() : null; } catch (err) { replay = null; }
+      if (replay && hit(replay, x, y) && replayForecast()) { app.audio.play('click'); return; }
       const inPanel = y >= 442;
       coach = null;
       coachT = 0;
+      forecastForced = null;
       if (hint) hint.ttl = Math.min(hint.ttl, 4);
       if (inPanel) { app.audio.play('click'); return; }
     }
@@ -1262,6 +1386,8 @@ export function createPlayScene(game) {
         anim.elapsed += dt;
         if (anim.elapsed >= anim.duration + 0.02) anim = null;
       }
+      updateBattleFx(battleFx, dt);
+      syncBattleFxSettings();
       frame.update(dt, api._model());
       if (game.input.wasPressed('Escape')) {
         if (mode === 'confirm') closeConfirm();
@@ -1284,10 +1410,35 @@ export function createPlayScene(game) {
     draw(r) {
       const ctx = r.ctx;
       if (!ctx) return;
+      syncBattleFxSettings();
+      // v1.5-B：战报抖动只作用于「世界层」（背景/HUD/棋盘/信息区），弹层与战报大字保持稳定可读。
+      const shake = battleShakeOffset(battleFx);
+      const shaking = !!(shake && (shake.x || shake.y || shake.rot));
+      if (shaking) {
+        ctx.save();
+        ctx.translate(shake.x, shake.y);
+        if (shake.rot) {
+          ctx.translate(VIEW.width / 2, VIEW.height / 2);
+          ctx.rotate(shake.rot);
+          ctx.translate(-VIEW.width / 2, -VIEW.height / 2);
+        }
+      }
       drawBackground(ctx);
       drawHud(ctx);
       frame.draw(r, api._model());
-      drawHintOverlay(ctx);
+      // v1.5-B 军师推演：lesson.steps 存在时画 ①②③ 双方推演层（含第 1 步箭头），替代旧单箭头
+      const coachSteps = coach ? normalizeForecastSteps(coach.steps) : [];
+      if (coachSteps.length) {
+        drawForecastLayer(ctx, {
+          steps: coachSteps,
+          revealT: coachT,
+          reduced: !motionOn(),
+          forced: forecastForced,
+          alpha: hint && hint.ttl > 0 ? Math.min(1, hint.ttl * 1.5) : 1,
+        });
+      } else {
+        drawHintOverlay(ctx);
+      }
       // v1.4 军师点拨：面板展开时占据底部信息区（不遮棋盘），点任意处收起。
       const coachOpen = !!coach && mode !== 'over' && !rewardsOpen;
       if (coachOpen) drawCoachPanel(ctx, { lesson: coach, remaining: hintUses, t: game.time, enterT: coachT });
@@ -1297,12 +1448,16 @@ export function createPlayScene(game) {
         drawFooter(ctx);
       }
       if (toastTtl > 0 && !coachOpen) drawToast(ctx);
+      if (shaking) ctx.restore();
+      // 弹层不参与抖动，保持稳定可读
       if (mode === 'confirm' && confirm) drawConfirm(ctx);
       if (mode === 'over' && result) drawResult(ctx);
       if (rewardsOpen) drawRewardOverlay(ctx);
       if (recordOpen) drawRecordPanel(ctx);
       if (guideOpen) drawGuideCard(ctx);
       if (helpOpen) drawHelpPanel(ctx);
+      // v1.5-B：战报大字/特效永远最上层（高于结算/收获弹层），1.15s 后自动消失
+      drawBattleFx(ctx, battleFx);
     },
   };
 
@@ -2441,6 +2596,8 @@ export function createPlayScene(game) {
         ceremonyT,
         rewards: (ext.rewards || []).map((r) => ({ type: r.type, id: r.id, name: r.name, equipped: !!r.equipped })),
         rewardsOpen,
+        nextCosmetic: ext.nextCosmetic || null,
+        cosmeticsQueued: ext.cosmeticsQueued || 0,
         honorActive: honorActive(),
         honorEarned: honorEarnedThisGame,
         suggestLevel: (function () { const s = lossSuggestion(); return s ? s.levelId : null; })(),
@@ -2469,6 +2626,9 @@ export function createPlayScene(game) {
         primary: Object.assign({}, REWARD_PRIMARY),
         secondary: Object.assign({}, REWARD_SECONDARY),
         collectionTab: collectionTabForRewards(),
+        // v1.5-B：单局最多解锁 1 件外观；nextCosmetic 为「下一件外观」进度（全收集为 null）
+        nextCosmetic: resultExt ? resultExt.nextCosmetic : null,
+        cosmeticsQueued: resultExt ? resultExt.cosmeticsQueued || 0 : 0,
       };
     },
     openRewards() { return openRewards(); },
@@ -2543,9 +2703,70 @@ export function createPlayScene(game) {
         noUndo: noUndoActive(),
         honorActive: honorActive(),
         checkChip: false,
+        motion: motionOn(),
+        // v1.5-B：战报特效皮肤（只展示）
+        effect: equippedEffectId(),
         clockRed: fmtClock(clock.red),
         clockBlack: fmtClock(clock.black),
       };
+    },
+    /** v1.5-B：战报状态（大字/队列/抖动/动效/特效皮肤），快照与 E2E 用。 */
+    battleInfo() {
+      syncBattleFxSettings();
+      const info = battleFxInfo(battleFx);
+      return {
+        active: info.active ? { kind: info.active.kind, big: info.active.big, small: info.active.small, ttl: info.active.ttl } : null,
+        queue: info.queue,
+        reduced: info.reduced,
+        effect: info.effect,
+        shake: battleShakeOffset(battleFx),
+      };
+    },
+    /** v1.5-B：确定性注入一条战报（快照用；不依赖真实对局时序）。 */
+    battleFx(kind, opts) {
+      const options = opts && typeof opts === 'object' ? opts : {};
+      syncBattleFxSettings();
+      if (options.clear) battleFx = createBattleFx();
+      syncBattleFxSettings();
+      return pushBattleFx(battleFx, {
+        kind,
+        label: options.label,
+        reasonText: options.reasonText,
+        effect: options.effect,
+      });
+    },
+    battleClear() { battleFx = createBattleFx(); syncBattleFxSettings(); return true; },
+    /** v1.5-B：军师推演层状态（③ 步数/揭示进度/重播与收起热区）。 */
+    forecastInfo() {
+      const steps = coach ? normalizeForecastSteps(coach.steps) : [];
+      let replay = null;
+      try { replay = coachReplayRect ? Object.assign({}, coachReplayRect()) : null; } catch (err) { replay = null; }
+      const reveal = forecastForced != null
+        ? forecastForced
+        : revealStepCount(coachT, { reduced: !motionOn() });
+      return {
+        steps: steps.length,
+        reveal,
+        forced: forecastForced,
+        reduced: !motionOn(),
+        title: coach ? '军师推演 · 3 步' : null,
+        replay,
+        dismiss: coach ? Object.assign({}, { x: 306, y: 452, w: 34, h: 34 }) : null,
+        stepsData: steps.map((s) => ({ side: s.side, from: s.from, to: s.to, notation: s.notation, captured: s.captured, capturedLabel: s.capturedLabel, check: s.check, mate: s.mate })),
+      };
+    },
+    /** v1.5-B：固定推演揭示步数（0-3；null=恢复时间驱动）。快照用。 */
+    setForecastReveal(n) {
+      if (n === null || n === undefined) { forecastForced = null; return null; }
+      const v = Math.floor(Number(n));
+      forecastForced = Number.isFinite(v) ? Math.max(0, Math.min(3, v)) : null;
+      return forecastForced;
+    },
+    replayForecast() { return replayForecast(); },
+    /** v1.5-B：特效皮肤状态（已装备 vs 战报当前实际使用）。 */
+    effectInfo() {
+      syncBattleFxSettings();
+      return { equipped: equippedEffectId(), applied: battleFxInfo(battleFx).effect, motion: motionOn() };
     },
     /** v1.5-A：首次说明卡/落子无悔说明面板/棋谱入口状态。 */
     guideInfo() {

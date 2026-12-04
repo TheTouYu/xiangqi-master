@@ -1,6 +1,7 @@
-// src/game/settings.js — 本地设置：音效 / AI 复盘成长开关 / 今日手风显示 / 悔棋之约 / 对局指引。
-// 默认：音效开、AI 成长开（L4 起生效，L1-L3 不学习）、今日手风显示开、悔棋之约开、对局指引开。
-// 全部可关，纯本地。v3 增量：honor（悔棋之约：低阶悔棋化为重开）与 guide（首次规则说明卡）。
+// src/game/settings.js — 本地设置：音效 / AI 复盘成长开关 / 今日手风显示 / 悔棋之约 / 对局指引 / 对局动效。
+// 默认：音效开、AI 成长开（L4 起生效，L1-L3 不学习）、今日手风显示开、悔棋之约开、对局指引开、对局动效开。
+// 全部可关，纯本地。v3 增量：honor（悔棋之约：低阶悔棋化为重开）、guide（首次规则说明卡）、
+// motion（v1.5-B 对局动效：关闭 = 减弱动态效果：战报不抖动、粒子减量、推演静态展示）。
 const KEY = 'settings.v3';
 const LEGACY = 'settings.v2';
 const LEGACY2 = 'settings.v1';
@@ -13,6 +14,7 @@ function sanitize(raw) {
     mood: src.mood !== false,
     honor: src.honor !== false,
     guide: src.guide !== false,
+    motion: src.motion !== false,
   };
 }
 
@@ -38,6 +40,7 @@ export function createSettings(game) {
     get mood() { return state.mood; },
     get honor() { return state.honor; },
     get guide() { return state.guide; },
+    get motion() { return state.motion; },
     setSound(on) {
       state.sound = !!on;
       flush();
@@ -54,6 +57,9 @@ export function createSettings(game) {
     /** v1.5 对局指引：首次进入新规则（第 4 阶落子无悔）时弹一张说明卡。 */
     setGuide(on) { state.guide = !!on; flush(); return state.guide; },
     toggleGuide() { api.setGuide(!state.guide); return state.guide; },
+    /** v1.5-B 对局动效：关闭 = 减弱动态效果（战报无抖动、粒子减量、推演直接静态全显）。 */
+    setMotion(on) { state.motion = !!on; flush(); return state.motion; },
+    toggleMotion() { api.setMotion(!state.motion); return state.motion; },
     flush,
   };
   if (game.audio) game.audio.setMuted(!state.sound);
