@@ -2265,6 +2265,10 @@ export function createPlayScene(game) {
         const names = cos.slice(0, 2).map((c) => c.name).join(' / ');
         ctx.fillText('新外观 · ' + names + (cos.length > 2 ? ' 等' + cos.length + '件' : ''), 180, 408 + infoShift);
       }
+      // v1.5-A：prominent 原因（和棋/长将）把上方内容下移后，尾行不能跟着 infoShift 下移，
+      // 否则会与「这局难度如何？」(y=438) 重叠（长将判负负局暴露）。没有成就行时尾行放在 410，
+      // 有成就行时放在成就块下方 424；非 prominent 保持原 424。
+      const tailY = prominent ? (ach.length ? 424 : 410) : 424;
       if (ext.review) {
         const r = ext.review;
         ctx.textAlign = 'center';
@@ -2274,17 +2278,17 @@ export function createPlayScene(game) {
         const line = motif
           ? '他复盘了本局 · 记住了你的「' + motif + '」'
           : '他复盘了本局 · 下一局会换一条谱';
-        ctx.fillText(line, 180, 424 + infoShift);
+        ctx.fillText(line, 180, tailY);
       } else if (profile && profile.growth && profile.growth.reviews > 0) {
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(139,122,94,0.85)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('这位棋士已复盘 ' + profile.growth.reviews + ' 次你的赢法', 180, 424 + infoShift);
+        ctx.fillText('这位棋士已复盘 ' + profile.growth.reviews + ' 次你的赢法', 180, tailY);
       } else if (!ach.length && !cos.length) {
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(139,122,94,0.8)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('本局已记入棋力档案与对局历史', 180, 424 + infoShift);
+        ctx.fillText('本局已记入棋力档案与对局历史', 180, tailY);
       }
       ctx.restore();
     }
