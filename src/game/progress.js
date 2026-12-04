@@ -14,6 +14,9 @@ const LEGACY = 'progress.v1';
 const TOTAL = 10;
 const HISTORY_MAX = 100;
 const SCHEMA = 2;
+// v1.5-A：逐手棋谱只随对局历史存最近若干局，控制 localStorage 体积（导出/复核够用）。
+const MOVES_MAX = 200;
+const MOVES_KEEP_GAMES = 20;
 
 function int(v, fallback = 0) {
   const n = Math.floor(Number(v));
@@ -57,6 +60,20 @@ function sanitizeCountMap(raw) {
   return out;
 }
 
+/** v1.5-A：逐手中文记谱（可选，无个人信息）。只保留字符串，单局最多 MOVES_MAX 手。 */
+function sanitizeMoves(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const value of raw) {
+    if (typeof value !== 'string') continue;
+    const text = value.trim().slice(0, 16);
+    if (!text) continue;
+    out.push(text);
+    if (out.length >= MOVES_MAX) break;
+  }
+  return out.length ? out : null;
+}
+
 function sanitizeHistory(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -64,7 +81,7 @@ function sanitizeHistory(raw) {
     if (!item || typeof item !== 'object') continue;
     const kind = item.k === 'win' || item.k === 'lose' || item.k === 'draw' ? item.k : null;
     if (!kind) continue;
-    out.push({
+    const entry = {
       t: int(item.t, 0),
       l: clampInt(item.l, 1, TOTAL, 1),
       k: kind,
@@ -75,7 +92,10 @@ function sanitizeHistory(raw) {
       h: Math.max(0, int(item.h, 0)),
       fb: item.fb === 'tooHard' || item.fb === 'justRight' || item.fb === 'tooEasy' ? item.fb : null,
       rt: int(item.rt, 0),
-    });
+    };
+    const moves = sanitizeMoves(item.moves);
+    if (moves) entry.moves = moves;
+    out.push(entry);
   }
   return out;
 }
@@ -478,6 +498,7 @@ export function createProgress(game) {
       const hint = Math.max(0, int(record.hint, 0));
       const plies = Math.max(0, int(record.plies, 0));
       const seconds = Math.max(0, Number(record.seconds) || 0);
+      const moves = sanitizeMoves(record.moves);
       const prevTitle = titleFor(api.clearedCount());
       const prevUnlocked = state.unlocked;
       const firstClear = kind === 'win' && !state.wins[levelId];
@@ -545,8 +566,14 @@ export function createProgress(game) {
         fb: null,
         rt: ratingRes.delta,
       };
+      if (moves) entry.moves = moves;
       state.matchHistory.push(entry);
       if (state.matchHistory.length > HISTORY_MAX) state.matchHistory.splice(0, state.matchHistory.length - HISTORY_MAX);
+      // 只保留最近 MOVES_KEEP_GAMES 局的逐手棋谱，旧局删除 moves 字段（其它统计不受影响）。
+      for (let i = 0; i < state.matchHistory.length - MOVES_KEEP_GAMES; i += 1) {
+        const old = state.matchHistory[i];
+        if (old && old.moves) delete old.moves;
+      }
 
       dirty = true;
       flush();

@@ -14,8 +14,21 @@ import { HINT_LEVEL_ID } from '../ai/levels.js';
 import { createFrameRenderer } from '../render/frame.js';
 import { boardSkinById, pieceSkinById } from '../render/skins.js';
 import { drawCoachPanel } from '../render/coach-panel.js';
+import { drawAvatarFrameMini } from '../render/avatar-frames.js';
 
 const CLOCK_RED_START = 0;
+// v1.5-A：第 4 阶「落子无悔」首次说明卡只弹一次（持久化，可在设置关闭）。
+const GUIDE_KEY = 'guide.noUndo.v1';
+// v1.5-A：和棋/长将的明确原因文案（结算大卡 + 本局棋谱入口）。
+const RESULT_REASONS = {
+  repetition: { title: '三次重复局面', text: '同一局面第 3 次出现 · 按中国象棋规则判和', prominent: true },
+  move50: { title: '自然限着已满', text: '连续 60 回合未吃子 · 按规则判和', prominent: true },
+  longcheck: { title: '长将判负', text: '一方长将不变 · 按规则判负', prominent: true },
+  checkmate: { title: '将死', text: '', prominent: false },
+  stalemate: { title: '困毙', text: '无子可动 · 按规则判负', prominent: false },
+  resign: { title: '认输', text: '', prominent: false },
+  debug: { title: '调试结算', text: '', prominent: false },
+};
 
 function fmtClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -94,7 +107,29 @@ export function createPlayScene(game) {
   let rewardsAutoShown = false;
   let rewardPreview = null;
   let honorEarnedThisGame = false;
+  // v1.5-A：首次规则说明卡 / 落子无悔说明面板 / 本局棋谱 / 对局头像框
+  let guideOpen = false;
+  let guideT = 0;
+  let helpOpen = false;
+  let helpT = 0;
+  let recordOpen = false;
+  let recordPage = 0;
+  let equippedFrame = 'frame.simple';
   const REWARD_PANEL = { x: 24, y: 56, w: 312, h: 536 };
+  // 棋士之约（落子无悔）首次说明卡：半屏、金印 + 两行正向文案 + 「知道了」
+  const GUIDE_CARD = { x: 28, y: 248, w: 304, h: 284 };
+  const GUIDE_BTN = { x: 106, y: 466, w: 148, h: 40 };
+  // 落子无悔完整说明面板（点第 4 阶+ 的「落子无悔」按钮打开，替代 2 行 toast）
+  const HELP_CARD = { x: 28, y: 290, w: 304, h: 252 };
+  const HELP_BTN = { x: 106, y: 466, w: 148, h: 38 };
+  // 本局棋谱面板（和棋结算/复盘入口）：4 列 × 16 行，翻页查看
+  const RECORD_PANEL = { x: 24, y: 96, w: 312, h: 500 };
+  const RECORD_ROWS = 16;
+  const RECORD_COLS = 4;
+  const RECORD_PAGE = RECORD_ROWS * RECORD_COLS;
+  const RECORD_PREV = { x: 34, y: 490, w: 74, h: 30 };
+  const RECORD_NEXT = { x: 252, y: 490, w: 74, h: 30 };
+  const RECORD_CLOSE = { x: 110, y: 534, w: 140, h: 36 };
 
   function levelStars(n) {
     let s = '';
@@ -139,15 +174,73 @@ export function createPlayScene(game) {
 
   function say(msg, ttl = 1.8) { toast = msg; toastTtl = ttl; }
 
-  /** v1.4 落子无悔：第 NO_UNDO_FROM_LEVEL 阶起不再提供悔棋；点击给正向引导而非回退。 */
+  /** v1.4 落子无悔：第 NO_UNDO_FROM_LEVEL 阶起不再提供悔棋；点击打开完整说明面板而非回退。 */
   function noUndoActive() { return levelId >= NO_UNDO_FROM_LEVEL; }
-  function noUndoExplain() {
-    const lines = [
-      '落子无悔 · 落子前先看对方最凶的一手',
-      '落子无悔 · 想清三步再出手，就是变强的开始',
-      '落子无悔 · 真正的棋士，先算后落',
-    ];
-    say(lines[moveLog.length % lines.length], 2.8);
+
+  /** v1.5-A：已装备头像框 id（对局 HUD 用；旧档/异常时回退默认素心环）。 */
+  function equippedFrameId() {
+    try {
+      const eq = app.progress && app.progress.cosmetics && app.progress.cosmetics.equipped;
+      if (eq && typeof eq.frame === 'string' && eq.frame) return eq.frame;
+    } catch (err) { /* 回退默认 */ }
+    return 'frame.simple';
+  }
+
+  /** v1.5-A：首次进入第 4 阶+ 是否弹「棋士之约」说明卡（一次为止，设置可关）。 */
+  function shouldShowGuide() {
+    if (!noUndoActive()) return false;
+    if (app.settings && app.settings.guide === false) return false;
+    try { return !game.save.get(GUIDE_KEY, false); } catch (err) { return false; }
+  }
+
+  function dismissGuide() {
+    guideOpen = false;
+    try { game.save.set(GUIDE_KEY, true); } catch (err) { /* 本地存档失败不影响对局 */ }
+    app.audio.play('click');
+  }
+
+  function openUndoHelp() {
+    if (mode === 'over') return;
+    guideOpen = false;
+    helpOpen = true;
+    helpT = 0;
+    app.audio.play('click');
+  }
+
+  function closeUndoHelp() {
+    helpOpen = false;
+    helpT = 0;
+    app.audio.play('click');
+  }
+
+  function recordPages() {
+    return Math.max(1, Math.ceil(moveLog.length / RECORD_PAGE));
+  }
+
+  function openRecord() {
+    if (mode !== 'over' || !result) return false;
+    recordOpen = true;
+    recordPage = 0;
+    app.audio.play('chime');
+    return true;
+  }
+
+  function closeRecord() {
+    recordOpen = false;
+    recordPage = 0;
+    app.audio.play('click');
+  }
+
+  /** HUD 副标题片段（纯函数，单一来源；避免「手风手风正顺」这类重复拼接）。 */
+  function hudSubParts() {
+    const parts = [];
+    if (level) parts.push(level.name);
+    if (profile && profile.styleLabel) parts.push(profile.styleLabel);
+    if (noUndoActive()) parts.push('落子无悔');
+    if (profile && app.settings.mood && profile.mood && profile.mood.label) parts.push(profile.mood.label);
+    if (profile && profile.growth && profile.growth.reviews > 0) parts.push('已复盘 ' + profile.growth.reviews + ' 次');
+    if (!profile) parts.push('AI 棋力 ' + levelStars(levelId));
+    return parts;
   }
 
   function resetGame(nextLevelId) {
@@ -194,8 +287,22 @@ export function createPlayScene(game) {
     rewardsAutoShown = false;
     rewardPreview = null;
     honorEarnedThisGame = false;
+    guideOpen = false;
+    guideT = 0;
+    helpOpen = false;
+    helpT = 0;
+    recordOpen = false;
+    recordPage = 0;
+    equippedFrame = equippedFrameId();
     frame.reset();
-    if (noUndoActive()) say('第 ' + levelId + ' 阶起落子无悔 · 落子前先看对方最凶的一手', 3.2);
+    if (noUndoActive()) {
+      if (shouldShowGuide()) {
+        guideOpen = true;
+        guideT = 0;
+      } else {
+        say('第 ' + levelId + ' 阶起落子无悔 · 落子前先看对方最凶的一手', 3.2);
+      }
+    }
   }
 
   function finishGame(kind, reason) {
@@ -245,6 +352,8 @@ export function createPlayScene(game) {
       undo: undoCount,
       hint: hintUsed,
       day: typeof app.today === 'function' ? app.today() : undefined,
+      // v1.5-A 数据通道：逐手中文记谱（无个人信息），供结算复盘/导出/上传复核。
+      moves: moveLog.map((m) => m.notation),
     });
     result.unlockedLevel = rec.unlockedLevel || null;
     resultExt = {
@@ -343,6 +452,11 @@ export function createPlayScene(game) {
       else finishGame('draw', draw.reason);
       return true;
     }
+    // v1.5-A：局面第二次出现时明确提示，避免玩家把后面的「判和」当成 bug。
+    const currentKey = historyKeys[historyKeys.length - 1];
+    let occurrences = 0;
+    for (const key of historyKeys) if (key === currentKey) occurrences += 1;
+    if (occurrences === 2) say('局面第二次出现 · 再重复一次将判和', 2.8);
     if (pos.turn === 'black') {
       if (aiAuto) requestAiMove();
       else mode = 'idle';
@@ -402,10 +516,10 @@ export function createPlayScene(game) {
 
   function undo() {
     if (mode === 'over') return;
-    // v1.4 落子无悔：第 4 阶起悔棋关闭（点击只给正向引导，不改变棋局）
-    if (noUndoActive()) { noUndoExplain(); return; }
-    // 悔棋之约：达成「一子定乾坤」后，悔棋 = 重开本局（落子无悔）
-    if (honorActive()) { restartAfterHonor(); return; }
+    // v1.4 落子无悔：第 4 阶起悔棋关闭（点击打开完整说明面板，不改变棋局）
+    if (noUndoActive()) { openUndoHelp(); return; }
+    // 悔棋之约：达成「一子定乾坤」后，悔棋 = 重开本局；v1.5-A 起必须二次确认
+    if (honorActive()) { openConfirm('restart'); return; }
     if (mode === 'thinking') {
       aiToken += 1;
       app.ai.cancel();
@@ -451,7 +565,7 @@ export function createPlayScene(game) {
     // v1.4 军师点拨：最强棋力（第 10 阶）算一手，并把「为什么」讲给玩家听。
     let pending = null;
     try {
-      pending = app.ai.coach(pos, { keys: historyKeys.slice() });
+      pending = app.ai.coach(pos, { keys: historyKeys.slice(), ply: moveLog.length });
     } catch (err) {
       pending = null;
     }
@@ -565,7 +679,22 @@ export function createPlayScene(game) {
       if (b.id === 'levels') { app.exitToLevels(); return; }
       if (b.id === 'collection') { app.openCollection('honor'); return; }
       if (b.id === 'next') { app.startMatch(levelId + 1); return; }
+      if (b.id === 'record') { openRecord(); return; }
     }
+  }
+
+  /** 本局棋谱面板：翻页 / 关闭 / 点面板外收起。 */
+  function afterRecordTap(x, y) {
+    if (hit(RECORD_CLOSE, x, y)) { closeRecord(); return; }
+    if (hit(RECORD_PREV, x, y)) {
+      if (recordPage > 0) { recordPage -= 1; app.audio.play('click'); }
+      return;
+    }
+    if (hit(RECORD_NEXT, x, y)) {
+      if (recordPage < recordPages() - 1) { recordPage += 1; app.audio.play('click'); }
+      return;
+    }
+    if (!hit(RECORD_PANEL, x, y)) closeRecord();
   }
 
   /** v1.3 换低一阶建议：同一阶连败 >=2 局且非前两阶时，结算面板提示可先打上一阶找手感（只是建议，不影响解锁）。 */
@@ -582,6 +711,13 @@ export function createPlayScene(game) {
 
   function resultButtons() {
     const list = [];
+    // v1.5-A：和棋结算明确给「本局棋谱」入口（三次重复/自然限着可逐手复盘）
+    if (result && result.kind === 'draw') {
+      list.push({ id: 'rematch', label: '再战一局', rect: { x: 60, y: 504, w: 240, h: 40 }, primary: true });
+      list.push({ id: 'levels', label: '返回选关', rect: { x: 60, y: 552, w: 116, h: 34 } });
+      list.push({ id: 'record', label: '本局棋谱', rect: { x: 184, y: 552, w: 116, h: 34 } });
+      return list;
+    }
     const reachable = result && result.unlockedLevel && result.unlockedLevel <= LEVELS.length;
     if (reachable) {
       list.push({ id: 'next', label: '挑战第 ' + result.unlockedLevel + ' 阶 ›', rect: { x: 60, y: 504, w: 240, h: 40 }, primary: true });
@@ -620,7 +756,9 @@ export function createPlayScene(game) {
     return list;
   }
 
+  /** v1.5-A 悔棋之约：达成过「一子定乾坤」且设置未关闭，才把低阶悔棋化为「重开」。 */
   function honorActive() {
+    if (app.settings && app.settings.honor === false) return false;
     try { return !!(app.progress.hasHonor && app.progress.hasHonor()); } catch (err) { return false; }
   }
 
@@ -1002,6 +1140,14 @@ export function createPlayScene(game) {
     if (hit(no, x, y)) { app.audio.play('click'); closeConfirm(); return; }
     if (!hit(yes, x, y)) return;
     app.audio.play('click');
+    if (confirm && confirm.type === 'restart') {
+      // 悔棋之约：二次确认后才重开（玩家点「继续对局」则本局不受影响）
+      confirm = null;
+      mode = 'idle';
+      resumeAiOnClose = false;
+      restartAfterHonor();
+      return;
+    }
     if (confirm && confirm.type === 'resign') {
       confirm = null;
       mode = 'idle';
@@ -1049,7 +1195,11 @@ export function createPlayScene(game) {
   }
 
   function handleTap(x, y) {
+    // v1.5-A：首次规则说明卡 / 落子无悔说明面板：任意点击关闭（点「知道了」也走这里）
+    if (guideOpen) { dismissGuide(); return; }
+    if (helpOpen) { closeUndoHelp(); return; }
     if (mode === 'over') {
+      if (recordOpen) { afterRecordTap(x, y); return; }
       if (rewardsOpen) afterRewardTap(x, y);
       else afterOverlayTap(x, y);
       return;
@@ -1084,6 +1234,8 @@ export function createPlayScene(game) {
     },
     update(dt) {
       dotsT += dt;
+      if (guideOpen) guideT += dt;
+      if (helpOpen) helpT += dt;
       if (toastTtl > 0) toastTtl = Math.max(0, toastTtl - dt);
       if (introT > 0) introT = Math.max(0, introT - dt);
       if (hint) { hint.ttl -= dt; if (hint.ttl <= 0) hint = null; }
@@ -1143,6 +1295,9 @@ export function createPlayScene(game) {
       if (mode === 'confirm' && confirm) drawConfirm(ctx);
       if (mode === 'over' && result) drawResult(ctx);
       if (rewardsOpen) drawRewardOverlay(ctx);
+      if (recordOpen) drawRecordPanel(ctx);
+      if (guideOpen) drawGuideCard(ctx);
+      if (helpOpen) drawHelpPanel(ctx);
     },
   };
 
@@ -1228,14 +1383,7 @@ export function createPlayScene(game) {
     ctx.fillText('第 ' + levelId + ' 阶 · ' + master, 180, 25);
     ctx.fillStyle = '#9a8768';
     ctx.font = '9px "CJK", serif';
-    const subParts = [];
-    if (level) subParts.push(level.name);
-    if (profile && profile.styleLabel) subParts.push(profile.styleLabel);
-    if (noUndoActive()) subParts.push('落子无悔');
-    if (profile && app.settings.mood && profile.mood && profile.mood.label) subParts.push('手风' + profile.mood.label);
-    if (profile && profile.growth && profile.growth.reviews > 0) subParts.push('已复盘 ' + profile.growth.reviews + ' 次');
-    if (!profile) subParts.push('AI 棋力 ' + levelStars(levelId));
-    ctx.fillText(subParts.join(' · '), 180, 41);
+    ctx.fillText(hudSubParts().join(' · '), 180, 41);
 
     // 玩家卡片
     drawPlayerCard(ctx, 'red', 12, 50, 164, {
@@ -1268,6 +1416,9 @@ export function createPlayScene(game) {
     roundRect(ctx, x, y, w, 30, 9);
     ctx.stroke();
 
+    // v1.5-A：对局 HUD 头像框（玩家=已装备 frame 的 28px 简化版；AI=默认素心环），不遮字不加信息量。
+    drawAvatarFrameMini(ctx, x + 16, y + 15, 28, isRed ? equippedFrame : 'frame.simple', { alpha: active ? 1 : 0.85 });
+
     // 棋子小字
     const label = isRed ? '帅' : '将';
     ctx.beginPath();
@@ -1291,14 +1442,12 @@ export function createPlayScene(game) {
     ctx.font = '9px "CJK", serif';
     ctx.fillText(opts.title, x + 32, y + 24);
 
+    // v1.5-A：移除遮挡时钟的「被将军」小胶囊；改为整卡红边强调（大气播报由 v1.5-B 战报系统接管）。
     if (opts.check) {
-      ctx.fillStyle = 'rgba(200,52,34,0.9)';
-      roundRect(ctx, x + w - 46, y + 7, 38, 16, 5);
-      ctx.fill();
-      ctx.fillStyle = '#ffe9d0';
-      ctx.font = '700 9px "CJK", serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('被将军', x + w - 27, y + 15.5);
+      ctx.strokeStyle = 'rgba(214,72,48,0.92)';
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, x + 0.8, y + 0.8, w - 1.6, 28.4, 8.6);
+      ctx.stroke();
     }
 
     ctx.textAlign = 'right';
@@ -1336,22 +1485,27 @@ export function createPlayScene(game) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(200,180,140,0.55)';
     ctx.fillText('第 ' + (Math.floor(moveLog.length / 2) + 1) + ' 回合 · 第 ' + (moveLog.length + 1) + ' 手', 340, 476);
-    const recent = moveLog.slice(-6);
-    const startNo = moveLog.length - recent.length + 1;
-    for (let i = 0; i < recent.length; i += 1) {
-      const entry = recent[i];
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const cx = 68 + col * 112;
-      const cy = 500 + row * 19;
-      ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(160,140,110,0.55)';
-      ctx.font = '9px "CJK", serif';
-      ctx.fillText(String(startNo + i) + '.', cx - 40, cy);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = entry.side === 'red' ? '#e8a98d' : '#c9bda6';
-      ctx.font = '11px "CJK", "Noto Serif CJK SC", serif';
-      ctx.fillText(entry.notation + (entry.check ? '!' : ''), cx - 34, cy);
+    if (moveLog.length === 0) {
+      // v1.5-A：开局信息区空态（此前 20 手内棋盘下方是一大块空白，视觉重心塌陷）
+      drawOpeningHints(ctx);
+    } else {
+      const recent = moveLog.slice(-6);
+      const startNo = moveLog.length - recent.length + 1;
+      for (let i = 0; i < recent.length; i += 1) {
+        const entry = recent[i];
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const cx = 68 + col * 112;
+        const cy = 500 + row * 19;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(160,140,110,0.55)';
+        ctx.font = '9px "CJK", serif';
+        ctx.fillText(String(startNo + i) + '.', cx - 40, cy);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = entry.side === 'red' ? '#e8a98d' : '#c9bda6';
+        ctx.font = '11px "CJK", "Noto Serif CJK SC", serif';
+        ctx.fillText(entry.notation + (entry.check ? '!' : ''), cx - 34, cy);
+      }
     }
     // 提示
     if (hint) {
@@ -1392,6 +1546,29 @@ export function createPlayScene(game) {
     }
   }
 
+  /** 开局空态小卡片：把空白信息区变成有用的上手指引（不放任何影响对局的信息）。 */
+  function drawOpeningHints(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(244,230,200,0.045)';
+    roundRect(ctx, 36, 470, 288, 62, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217,164,65,0.18)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, 36, 470, 288, 62, 10);
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(217,164,65,0.78)';
+    ctx.font = '700 8.5px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('开局提示', 50, 484);
+    ctx.fillStyle = 'rgba(200,180,140,0.78)';
+    ctx.font = '9px "CJK", serif';
+    ctx.fillText('· 点击棋子选中，再点落点落子', 50, 499);
+    ctx.fillText('· 每局 3 次军师点拨 · 第 10 阶棋力讲解', 50, 514);
+    ctx.fillText(noUndoActive() ? '· 第 4 阶起落子无悔，落子前先看对方最凶的一手' : '· 1-3 阶可悔棋，走错一步还能重来', 50, 529);
+    ctx.restore();
+  }
+
   function drawActions(ctx) {
     for (let i = 0; i < ACTION_IDS.length; i += 1) {
       const id = ACTION_IDS[i];
@@ -1418,10 +1595,47 @@ export function createPlayScene(game) {
       let label = actionLabel(id);
       if (id === 'hint') label = hinting ? '推演中' : '提示 ' + hintUses;
       if (id === 'undo') label = noUndoActive() ? '落子无悔' : (honorActive() ? '重开' : '悔棋');
-      if (id === 'undo' && noUndoActive()) ctx.fillStyle = 'rgba(201,164,94,0.95)';
-      ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      const undoTone = id === 'undo' && noUndoActive();
+      if (undoTone) ctx.fillStyle = 'rgba(201,164,94,0.95)';
+      ctx.fillText(label, undoTone ? r.x + r.w / 2 + 5 : r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      if (undoTone) {
+        // v1.5-A：锁形小图标 + 角标「约」：让「不可悔」的语义一眼可见
+        drawLockGlyph(ctx, r.x + 11, r.y + r.h / 2, 0.9);
+        ctx.beginPath();
+        ctx.arc(r.x + r.w - 9, r.y + 9, 6.6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(179,39,27,0.95)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(240,201,126,0.8)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = '#f8ecd2';
+        ctx.font = '700 7.5px "CJK", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('约', r.x + r.w - 9, r.y + 9.4);
+      }
       ctx.restore();
     }
+  }
+
+  /** 小锁图标：提示按钮语义已是「落子无悔 / 约定」，视觉上一眼可辨。 */
+  function drawLockGlyph(ctx, cx, cy, scale) {
+    const s = scale || 1;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(240,201,126,0.95)';
+    ctx.fillStyle = 'rgba(240,201,126,0.22)';
+    ctx.lineWidth = 1.2 * s;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3.4 * s, 3 * s, Math.PI, 0);
+    ctx.stroke();
+    roundRect(ctx, cx - 4.4 * s, cy - 1.4 * s, 8.8 * s, 6.6 * s, 1.6 * s);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1.2 * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30,20,10,0.9)';
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawFooter(ctx) {
@@ -1440,14 +1654,15 @@ export function createPlayScene(game) {
       text = '本局落子无悔 · 想清楚再落子';
       ctx.fillStyle = 'rgba(217,164,65,0.72)';
     } else if (honorActive()) {
-      text = '落子无悔 · 「重开」将重开本局';
+      text = '落子无悔 · 「重开」需二次确认';
       ctx.fillStyle = 'rgba(217,164,65,0.72)';
     } else if (mode === 'thinking') {
       text = '电脑正在思考…';
     } else if (outcome && outcome.status === 'playing' && isInCheck(pos, pos.turn)) {
       text = '你正被将军，请解将';
     }
-    ctx.fillText(text, 180, 612);
+    // v1.5-A：页脚上移画到底边安全区，避免被短提示 toast 压住（原 612 与 toast 586..616 重叠）
+    ctx.fillText(text, 180, 628);
     ctx.restore();
   }
 
@@ -1491,20 +1706,25 @@ export function createPlayScene(game) {
 
   function drawConfirm(ctx) {
     const type = confirm.type;
-    drawModalBase(ctx, 44, 300, 272, 168);
+    const isRestart = type === 'restart';
+    drawModalBase(ctx, 44, isRestart ? 272 : 300, 272, isRestart ? 200 : 168);
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f0e2c4';
     ctx.font = '700 17px "CJK", "Noto Serif CJK SC", serif';
-    ctx.fillText(type === 'resign' ? '认输' : '退出对局', 180, 340);
+    ctx.fillText(isRestart ? '落子无悔之约' : type === 'resign' ? '认输' : '退出对局', 180, isRestart ? 310 : 340);
     ctx.fillStyle = '#a89574';
-    ctx.font = '11px "CJK", serif';
-    const lines = type === 'resign'
-      ? ['认输后本局判负，确定吗？']
-      : ['当前对局进度不会保存，', '确定退出对局吗？'];
-    lines.forEach((line, i) => ctx.fillText(line, 180, 366 + i * 17));
+    ctx.font = isRestart ? '9.5px "CJK", serif' : '11px "CJK", serif';
+    const lines = isRestart
+      ? ['达成「一子定乾坤」后，1-3 阶悔棋化为「重开」。', '重开后本局进度不保存，确定重开吗？', '可在 棋缘 · 棋力档案 → 设置 关闭悔棋之约']
+      : type === 'resign'
+        ? ['认输后本局判负，确定吗？']
+        : ['当前对局进度不会保存，', '确定退出对局吗？'];
+    const startY = isRestart ? 342 : 366;
+    lines.forEach((line, i) => ctx.fillText(line, 180, startY + i * 17));
 
-    for (const b of [{ id: 'yes', label: type === 'resign' ? '认输' : '退出', x: 62 }, { id: 'no', label: '继续对局', x: 194 }]) {
+    const labels = isRestart ? { yes: '确认重开', no: '继续对局' } : { yes: type === 'resign' ? '认输' : '退出', no: '继续对局' };
+    for (const b of [{ id: 'yes', label: labels.yes, x: 62 }, { id: 'no', label: labels.no, x: 194 }]) {
       ctx.fillStyle = b.id === 'yes' ? 'rgba(150,40,26,0.85)' : 'rgba(244,230,200,0.08)';
       roundRect(ctx, b.x, 400, 104, 40, 10);
       ctx.fill();
@@ -1518,6 +1738,231 @@ export function createPlayScene(game) {
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, b.x + 52, 420);
     }
+    ctx.restore();
+  }
+
+  // ---------------- v1.5-A 首次规则说明卡 / 落子无悔说明 / 本局棋谱 ----------------
+
+  /** 「棋士之约」首次进入第 4 阶+ 的说明卡（半屏；一次为止，设置可关）。 */
+  function drawGuideCard(ctx) {
+    const fade = clamp01(guideT / 0.18);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(8,5,3,0.74)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const p = GUIDE_CARD;
+    const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    g.addColorStop(0, '#2c2114');
+    g.addColorStop(0.55, '#1d150d');
+    g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(217,164,65,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRect(ctx, p.x, p.y, p.w, p.h, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.stroke();
+    // 金印
+    const sealY = p.y + 58;
+    const sg = ctx.createLinearGradient(150, sealY - 30, 210, sealY + 30);
+    sg.addColorStop(0, '#c23a20');
+    sg.addColorStop(0.6, '#a52c18');
+    sg.addColorStop(1, '#7d1c10');
+    ctx.beginPath();
+    ctx.arc(180, sealY, 30, 0, Math.PI * 2);
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,201,126,0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(180, sealY, 33.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f8ecd2';
+    ctx.font = '700 30px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('约', 180, sealY + 1);
+    // 标题 + 两句正向文案
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f3d28c';
+    ctx.font = '700 20px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('棋士之约 · 落子无悔', 180, p.y + 108);
+    ctx.fillStyle = 'rgba(200,180,140,0.95)';
+    ctx.font = '11px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('第 4 阶起不再提供悔棋', 180, p.y + 138);
+    ctx.fillText('落子前，先看对方最凶的一手', 180, p.y + 160);
+    ctx.fillText('想清三步再出手，就是变强的开始', 180, p.y + 182);
+    ctx.fillStyle = 'rgba(139,122,94,0.9)';
+    ctx.font = '8.5px "CJK", serif';
+    ctx.fillText('可在 棋缘 · 棋力档案 → 设置 关闭对局指引', 180, p.y + 208);
+    // 知道了
+    const b = GUIDE_BTN;
+    ctx.fillStyle = 'rgba(168,72,36,0.94)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,186,110,0.75)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.stroke();
+    ctx.fillStyle = '#fdf1d6';
+    ctx.font = '700 14px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('知道了', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 点「落子无悔」后的完整说明面板（替代原先 2 行 toast，信息层级更高）。 */
+  function drawHelpPanel(ctx) {
+    const fade = clamp01(helpT / 0.16);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(8,5,3,0.72)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const p = HELP_CARD;
+    const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    g.addColorStop(0, '#2c2114');
+    g.addColorStop(0.55, '#1d150d');
+    g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(217,164,65,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRect(ctx, p.x, p.y, p.w, p.h, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f3d28c';
+    ctx.font = '700 18px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('落 子 无 悔', 180, p.y + 40);
+    ctx.fillStyle = 'rgba(200,180,140,0.95)';
+    ctx.font = '9.5px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('第 ' + NO_UNDO_FROM_LEVEL + ' 阶起不再提供悔棋（1-3 阶仍可悔棋）', 180, p.y + 66);
+    const lines = [
+      '· 落子前，先看对方最凶的一手',
+      '· 想清三步再出手，就是变强的开始',
+      '· 真正的棋士，先算后落',
+    ];
+    ctx.fillStyle = 'rgba(216,196,158,0.92)';
+    ctx.font = '11px "CJK", "Noto Serif CJK SC", serif';
+    lines.forEach((line, i) => ctx.fillText(line, 180, p.y + 100 + i * 22));
+    if (honorActive()) {
+      ctx.fillStyle = 'rgba(217,164,65,0.85)';
+      ctx.font = '9px "CJK", serif';
+      ctx.fillText('悔棋之约：达成「一子定乾坤」后，低阶悔棋化为「重开」', 180, p.y + 172);
+    }
+    const b = HELP_BTN;
+    ctx.fillStyle = 'rgba(168,72,36,0.94)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,186,110,0.75)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.stroke();
+    ctx.fillStyle = '#fdf1d6';
+    ctx.font = '700 14px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('知道了', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 本局棋谱面板：和棋结算可逐手复盘；4 列 × 16 行翻页。 */
+  function drawRecordPanel(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,5,3,0.8)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    const p = RECORD_PANEL;
+    const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    g.addColorStop(0, '#2b2115');
+    g.addColorStop(0.5, '#1d150d');
+    g.addColorStop(1, '#120c08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(217,164,65,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRect(ctx, p.x, p.y, p.w, p.h, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.stroke();
+    const reason = result && RESULT_REASONS[result.reason] ? RESULT_REASONS[result.reason] : null;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f3d28c';
+    ctx.font = '700 17px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('本 局 棋 谱', 180, p.y + 32);
+    ctx.fillStyle = 'rgba(185,166,132,0.9)';
+    ctx.font = '9px "CJK", serif';
+    const header = (reason ? reason.title + ' · ' : '') + '共 ' + moveLog.length + ' 手 · 用时 ' + (result ? fmtClock(result.seconds) : '00:00');
+    ctx.fillText(header, 180, p.y + 50);
+    const page = recordPage;
+    const start = page * RECORD_PAGE;
+    for (let i = 0; i < RECORD_PAGE; i += 1) {
+      const idx = start + i;
+      if (idx >= moveLog.length) break;
+      const col = i % RECORD_COLS;
+      const row = Math.floor(i / RECORD_COLS);
+      const x = 42 + col * 78;
+      const y = 164 + row * 20;
+      const entry = moveLog[idx];
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(160,140,110,0.6)';
+      ctx.font = '8.5px "CJK", serif';
+      ctx.fillText(String(idx + 1) + '.', x - 2, y);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = entry.side === 'red' ? '#e8a98d' : '#c9bda6';
+      ctx.font = '10.5px "CJK", "Noto Serif CJK SC", serif';
+      ctx.fillText(entry.notation + (entry.check ? '!' : ''), x + 3, y);
+    }
+    const pages = recordPages();
+    const drawNav = (rect, label, enabled) => {
+      ctx.fillStyle = 'rgba(244,230,200,0.07)';
+      roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(217,164,65,0.26)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
+      ctx.stroke();
+      ctx.fillStyle = enabled ? '#d9c9a6' : 'rgba(139,122,94,0.5)';
+      ctx.font = '600 10px "CJK", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    };
+    drawNav(RECORD_PREV, '‹ 上一页', page > 0);
+    drawNav(RECORD_NEXT, '下一页 ›', page < pages - 1);
+    ctx.fillStyle = 'rgba(185,166,132,0.9)';
+    ctx.font = '9px "CJK", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((page + 1) + ' / ' + pages, 180, RECORD_PREV.y + RECORD_PREV.h / 2);
+    const b = RECORD_CLOSE;
+    ctx.fillStyle = 'rgba(168,72,36,0.94)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,186,110,0.75)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.stroke();
+    ctx.fillStyle = '#fdf1d6';
+    ctx.font = '700 13px "CJK", "Noto Serif CJK SC", serif';
+    ctx.fillText('收起棋谱', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+    ctx.fillStyle = 'rgba(139,122,94,0.8)';
+    ctx.font = '8px "CJK", serif';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('逐手棋谱已随「导出对局数据」一起保存，可本地复盘', 180, 584);
     ctx.restore();
   }
 
@@ -1706,6 +2151,10 @@ export function createPlayScene(game) {
     const ext = resultExt || {};
     const ach = ext.achievements || [];
     const cos = ext.cosmetics || [];
+    // v1.5-A：和棋/长将的原因大字化（三次重复/自然限着/长将判负一眼可见）
+    const reasonInfo = RESULT_REASONS[result.reason] || null;
+    const prominent = !!(reasonInfo && reasonInfo.prominent);
+    const infoShift = prominent ? 16 : 0;
     ctx.save();
     ctx.globalAlpha = fade;
     drawResultPanel(ctx);
@@ -1722,21 +2171,28 @@ export function createPlayScene(game) {
       ctx.font = '700 22px "CJK", "Noto Serif CJK SC", serif';
       const heading = champion ? '棋圣加冕' : isWin ? '旗开得胜' : isDraw ? '势均力敌' : '惜败一局';
       ctx.fillText(heading, 180, 268);
-      const reasonText = {
-        checkmate: champion ? '十阶尽破，天下无敌' : isWin ? '将死对手，拿下本局' : '被对手将死',
-        stalemate: isWin ? '对手困毙，无子可动' : '无子可动，困毙判负',
-        resign: '你认输了本局',
-        repetition: '三次重复局面，判和',
-        longcheck: '长将判负',
-        move50: '自然限着已满，判和',
-        debug: '（调试结算）',
-      }[result.reason] || '对局结束';
-      ctx.fillStyle = 'rgba(185,166,132,0.9)';
-      ctx.font = '10.5px "CJK", "Noto Serif CJK SC", serif';
-      ctx.fillText(reasonText, 180, 288);
+      if (prominent) {
+        // v1.5-A：和棋/长将原因大字化，玩家不会再「莫名和棋」
+        ctx.fillStyle = '#f3d28c';
+        ctx.font = '700 14px "CJK", "Noto Serif CJK SC", serif';
+        ctx.fillText(reasonInfo.title, 180, 291);
+        ctx.fillStyle = 'rgba(200,180,140,0.95)';
+        ctx.font = '9.5px "CJK", "Noto Serif CJK SC", serif';
+        ctx.fillText(reasonInfo.text, 180, 308);
+      } else {
+        const reasonText = {
+          checkmate: champion ? '十阶尽破，天下无敌' : isWin ? '将死对手，拿下本局' : '被对手将死',
+          stalemate: isWin ? '对手困毙，无子可动' : '无子可动，困毙判负',
+          resign: '你认输了本局',
+          debug: '（调试结算）',
+        }[result.reason] || '对局结束';
+        ctx.fillStyle = 'rgba(185,166,132,0.9)';
+        ctx.font = '10.5px "CJK", "Noto Serif CJK SC", serif';
+        ctx.fillText(reasonText, 180, 288);
+      }
       ctx.fillStyle = 'rgba(139,122,94,0.95)';
       ctx.font = '9px "CJK", serif';
-      ctx.fillText('共 ' + result.ply + ' 手 · 用时 ' + fmtClock(result.seconds), 180, 305);
+      ctx.fillText('共 ' + result.ply + ' 手 · 用时 ' + fmtClock(result.seconds), 180, prominent ? 325 : 305);
       ctx.restore();
     }
 
@@ -1750,14 +2206,14 @@ export function createPlayScene(game) {
       const titleUp = ext.titleUp;
       ctx.fillStyle = titleUp ? '#f3d28c' : 'rgba(200,180,140,0.9)';
       ctx.font = (titleUp ? '700 ' : '500 ') + '10.5px "CJK", "Noto Serif CJK SC", serif';
-      ctx.fillText((titleUp ? '称号晋升 · ' : '称号 · ') + titleName, 180, 326);
+      ctx.fillText((titleUp ? '称号晋升 · ' : '称号 · ') + titleName, 180, 326 + infoShift);
       const player = ext.player || (app.progress.player || null);
       if (player && player.games > 0) {
         const delta = ext.ratingDelta || 0;
         const sign = delta > 0 ? '+' : '';
         ctx.fillStyle = delta > 0 ? 'rgba(232,188,112,0.95)' : delta < 0 ? 'rgba(160,140,110,0.85)' : 'rgba(139,122,94,0.9)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('棋力 ' + player.rating + ' ± ' + player.rd + ' · 本局 ' + sign + delta + ' · ' + player.label, 180, 343);
+        ctx.fillText('棋力 ' + player.rating + ' ± ' + player.rd + ' · 本局 ' + sign + delta + ' · ' + player.label, 180, 343 + infoShift);
       }
       ctx.restore();
     }
@@ -1766,7 +2222,7 @@ export function createPlayScene(game) {
     if (rewardA > 0.01) {
       ctx.save();
       ctx.globalAlpha = rewardA;
-      let rowY = 362;
+      let rowY = 362 + infoShift;
       if (ach.length) {
         ctx.textAlign = 'left';
         ctx.fillStyle = 'rgba(139,122,94,0.95)';
@@ -1804,7 +2260,7 @@ export function createPlayScene(game) {
         ctx.fillStyle = '#e8bc70';
         ctx.font = '600 10px "CJK", "Noto Serif CJK SC", serif';
         const names = cos.slice(0, 2).map((c) => c.name).join(' / ');
-        ctx.fillText('新外观 · ' + names + (cos.length > 2 ? ' 等' + cos.length + '件' : ''), 180, 408);
+        ctx.fillText('新外观 · ' + names + (cos.length > 2 ? ' 等' + cos.length + '件' : ''), 180, 408 + infoShift);
       }
       if (ext.review) {
         const r = ext.review;
@@ -1815,17 +2271,17 @@ export function createPlayScene(game) {
         const line = motif
           ? '他复盘了本局 · 记住了你的「' + motif + '」'
           : '他复盘了本局 · 下一局会换一条谱';
-        ctx.fillText(line, 180, 424);
+        ctx.fillText(line, 180, 424 + infoShift);
       } else if (profile && profile.growth && profile.growth.reviews > 0) {
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(139,122,94,0.85)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('这位棋士已复盘 ' + profile.growth.reviews + ' 次你的赢法', 180, 424);
+        ctx.fillText('这位棋士已复盘 ' + profile.growth.reviews + ' 次你的赢法', 180, 424 + infoShift);
       } else if (!ach.length && !cos.length) {
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(139,122,94,0.8)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('本局已记入棋力档案与对局历史', 180, 424);
+        ctx.fillText('本局已记入棋力档案与对局历史', 180, 424 + infoShift);
       }
       ctx.restore();
     }
@@ -1856,7 +2312,7 @@ export function createPlayScene(game) {
         banner = '解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
       } else if (ext.dailyFirstWin) banner = '今日首胜 · 连续第 ' + ((ext.stats && ext.stats.daily && ext.stats.daily.streak) || 1) + ' 日';
       else if (isWin) banner = '第 ' + levelId + ' 阶 · 胜场 +1';
-      else if (isDraw) banner = '和棋 · 胜负只在一念之间';
+      else if (isDraw) banner = '和棋 · 点「本局棋谱」逐手复盘';
       else {
         const suggest = lossSuggestion();
         banner = suggest
@@ -1929,20 +2385,25 @@ export function createPlayScene(game) {
     setAutoAi(on) { aiAuto = !!on; },
     setAnimating(on) { animEnabled = !!on; },
     /** finish(kind, keepPosition?)：keepPosition=true 时用当前局面结算（用于快照/复盘测试）。 */
-    finish(kind, keepPosition) {
+    finish(kind, keepPosition, reason) {
       if (!keepPosition) resetGame(levelId);
       mode = 'idle';
       undoCount = 0;
-      finishGame(kind, 'debug');
+      finishGame(kind, reason || 'debug');
       overlayT = 1;
       ceremonyT = 1.6;
       return result;
     },
     resultInfo() {
       const ext = resultExt || {};
+      const reasonInfo = result && RESULT_REASONS[result.reason] ? RESULT_REASONS[result.reason] : null;
       return {
         kind: result ? result.kind : null,
         reason: result ? result.reason : null,
+        reasonTitle: reasonInfo ? reasonInfo.title : null,
+        reasonText: reasonInfo ? reasonInfo.text : null,
+        movesCount: moveLog.length,
+        recordButton: result && result.kind === 'draw' ? Object.assign({}, { x: 184, y: 552, w: 116, h: 34 }) : null,
         levelId,
         unlockedLevel: result ? result.unlockedLevel : null,
         achievements: (ext.achievements || []).map((a) => a.id),
@@ -2032,8 +2493,92 @@ export function createPlayScene(game) {
         hintUses,
         hinting,
         coachOpen: !!coach,
+        honorEnabled: !(app.settings && app.settings.honor === false),
+        honorActive: honorActive(),
       };
     },
+    /** v1.5-A：悔棋之约状态（二次确认/设置开关/重开次数），测试与快照用。 */
+    honorInfo() {
+      const achieved = (() => {
+        try { return !!(app.progress.hasHonor && app.progress.hasHonor()); } catch (err) { return false; }
+      })();
+      return {
+        achieved,
+        enabled: !(app.settings && app.settings.honor === false),
+        active: honorActive(),
+        confirmType: confirm ? confirm.type : null,
+        mode,
+        restarts: (app.progress.stats && app.progress.stats.restarts) || 0,
+      };
+    },
+    /** v1.5-A：对局 HUD 状态（头像框/手风文案/时钟/无遮挡将军提示）。 */
+    hudInfo() {
+      return {
+        subParts: hudSubParts(),
+        playerFrame: equippedFrame,
+        aiFrame: 'frame.simple',
+        moodLabel: profile && profile.mood ? profile.mood.label : null,
+        noUndo: noUndoActive(),
+        honorActive: honorActive(),
+        checkChip: false,
+        clockRed: fmtClock(clock.red),
+        clockBlack: fmtClock(clock.black),
+      };
+    },
+    /** v1.5-A：首次说明卡/落子无悔说明面板/棋谱入口状态。 */
+    guideInfo() {
+      let seen = false;
+      try { seen = !!game.save.get(GUIDE_KEY, false); } catch (err) { seen = false; }
+      return {
+        open: guideOpen,
+        helpOpen,
+        seen,
+        enabled: !(app.settings && app.settings.guide === false),
+        card: Object.assign({}, GUIDE_CARD),
+        button: Object.assign({}, GUIDE_BTN),
+        helpCard: Object.assign({}, HELP_CARD),
+        helpButton: Object.assign({}, HELP_BTN),
+        lock: noUndoActive(),
+      };
+    },
+    recordInfo() {
+      return {
+        open: recordOpen,
+        page: recordPage,
+        pages: recordPages(),
+        total: moveLog.length,
+        front: moveLog.slice(recordPage * RECORD_PAGE, (recordPage + 1) * RECORD_PAGE).map((m) => m.notation),
+        close: Object.assign({}, RECORD_CLOSE),
+        prev: Object.assign({}, RECORD_PREV),
+        next: Object.assign({}, RECORD_NEXT),
+      };
+    },
+    setGuideSeen(seen) {
+      try {
+        if (seen) game.save.set(GUIDE_KEY, true);
+        else game.save.delete(GUIDE_KEY);
+      } catch (err) { /* 本地存档失败时忽略 */ }
+      guideOpen = false;
+      return !!seen;
+    },
+    openGuide() {
+      if (!noUndoActive()) return false;
+      guideOpen = true;
+      guideT = 0;
+      return true;
+    },
+    closeGuide() { guideOpen = false; return true; },
+    openUndoHelp() { openUndoHelp(); return helpOpen; },
+    closeUndoHelp() { closeUndoHelp(); return helpOpen; },
+    openRecord() { return openRecord(); },
+    closeRecord() { closeRecord(); return recordOpen; },
+    setRecordPage(page) {
+      const target = Number(page);
+      if (!Number.isFinite(target)) return recordPage;
+      recordPage = Math.max(0, Math.min(recordPages() - 1, Math.floor(target)));
+      return recordPage;
+    },
+    toastInfo() { return { text: toast, ttl: toastTtl }; },
     model() { return api._model(); },
   };
   api.debug = debug;

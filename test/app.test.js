@@ -365,17 +365,34 @@ test('cosmetics：称号随通关阶数晋升，成就条件确定性', () => {
   assert.ok(!already.includes('board.ink'), '已拥有的外观不应重复解锁');
 });
 
-test('settings v2：AI 复盘成长/今日手风开关持久化', () => {
+test('settings v3：音效/AI 复盘成长/今日手风/悔棋之约/对局指引开关持久化', () => {
   const game = fakeSaveGame();
   const settings = createSettings(game);
   assert.equal(settings.sound, true);
   assert.equal(settings.aiLearn, true);
   assert.equal(settings.mood, true);
+  assert.equal(settings.honor, true);
+  assert.equal(settings.guide, true);
   assert.equal(settings.toggleAiLearn(), false);
   assert.equal(settings.toggleMood(), false);
+  assert.equal(settings.toggleHonor(), false);
+  assert.equal(settings.toggleGuide(), false);
   const again = createSettings(game);
   assert.equal(again.aiLearn, false);
   assert.equal(again.mood, false);
+  assert.equal(again.honor, false);
+  assert.equal(again.guide, false);
+});
+
+test('settings v3：v2 旧档迁移，新开关默认开启', () => {
+  const game = fakeSaveGame({ 'settings.v2': { sound: false, aiLearn: false, mood: false } });
+  const settings = createSettings(game);
+  assert.equal(settings.sound, false);
+  assert.equal(settings.aiLearn, false);
+  assert.equal(settings.mood, false);
+  assert.equal(settings.honor, true);
+  assert.equal(settings.guide, true);
+  assert.ok(game.save.get('settings.v3') != null, '迁移后应写入 v3');
 });
 
 test('结算仪式：胜利后 debug.resultInfo 暴露成就/按钮/难度票，反馈可点', async () => {
@@ -516,7 +533,7 @@ test('v1.2 收获弹层：胜利后自动弹出，可一键装备并清除未读
   scene.debug.closeRewards();
 });
 
-test('v1.2 悔棋之约：达成一子定乾坤后，低阶悔棋=直接重开本局', async () => {
+test('v1.5-A 悔棋之约：重开需二次确认，继续对局不改棋局，确认后才记录重开', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   // 先造出 clean5 成就（无提示、无悔棋赢下第 5 阶）
@@ -532,11 +549,43 @@ test('v1.2 悔棋之约：达成一子定乾坤后，低阶悔棋=直接重开�
   scene.debug.playUserMove(70, 67);
   assert.equal(scene.debug.status().moveCount, 1);
   const restartsBefore = app.progress.stats.restarts;
-  tapAt(game, 57, 566); // 此时按钮语义为「重开」
+  // 点「重开」→ 只弹二次确认，不立即重开
+  tapAt(game, 57, 566);
+  assert.equal(scene.debug.honorInfo().confirmType, 'restart', '应弹重开二次确认');
+  assert.equal(scene.debug.status().moveCount, 1, '确认前不得重开');
+  // 选「继续对局」：棋局不变，不记录重开
+  tapAt(game, 246, 420);
+  assert.equal(scene.debug.honorInfo().confirmType, null);
+  assert.equal(scene.debug.status().moveCount, 1, '继续对局后棋局不变');
+  assert.equal(app.progress.stats.restarts, restartsBefore, '未确认不应记录重开');
+  // 再次点「重开」→ 确认 → 重开本局并记录
+  tapAt(game, 57, 566);
+  tapAt(game, 114, 420);
   const st = scene.debug.status();
-  assert.equal(st.moveCount, 0, '重开后手数归零');
+  assert.equal(st.moveCount, 0, '确认后重开，手数归零');
   assert.equal(st.levelId, 3, '重开仍停在本阶');
   assert.equal(app.progress.stats.restarts, restartsBefore + 1, '重开次数应记录');
+});
+
+test('v1.5-A 悔棋之约：设置关闭后 1-3 阶悔棋恢复（不再变重开）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  assert.equal(app.progress.hasHonor(), true);
+  assert.equal(app.settings.toggleHonor(), false, '关闭悔棋之约');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(70, 67);
+  scene.debug.playUserMove(7, 24);
+  const restartsBefore = app.progress.stats.restarts;
+  assert.equal(scene.debug.honorInfo().active, false);
+  tapAt(game, 57, 566);
+  assert.equal(scene.debug.honorInfo().confirmType, null, '关闭后不应弹重开确认');
+  assert.equal(scene.debug.status().moveCount, 0, '悔棋正常回退');
+  assert.equal(app.progress.stats.restarts, restartsBefore);
 });
 
 test('v1.2 progress：未读/标记已读/时间线/导出/重开记录', () => {
@@ -770,4 +819,164 @@ test('v1.4 收藏：头像框解锁与装备（equipped.frame）', () => {
   const frames = progress.cosmeticList('frame');
   assert.equal(frames.length, FRAMES.length);
   assert.ok(frames.find((f) => f.id === 'frame.cloud').equipped);
+});
+
+// ===========================================================================
+// v1.5-A 批次 A：P0 修复（无悔引导 / 对局 HUD 头像框 / 和棋原因 / 棋谱导出）
+// ===========================================================================
+
+test('v1.5-A 无悔引导：第 4 阶首次进入弹「棋士之约」卡，看过后不再弹；设置可关', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  // 低阶不弹
+  scene.debug.setLevel(3);
+  assert.equal(scene.debug.guideInfo().open, false);
+  // 第 4 阶首次进入弹卡
+  scene.debug.setGuideSeen(false);
+  scene.debug.setLevel(4);
+  const g1 = scene.debug.guideInfo();
+  assert.equal(g1.open, true, '第 4 阶首次进入应弹棋士之约卡');
+  assert.equal(g1.lock, true, '此时按钮语义应为落子无悔');
+  assert.equal(g1.enabled, true);
+  // 点「知道了」关闭并持久化
+  tapAt(game, g1.button.x + g1.button.w / 2, g1.button.y + g1.button.h / 2);
+  assert.equal(scene.debug.guideInfo().open, false);
+  assert.equal(scene.debug.guideInfo().seen, true, '关闭后应记入本地存档');
+  // 再次进入不再弹
+  scene.debug.setLevel(4);
+  assert.equal(scene.debug.guideInfo().open, false, '看过一次后不再弹');
+  // 设置关闭后，即使没看过也不弹
+  app.settings.setGuide(false);
+  scene.debug.setGuideSeen(false);
+  scene.debug.setLevel(4);
+  assert.equal(scene.debug.guideInfo().open, false, '设置关闭对局指引后不弹');
+});
+
+test('v1.5-A 落子无悔：按钮打开完整说明面板（非 toast），点任意处关闭且不改棋局', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.setGuideSeen(true);
+  scene.debug.setLevel(4);
+  scene.debug.playUserMove(70, 67);
+  assert.equal(scene.debug.guideInfo().helpOpen, false);
+  assert.equal(scene.debug.status().moveCount, 1);
+  tapAt(game, 57, 566);
+  assert.equal(scene.debug.guideInfo().helpOpen, true, '应打开完整说明面板');
+  assert.equal(scene.debug.status().moveCount, 1, '说明面板不改变棋局');
+  tapAt(game, 180, 500);
+  assert.equal(scene.debug.guideInfo().helpOpen, false);
+});
+
+test('v1.5-A 对局 HUD：已装备头像框进对局、手风文案不重复、被将军不遮挡时钟', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  for (let id = 1; id <= 6; id += 1) app.progress.recordWin(id); // 通关 6 阶解锁 frame.gold
+  assert.equal(app.progress.equipCosmetic('frame.gold'), true);
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  const hud0 = scene.debug.hudInfo();
+  assert.equal(hud0.playerFrame, 'frame.gold', '对局 HUD 应使用已装备头像框');
+  scene.debug.setProfile({ mood: { key: 'good', label: '手风正顺', qi: 60, quote: '' } });
+  scene.debug.loadFen(INITIAL_FEN);
+  const hud = scene.debug.hudInfo();
+  assert.equal(hud.playerFrame, 'frame.gold');
+  assert.ok(hud.subParts.includes('手风正顺'), 'HUD 应显示今日手风');
+  assert.ok(!hud.subParts.join('·').includes('手风手风'), '手风文案不得重复拼接');
+  assert.equal(hud.checkChip, false, '被将军小胶囊已移除（改由整卡红边 + 页脚提示接管）');
+  assert.ok(/^\d{2}:\d{2}$/.test(hud.clockRed) && /^\d{2}:\d{2}$/.test(hud.clockBlack), '双方时钟完整显示');
+});
+
+test('v1.5-A 棋谱导出：对局历史携带逐手中文记谱，导出数据可复盘', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(64, 67);
+  scene.debug.playUserMove(1, 20);
+  scene.debug.finish('win', true);
+  const history = app.progress.matchHistory;
+  const last = history[history.length - 1];
+  assert.equal(Array.isArray(last.moves), true, '对局记录应含 moves');
+  assert.equal(last.moves.length, 2);
+  assert.ok(last.moves[0].includes('炮'), '首手应为中文记谱: ' + last.moves[0]);
+  const exported = app.progress.exportData();
+  const lastExport = exported.matchHistory[exported.matchHistory.length - 1];
+  assert.equal(lastExport.moves.length, 2, '导出数据应含逐手棋谱');
+});
+
+test('v1.5-A moves 体积控制：只保留最近 20 局棋谱，旧局不留 moves', () => {
+  const game = fakeSaveGame();
+  const progress = createProgress(game);
+  progress.reset('all');
+  for (let i = 0; i < 22; i += 1) {
+    progress.recordMatch({ levelId: 1, kind: 'win', plies: 2, seconds: 10, moves: ['炮二平五', '马8进7'] });
+  }
+  const history = progress.matchHistory;
+  const withMoves = history.filter((m) => Array.isArray(m.moves));
+  assert.equal(history.length, 22);
+  assert.equal(withMoves.length, 20, '只保留最近 20 局棋谱');
+  assert.equal(Array.isArray(history[0].moves), false, '最早两局不再存棋谱');
+});
+
+test('v1.5-A 和棋：结算给出明确原因 + 「本局棋谱」入口（可翻看逐手）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  scene.debug.playUserMove(64, 67);
+  scene.debug.playUserMove(1, 20);
+  scene.debug.finish('draw', true, 'repetition');
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'draw');
+  assert.equal(info.reasonTitle, '三次重复局面');
+  assert.ok(info.reasonText.includes('判和'), '和棋原因应说明规则: ' + info.reasonText);
+  assert.ok(info.buttons.some((b) => b.id === 'record'), '和棋结算应有「本局棋谱」按钮');
+  assert.ok(info.recordButton, 'resultInfo 应暴露棋谱按钮矩形');
+  const recordBtn = info.buttons.find((b) => b.id === 'record').rect;
+  tapAt(game, recordBtn.x + recordBtn.w / 2, recordBtn.y + recordBtn.h / 2);
+  const ri = scene.debug.recordInfo();
+  assert.equal(ri.open, true);
+  assert.ok(ri.total >= 2);
+  assert.ok(ri.front.length >= 2);
+  tapAt(game, ri.close.x + ri.close.w / 2, ri.close.y + ri.close.h / 2);
+  assert.equal(scene.debug.recordInfo().open, false);
+  // 60 回合自然限着同样给出明确原因
+  scene.debug.finish('draw', true, 'move50');
+  assert.equal(scene.debug.resultInfo().reasonTitle, '自然限着已满');
+});
+
+test('v1.5-A 重复局面：第二次出现给提示，第三次判和', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  const cycle = [[64, 67], [1, 20], [67, 64], [20, 1]];
+  for (const [from, to] of cycle) assert.equal(scene.debug.playUserMove(from, to), true);
+  assert.equal(scene.debug.resultInfo().kind, null, '第二次出现尚未判和');
+  assert.ok(scene.debug.toastInfo().text.includes('再重复一次将判和'), '第二次重复应提示: ' + scene.debug.toastInfo().text);
+  for (const [from, to] of cycle) assert.equal(scene.debug.playUserMove(from, to), true);
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'draw');
+  assert.equal(info.reason, 'repetition');
 });
