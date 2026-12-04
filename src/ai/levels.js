@@ -129,6 +129,20 @@ export const LEVELS = [
 // 仅作为提示入口的引用常量，不改变 LEVELS 与 LEVELS_CONFIG_VERSION（不调参）。
 export const HINT_LEVEL_ID = 10;
 
+// v1.7-C 段位细分（契约 §19.2）：每阶拆 I/II/III 三段，段位只在本阶硬评分带内微调，不越阶。
+// 段位不改动 LEVELS 的 depth/timeMs/blunder/noise/rating/band 基线，因此不 bump LEVELS_CONFIG_VERSION；
+// 段位偏移与参数乘数由 persona.buildProfile / strengthIndex 消费（确定性，纯函数）。
+// - SEGMENT_RATING_OFFSET：段位评级偏移（I/II/III）；最终仍由 persona.clampRating 夹进本阶 band，
+//   且严格小于下一阶 band 下界（L1-L3 learn=null 也允许段位偏移，成长 cap 不限制段位部分）。
+// - 参数乘数：I 段稍弱、III 段稍强（depth 不变），叠加在「今日手风」参数之后。
+// - SEGMENT_TIME_MS_MAX：persona 单步思考时间硬上限。L10 基准 2900ms 在最好手风 ×1.15 与 III 段 ×1.08
+//   下会到 3601ms，夹到 3400ms 后仍守住「L10 单步 < 3500ms」门禁。
+export const SEGMENT_RATING_OFFSET = Object.freeze([0, 20, 40]);
+export const SEGMENT_TIME_MULT = Object.freeze([0.92, 1.0, 1.08]);
+export const SEGMENT_BLUNDER_MULT = Object.freeze([1.15, 1.0, 0.85]);
+export const SEGMENT_NOISE_MULT = Object.freeze([1.1, 1.0, 0.9]);
+export const SEGMENT_TIME_MS_MAX = 3400;
+
 export const DEFAULT_UNLOCKED = 3;
 
 export function getLevel(id) {

@@ -6,7 +6,10 @@ import * as core from '../src/ai/core.js';
 import { searchPosition, repetitionVerdict } from '../src/ai/search.js';
 import { handleWorkerMessage } from '../src/ai/worker.js';
 import { lookupBook, bookSize } from '../src/ai/book.js';
-import { LEVELS_CONFIG_VERSION } from '../src/ai/levels.js';
+import {
+  LEVELS_CONFIG_VERSION, SEGMENT_RATING_OFFSET, SEGMENT_TIME_MULT, SEGMENT_BLUNDER_MULT,
+  SEGMENT_NOISE_MULT, SEGMENT_TIME_MS_MAX,
+} from '../src/ai/levels.js';
 import * as persona from '../src/ai/persona.js';
 import * as growth from '../src/ai/growth.js';
 import { HINT_LEVEL_ID } from '../src/ai/levels.js';
@@ -1321,4 +1324,160 @@ test('v1.6.1 P1：repetitionVerdict 纯函数——普通重复/互将 0，单�
   assert.equal(repetitionVerdict(checked, 0, 4, fakeCtx([0, 1, 1, 1])), 0);
 });
 
+
+
+/* ================================================================== */
+/* v1.7-C 段位细分（契约 §19.2）：I/II/III 三段强度与参数（本阶 band 内） */
+/* ================================================================== */
+
+test('v1.7-C levels：SEGMENT_RATING_OFFSET=[0,20,40]；参数乘数方向正确；不 bump configVersion', () => {
+  assert.deepEqual([...SEGMENT_RATING_OFFSET], [0, 20, 40], '段位评级偏移 I/II/III');
+  // 段位细分不改 LEVELS 数值 → configVersion 保持 4（不调参语义）
+  assert.equal(LEVELS_CONFIG_VERSION, 4, '段位细分不 bump LEVELS_CONFIG_VERSION');
+  assert.ok(SEGMENT_TIME_MULT[0] < 1 && SEGMENT_TIME_MULT[1] === 1 && SEGMENT_TIME_MULT[2] > 1, 'timeMs I<II<III');
+  assert.ok(SEGMENT_BLUNDER_MULT[0] > 1 && SEGMENT_BLUNDER_MULT[1] === 1 && SEGMENT_BLUNDER_MULT[2] < 1, 'blunder I>II>III');
+  assert.ok(SEGMENT_NOISE_MULT[0] > 1 && SEGMENT_NOISE_MULT[1] === 1 && SEGMENT_NOISE_MULT[2] < 1, 'noise I>II>III');
+  assert.ok(SEGMENT_TIME_MS_MAX < 3500, '单步思考上限须 <3500ms 门禁');
+});
+
+test('v1.7-C buildProfile：segment 归一化 / 段位偏移夹带 / 参数微调 / L10 III 时限', () => {
+  const day = '2026-12-03';
+  const deviceId = 'local';
+  const lv7 = getLevel(7);
+
+  // 1) segment 归一化：缺省 1；非法值归一化
+  assert.equal(persona.buildProfile(lv7, { day, deviceId }).segment, 1, '缺省 segment=1');
+  assert.equal(persona.buildProfile(lv7, { day, deviceId, segment: 2 }).segment, 2);
+  assert.equal(persona.buildProfile(lv7, { day, deviceId, segment: 3 }).segment, 3);
+  for (const bad of [0, -2, NaN, 'x', null, undefined]) {
+    assert.equal(persona.buildProfile(lv7, { day, deviceId, segment: bad }).segment, 1, 'segment=' + bad + ' 归一为 1');
+  }
+  assert.equal(persona.buildProfile(lv7, { day, deviceId, segment: 9 }).segment, 3, '过大归一为 3');
+  assert.equal(persona.buildProfile(lv7, { day, deviceId, segment: 2.9 }).segment, 2, '小数向下取整');
+
+  // 2) 每阶 I/II/III：rating 落在本阶 band 且不越下一阶下界；同段位参数方向正确
+  for (const l of LEVELS) {
+    const profs = [1, 2, 3].map((seg) => persona.buildProfile(l, { day, deviceId, segment: seg }));
+    const next = getLevel(l.id + 1);
+    for (let s = 0; s < 3; s += 1) {
+      const p = profs[s];
+      assert.ok(p.rating >= l.band[0] && p.rating <= l.band[1], 'L' + l.id + ' ' + p.segment + ' 段 rating 在 band 内');
+      if (next) assert.ok(p.rating < next.band[0], 'L' + l.id + ' ' + p.segment + ' 段 rating < 下一阶下界');
+      assert.equal(p.params.depth, l.depth, 'depth 不随段位变化');
+      assert.ok(p.params.timeMs < 3500, 'persona timeMs 必须 <3500ms 门禁（L' + l.id + ' ' + p.segment + '）');
+    }
+    assert.ok(profs[0].rating <= profs[1].rating && profs[1].rating <= profs[2].rating, 'L' + l.id + ' rating I≤II≤III');
+    assert.ok(profs[0].params.timeMs <= profs[1].params.timeMs && profs[1].params.timeMs <= profs[2].params.timeMs,
+      'L' + l.id + ' timeMs I≤II≤III');
+    if (l.blunder > 0) {
+      assert.ok(profs[0].params.blunder >= profs[1].params.blunder && profs[1].params.blunder >= profs[2].params.blunder,
+        'L' + l.id + ' blunder I≥II≥III');
+    }
+    if (l.noise > 0) {
+      assert.ok(profs[0].params.noise >= profs[1].params.noise && profs[1].params.noise >= profs[2].params.noise,
+        'L' + l.id + ' noise I≥II≥III');
+    }
+    // ratingOffset = 成长偏移 + 段位偏移（无成长时即 [0,20,40]）
+    assert.deepEqual(profs.map((p) => p.ratingOffset), [0, 20, 40], 'L' + l.id + ' 段位偏移');
+  }
+
+  // 3) L1-L3 learn=null 也支持段位偏移；不改变新手 band 下限
+  for (const id of [1, 2, 3]) {
+    const l = getLevel(id);
+    const p1 = persona.buildProfile(l, { day, deviceId, segment: 1 });
+    const p3 = persona.buildProfile(l, { day, deviceId, segment: 3 });
+    assert.equal(p1.rating, l.rating, 'L' + id + ' I 段 rating 不提高（新手下限不变）');
+    assert.equal(p3.ratingOffset, 40, 'L' + id + ' III 段偏移 40（不受 learn=null 限制）');
+    assert.ok(p3.rating >= p1.rating && p3.rating <= l.band[1], 'L' + id + ' III 段 rating 仍在 band 内');
+  }
+
+  // 4) 满成长 + III 段仍不越下一阶下界
+  const heavyMemory = (l) => {
+    let mem = growth.emptyMemory();
+    for (let i = 0; i < 40; i += 1) {
+      mem = growth.mergeInsight(mem, { lineKey: 'seg-line-' + i, opening: [], motif: { key: 'other', label: '其他' }, ply: i, at: i }, l);
+    }
+    return mem;
+  };
+  for (const l of LEVELS) {
+    const mem = heavyMemory(l);
+    const p = persona.buildProfile(l, { day, deviceId, segment: 3, memory: l.learn ? mem : null });
+    const next = getLevel(l.id + 1);
+    assert.ok(p.rating >= l.band[0] && p.rating <= l.band[1], 'L' + l.id + ' 满成长+III 段 rating 在 band 内');
+    if (next) assert.ok(p.rating < next.band[0], 'L' + l.id + ' 满成长+III 段不越下一阶下界');
+  }
+
+  // 5) L10 III 段：60 种手风（day/device 组合）下 timeMs 均 < 3500ms（现有单步门禁）
+  const l10 = getLevel(10);
+  let maxTime = 0;
+  for (let d = 0; d < 60; d += 1) {
+    const p = persona.buildProfile(l10, { day: '2026-11-' + String(d + 1), deviceId: 'seg-dev-' + d, segment: 3 });
+    maxTime = Math.max(maxTime, p.params.timeMs);
+    assert.ok(p.params.timeMs < 3500, 'L10 III timeMs=' + p.params.timeMs + ' 必须 <3500ms');
+    assert.ok(p.params.timeMs <= SEGMENT_TIME_MS_MAX);
+  }
+  assert.ok(maxTime >= Math.round(l10.timeMs * SEGMENT_TIME_MULT[2]), 'L10 III 段应体现加强（max=' + maxTime + '）');
+});
+
+test('v1.7-C strengthIndex：同阶 I ≤ II ≤ III，且 III < 下一阶 I（含满成长最坏态）', () => {
+  const days = [];
+  for (let d = 0; d < 24; d += 1) days.push('2026-10-' + String(d + 1));
+  const heavyMemory = (l) => {
+    if (!l.learn) return null;
+    let mem = growth.emptyMemory();
+    for (let i = 0; i < 40; i += 1) {
+      mem = growth.mergeInsight(mem, { lineKey: 'idx-line-' + i, opening: [], motif: { key: 'other', label: '其他' }, ply: i, at: i }, l);
+    }
+    return mem;
+  };
+  const idxOf = (l, seg, day, mem) => {
+    const p = persona.buildProfile(l, { day, deviceId: 'idx', segment: seg, memory: mem });
+    return persona.strengthIndex(l, { ...p.params, ratingOffset: p.growth.ratingOffset, segment: seg });
+  };
+  for (let i = 0; i < LEVELS.length; i += 1) {
+    const l = LEVELS[i];
+    const mem = heavyMemory(l);
+    // 同阶：任一手风下 I ≤ II ≤ III
+    let maxSeg = [0, 0, 0];
+    for (const day of days) {
+      const vals = [1, 2, 3].map((seg) => idxOf(l, seg, day, mem));
+      assert.ok(vals[0] <= vals[1] && vals[1] <= vals[2],
+        'L' + l.id + ' ' + day + ' 强度应 I≤II≤III，got ' + vals.join(' / '));
+      for (let s = 0; s < 3; s += 1) maxSeg[s] = Math.max(maxSeg[s], vals[s]);
+    }
+    if (i < LEVELS.length - 1) {
+      const next = LEVELS[i + 1];
+      // 下一阶 I 段最弱态（无成长）也必须强于本阶 III 段最强态
+      let nextMin = Infinity;
+      for (const day of days) nextMin = Math.min(nextMin, idxOf(next, 1, day, null));
+      assert.ok(maxSeg[2] < nextMin,
+        'L' + l.id + ' III 最强 ' + maxSeg[2] + ' 必须 < L' + next.id + ' I 最弱 ' + nextMin);
+    }
+  }
+});
+
+test('v1.7-C 段位 persona 可被 findBestMove 消费（worker 透传字段 + 确定性）', () => {
+  const start = HAS_RULES ? rules.createPosition() : parseFen(START_FEN);
+  const day = '2026-12-03';
+  const p3 = persona.buildProfile(getLevel(4), { day, deviceId: 'local', segment: 3 });
+  const optsPersona = {
+    timeMs: p3.params.timeMs, depth: p3.params.depth, blunder: p3.params.blunder, noise: p3.params.noise,
+    seed: 20261205, avoidBook: false, badMoves: p3.badMoves, motifKey: p3.motifKey,
+  };
+  const a = findBestMove(rules.clonePosition(start), 4, { persona: optsPersona });
+  const b = findBestMove(rules.clonePosition(start), 4, { persona: optsPersona });
+  assert.ok(a.move && isLegal(start, a.move), 'III 段 persona 应返回合法着法');
+  assert.deepEqual(a.move, b.move, '同 seed 同参数可复现');
+  assert.ok(a.depth >= 1 && a.depth <= p3.params.depth, 'persona.depth 作为上限生效（depth=' + a.depth + '）');
+  // worker 透传（协议不变，persona JSON 可直接序列化）
+  if (HAS_RULES) {
+    const reply = handleWorkerMessage({
+      id: 91, type: 'search', fen: rules.toFen(start), levelId: 4, keys: [],
+      persona: JSON.parse(JSON.stringify(optsPersona)),
+    });
+    assert.equal(reply.type, 'result');
+    assert.ok(reply.move && isLegal(start, reply.move));
+    assert.deepEqual(reply.move, a.move, 'worker 序列化 persona 后选择一致');
+  }
+});
 

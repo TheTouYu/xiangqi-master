@@ -6,6 +6,10 @@
 //     且折算出的有效棋力永远夹在本阶 band 内、绝不越过下一阶 band 下界（clampRating / strengthIndex）。
 //   - 成长只在本阶 band 内生效：ratingOffset ∈ [0, learn.cap]；learningEnabled=false 时成长归零（手风仍生效）。
 //   - L1-L3 的 learn=null：新手期不施压，永远按当前实力走。
+//   - v1.7-C（契约 §19.2）段位细分：options.segment ∈ 1|2|3（I/II/III，缺省 1，非法值归一化）。
+//     段位在本阶硬评分带内提供 +0/+20/+40 评级偏移，并按 [0.92,1.0,1.08] / [1.15,1.0,0.85] / [1.1,1.0,0.9]
+//     微调 timeMs / blunder / noise（depth 不变）；L1-L3 也支持段位偏移，但不改变新手 band 下限。
+//     ratingOffset（成长+段位）只用于展示与强度索引，最终 rating 仍由 clampRating 夹进 band 与下一阶下界。
 //
 // 典型调用（app / play / ai-controller）：
 //   const day = '2026-12-03';                       // 由 app 每天生成，建议 YYYY-MM-DD
@@ -13,7 +17,10 @@
 //   const persona = { ...profile.params, seed: daySeed(day, 'local'),
 //                     avoidBook: profile.avoidBook, badMoves: profile.badMoves, motifKey: profile.motifKey };
 //   ai.think(pos, 7, { keys, persona });
-import { LEVELS } from './levels.js';
+import {
+  LEVELS,
+  SEGMENT_RATING_OFFSET, SEGMENT_TIME_MULT, SEGMENT_BLUNDER_MULT, SEGMENT_NOISE_MULT, SEGMENT_TIME_MS_MAX,
+} from './levels.js';
 import { buildBadMoves } from './growth.js';
 
 const MOOD_DEFS = {
@@ -80,6 +87,28 @@ function clampNum(v, lo, hi) {
   if (!Number.isFinite(v)) return lo;
   return v < lo ? lo : (v > hi ? hi : v);
 }
+/** v1.7-C：段位归一化 → 1|2|3；缺省/非法（NaN、非数）归一为 1，越界向下取整后夹到 [1,3]。 */
+function normalizeSegment(segment) {
+  if (segment === null || segment === undefined) return 1;
+  const n = Number(segment);
+  if (!Number.isFinite(n)) return 1;
+  const v = Math.floor(n);
+  if (v < 1) return 1;
+  if (v > 3) return 3;
+  return v;
+}
+
+/** v1.7-C：段位参数微调（在本阶手风参数之后叠加；depth 不变；timeMs 受 3400ms 硬上限保护）。 */
+function segmentParams(params, segment) {
+  const i = segment - 1;
+  return {
+    timeMs: Math.max(4, Math.min(SEGMENT_TIME_MS_MAX, Math.round(params.timeMs * SEGMENT_TIME_MULT[i]))),
+    depth: params.depth,
+    blunder: round3(Math.max(0, params.blunder * SEGMENT_BLUNDER_MULT[i])),
+    noise: round3(Math.max(0, params.noise * SEGMENT_NOISE_MULT[i])),
+  };
+}
+
 function resolveLevel(level) {
   if (level && typeof level === 'object' && Array.isArray(level.band) && level.band.length === 2) return level;
   const n = Number(level);
@@ -181,8 +210,10 @@ export function clampRating(level, rating) {
 
 /**
  * 强度指数（越大越强）：用于校准/门禁断言，不是玩家可见分数。
- * params 可含 {timeMs, depth, blunder, noise, ratingOffset}，缺省用本阶基线；
- * 结果被夹在本阶 band 内（含成长与手风折算），因此「第 N 阶任何状态 < 第 N+1 阶下界」恒成立。
+ * params 可含 {timeMs, depth, blunder, noise, ratingOffset, segment}，缺省用本阶基线；
+ * ratingOffset 为成长偏移（夹在 [0, learn.cap]），segment ∈ 1|2|3 另加段位偏移
+ * （L1-L3 learn=null 也生效，不受成长 cap 限制）；结果被夹在本阶 band 内，
+ * 因此「第 N 阶任何状态 < 第 N+1 阶下界」恒成立（含 I/II/III 段）。
  */
 export function strengthIndex(level, params) {
   const lvl = resolveLevel(level);
@@ -193,7 +224,9 @@ export function strengthIndex(level, params) {
   const cap = learn && Number.isFinite(Number(learn.cap)) ? Math.max(0, Number(learn.cap)) : 0;
   const offsetRaw = Number(p.ratingOffset);
   const offset = Number.isFinite(offsetRaw) ? clampNum(offsetRaw, 0, cap) : 0;
-  let value = (Number(lvl.rating) || band[0]) + offset;
+  const segment = normalizeSegment(p.segment);
+  const segmentOffset = SEGMENT_RATING_OFFSET[segment - 1];
+  let value = (Number(lvl.rating) || band[0]) + offset + segmentOffset;
   const baseTime = Math.max(4, Number(lvl.timeMs) || 4);
   const timeMs = Number.isFinite(Number(p.timeMs)) ? Number(p.timeMs) : baseTime;
   value += 12 * clampNum(Math.log2(Math.max(4, timeMs) / baseTime), -0.6, 0.6);
@@ -259,8 +292,11 @@ function moodParams(level, mood) {
 
 /**
  * 生成供 app / UI / worker 使用的棋士画像（纯数据，可直接 JSON 序列化）。
+ * v1.7-C（契约 §19.2）：options.segment ∈ 1|2|3（I/II/III，缺省 1，非法值归一化）——
+ * 段位评级偏移 +0/+20/+40 与时间/失误/噪声微调只在本阶硬评分带内生效；
+ * ratingOffset = 成长偏移 + 段位偏移（未夹带前），rating 已由 clampRating 夹进 band 与下一阶下界。
  * @param {any} level levels.js 等级对象（也接受 1..10 的 id）
- * @param {{day?: any, deviceId?: string, memory?: any, learningEnabled?: boolean}} [options]
+ * @param {{day?: any, deviceId?: string, memory?: any, learningEnabled?: boolean, segment?: 1|2|3}} [options]
  */
 export function buildProfile(level, options) {
   const lvl = resolveLevel(level);
@@ -269,17 +305,21 @@ export function buildProfile(level, options) {
   const deviceId = opts.deviceId !== undefined ? opts.deviceId : 'local';
   const learningEnabled = opts.learningEnabled !== false;
   const memory = opts.memory || null;
+  const segment = normalizeSegment(opts.segment);
   const mood = getDailyMood(lvl, { day, deviceId });
   const growth = growthOf(lvl, memory, learningEnabled);
-  const params = moodParams(lvl, mood);
+  const params = segmentParams(moodParams(lvl, mood), segment);
   const band = bandOf(lvl);
   const next = nextLevelOf(lvl);
   const guardMax = ratingCeiling(lvl);
-  const rating = clampRating(lvl, (Number(lvl.rating) || band[0]) + growth.ratingOffset).rating;
+  const ratingOffset = growth.ratingOffset + SEGMENT_RATING_OFFSET[segment - 1];
+  const rating = clampRating(lvl, (Number(lvl.rating) || band[0]) + ratingOffset).rating;
   const learn = !!lvl.learn;
   return {
     levelId: lvl.id,
     levelName: lvl.name,
+    segment,
+    ratingOffset,
     master: lvl.master,
     style: lvl.style,
     styleLabel: lvl.styleLabel,
