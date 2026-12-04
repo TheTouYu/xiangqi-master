@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T21:57:38+08:00",
+  "generatedAt": "2026-12-04T22:14:22+08:00",
   "git": {
-    "head": "252e270",
+    "head": "9cb3d71",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "9cb3d71 chore(release): v1.5.0 发布 8080（原子切换 + 生产 E2E + 存档刷新/老档迁移实测）",
       "252e270 chore(handoff): v1.5-A 终验交接包（head 同步）",
       "264c6ba chore(v1.5-a): 收尾——retro R-20261204-03 + 关闭已解决债务 + state/handoff 同步（终验全绿待发布确认）",
       "cf2e82b fix(v1.5-a): 审计修复——被将提示优先级/高亮红边/文案区分、开局提示按悔棋之约状态、锁形图标留白、看棋谱冻结收获浮层、快照场景确定性重置",
-      "04e0cae chore(v1.5-a): 关闭 5 条已修反馈（无悔引导/对局头像框/悔棋之约/和棋原因/moves 与体验门禁）",
-      "0a4ccd3 docs(v1.5-a): 体验验收清单补长将/现状标注 + state 记录批次 A 完成与预览待复核"
+      "04e0cae chore(v1.5-a): 关闭 5 条已修反馈（无悔引导/对局头像框/悔棋之约/和棋原因/moves 与体验门禁）"
     ]
   },
-  "phase": "v1.5.0（批次 A P0 修复）已发布 8080；玩家存档在同源 localStorage 自动兼容（刷新不丢、老档自动迁移）；下一批：批次 B",
+  "phase": "v1.5.0（批次 A）已发布上线 8080；线上观察中；下一步批次 B（用户已示意继续，决策点 4/6 按建议默认值先开）",
   "goals": [
     {
       "id": "G1",
@@ -145,18 +145,24 @@
     },
     {
       "id": "G22",
-      "title": "v1.5.0 首日线上观察 + 让玩家侧复核/上传快照（异常可原子回滚 v1.3.0）",
+      "title": "v1.5.0 首日线上观察 + 玩家存档兼容保障（刷新不丢/老档自动迁移已实测；异常可原子回滚 v1.3.0）",
       "status": "active",
       "priority": 22
+    },
+    {
+      "id": "G23",
+      "title": "交接：HANDOFF.md / retro×2 / health / 任务关闭 / 发布包归档，供新会话直接开工批次 B",
+      "status": "done",
+      "priority": 23
     }
   ],
   "nextActions": [
-    "首日线上观察：让玩家刷新进 v1.5.0 试玩；异常用原子回滚 ln -sfn .releases/v-2026-12-04T02-22-22-098 后 mv -T 到 dist（v1.3.0 保留）",
-    "用 npm run feedback-report / tuning-report 汇总玩家上传（v1.5 起快照含 moves，可逐手复盘）；多局真实数据后再评估 L6-L10 校准",
-    "批次 B（T-20261204-03/04/05）：军师 3 步双方棋盘推演 + 战报大字/特效/抖动/新特效类型 + 3 个新皮肤条件 + 外观解锁稀缺性（单局≤1/曲线重排）；开前确认决策点 4/6",
-    "批次 C（T-20261204-06/07/08）：时间限制 3 档 → AI 每阶 3 段×3 时间档积分（progress v3）→ 横屏适配；开前确认决策点 2/3/5",
-    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/（release zip + 关键截图 + 版本说明）；8000 预览服可在确认后停止",
-    "交接：本会话如结束按 HANDOFF.md 开局；批次 B/C 仍需先处理 docs/PLAYER-FEEDBACK-2026-12-04.md §6 的 5 个待拍板决策点"
+    "线上观察（首日）：玩家刷新进 v1.5.0 后收集反馈；异常用原子回滚 .releases/v-2026-12-04T02-22-22-098（v1.3.0，回滚不丢玩家存档）",
+    "批次 B 开工（用户已示意继续）：T-20261204-03 军师 3 步双方棋盘推演 / T-20261204-04 战报大字+特效+抖动+3 新皮肤条件 / T-20261204-05 解锁稀缺性；决策点 4（特效强度：建议默认开 + 设置「减弱动态效果」可关）与 6（3 个新皮肤条件按 §6 示例）按建议默认值先开，若用户另有偏好再改",
+    "批次 C（B 后）：T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分（progress v3）→ T-20261204-08 横屏；开前确认决策点 2/3/5",
+    "数据：npm run feedback-report / tuning-report 汇总线上玩家上传（v1.5 起含 moves 可逐手复盘）；多局真实数据后再评估 L6-L10 校准",
+    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/（tar.gz + 关键截图 + 版本说明）；8000 预览服在交接时停止（生产 8080 已是同内容 v1.5.0）",
+    "下个会话开场：读 HANDOFF.md、AGENTS.md，按 §2 从「批次 B」继续（决策点 4/6 用建议默认值）"
   ],
   "risks": [
     "【线上观察】v1.3.0 → v1.5.0 已直接切换；首日若玩家反馈异常，可原子回滚到 .releases/v-2026-12-04T02-22-22-098（v1.3.0），不丢玩家存档（存档在玩家浏览器 localStorage，与版本无关）",
@@ -169,7 +175,7 @@
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-04-R-20261204-03.md",
+    "project/journal/2026-12-04-R-20261204-04.md",
     "project/journal/2026-12-04-redeploy-v1.3.0.md"
   ],
   "decisions": [
@@ -250,13 +256,13 @@
     {
       "id": "T-20261204-01",
       "title": "【P0】v1.5-A 接口修复：无悔引导/对局 HUD 头像框/将军 chip/手风重复/初始空白",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
       "id": "T-20261204-02",
       "title": "【P0】v1.5-A 规则沟通修复：悔棋之约确认/立约/可关闭 + 和棋原因 + 棋谱导出",
-      "status": "open",
+      "status": "done",
       "owner": null
     },
     {
@@ -298,7 +304,7 @@
     {
       "id": "T-20261204-09",
       "title": "【P1】v1.5 体验验收门禁：瞬时状态视觉清单 + 装备态联动 + 文案阶段断言 + feedback-report",
-      "status": "open",
+      "status": "done",
       "owner": null
     }
   ],
@@ -307,72 +313,76 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）"
+        "detail": "147/147（rules 30 · ai 29 · app 48 · growth-view 9 · ui 11 · coach 20；含 v1.5-A P0 修复/审计修复/长将回归）"
       },
       "verify": {
         "ok": true,
-        "detail": "npm run verify PASS（v1.4.0）：文件/导出面/125 测试/29 截图/LAN 数据通道 全绿"
+        "detail": "npm run verify PASS（v1.5.0）：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）"
       },
       "snapshot": {
         "ok": true,
-        "detail": "29 场景 + contact.png（v1.4 26 + 新增反馈取证 no-undo-guide / no-undo-guide-tap / play-hud-frame；含 hint-coach/skin-*/collection-skins-*/menu-frame）"
+        "detail": "40 场景 + contact.png（v1.5-A：新增 11 场景，单场景与 all 逐字节一致；meta.git cf2e82b）"
       },
       "browser": {
         "ok": true,
-        "detail": "dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误"
+        "detail": "生产 8080 v1.5.0 E2E 全绿、零 console 错误：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves（--skip-upload 未写玩家数据）"
       },
       "bench": {
         "ok": true,
-        "avgMs": 7.3,
-        "detail": "无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测"
+        "avgMs": 3.98,
+        "detail": "无头 canvas dpr2 90 帧 3.98ms（<12ms 门禁；v1.4 并发负载 6-7ms）"
       },
       "build": {
         "ok": true,
-        "detail": "v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）"
+        "detail": "v1.5.0 已上线 8080（.releases/v-2026-12-04T13-52-05-391）；v1.4.0 未单独发布，并入 v1.5.0"
+      },
+      "dataPersistence": {
+        "ok": true,
+        "detail": "生产真浏览器实测：进度→刷新原样；伪 v1.3 老档 settings.v2+progress.v2 → 自动迁移（进度/棋力/旧开关保留，honor/guide 默认开）"
       },
       "aiCalibrate": {
         "ok": true,
-        "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑"
+        "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.5-A 未调参未重跑"
       },
       "aiBench": {
         "ok": true,
-        "detail": "npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）"
+        "detail": "npm run aibench PASS 32 局面 2032ms · move 变化 0/32（AI 未调参，configVersion 仍 4）"
       },
       "aiPlayoff": {
         "ok": true,
-        "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑"
+        "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-A 未调参未重跑"
       },
       "lanFeedback": {
         "ok": true,
-        "detail": "线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过"
+        "detail": "线上 data/feedback.jsonl 发布前后 feedbackCount=1 未动；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照；verify LAN 自检通过"
       },
       "release": {
         "ok": true,
-        "detail": "2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验"
+        "detail": "2026-12-04 21:52 发布 v1.5.0：npm run deploy --keep=8 原子切换（零窗口、未重启 8080），生产浏览器 E2E 复验，旧版 settings.v2/progress.v2 自动迁移"
       },
       "uiSkins": {
         "ok": true,
-        "detail": "test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）"
+        "detail": "test/ui.test.js 11 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁 + 迷你头像框 26/30px 降级 + 设置四开关布局"
       },
       "coachHint": {
         "ok": true,
-        "detail": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化"
+        "detail": "coach phase 文案修正 + ply 全链路透传（ai-controller/worker/analyzeHint）；中局/残局全文无「开局」；默认 findBestMove 零变化"
       },
       "playerFeedback": {
         "ok": true,
-        "detail": "v1.4.0 预览实测：11 条 feedback 已 triage 到 9 张 v1.5 任务卡；2 份玩家上传快照（data/feedback-preview.jsonl）；逐条根因/证据见 docs/PLAYER-FEEDBACK-2026-12-04.md"
+        "detail": "v1.4 预览 11 条反馈：P0 五项 + 流程整改已在 v1.5-A 修复关闭 5 条；剩余 B（T-03/04/05）与 C（T-06/07/08）见 docs/PLAYER-FEEDBACK §9.4"
       },
       "v15Plan": {
         "ok": true,
-        "detail": "v1.5 批次 A（P0 修复 T-01/02/09）→ B（军师 3 步推演 T-03 / 战报特效 T-04 / 解锁稀缺 T-05）→ C（时间限制 T-06 / 段位积分 T-07 / 横屏 T-08）"
+        "detail": "批次 A 已交付并发布 v1.5.0；批次 B/C 待开工，需先确认决策点 4/6（B）与 2/3/5（C）"
       }
     },
     "snapshots": {
-      "count": 29,
+      "count": 40,
       "contact": "shots/contact.png"
     },
-    "gitHead": "23f34f7",
-    "generatedAt": "2026-12-04T11:01:53.203Z"
+    "gitHead": "9cb3d71",
+    "generatedAt": "2026-12-04T14:11:12.389Z"
   },
   "versions": {
     "xiangqi-master": "1.5.0",
@@ -450,6 +460,6 @@
   ],
   "stats": {
     "lines": 107,
-    "tokenEstimate": 3897
+    "tokenEstimate": 3625
   }
 }

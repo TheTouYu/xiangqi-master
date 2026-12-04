@@ -1,82 +1,88 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T11:01:53.203Z",
-  "gitHead": "23f34f7",
+  "generatedAt": "2026-12-04T14:11:12.389Z",
+  "gitHead": "9cb3d71",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "125/125（rules 30 · ai 29 · app 40 · growth-view 9 · ui 9 · coach 14；含 v1.4 军师点拨/落子无悔/头像框/可读性门禁）"
+      "detail": "147/147（rules 30 · ai 29 · app 48 · growth-view 9 · ui 11 · coach 20；含 v1.5-A P0 修复/审计修复/长将回归）"
     },
     "verify": {
       "ok": true,
-      "detail": "npm run verify PASS（v1.4.0）：文件/导出面/125 测试/29 截图/LAN 数据通道 全绿"
+      "detail": "npm run verify PASS（v1.5.0）：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）"
     },
     "snapshot": {
       "ok": true,
-      "detail": "29 场景 + contact.png（v1.4 26 + 新增反馈取证 no-undo-guide / no-undo-guide-tap / play-hud-frame；含 hint-coach/skin-*/collection-skins-*/menu-frame）"
+      "detail": "40 场景 + contact.png（v1.5-A：新增 11 场景，单场景与 all 逐字节一致；meta.git cf2e82b）"
     },
     "browser": {
       "ok": true,
-      "detail": "dev(5175) v1.4 E2E：军师点拨真实 Worker 面板(hintLevel=10/hintUses=2)、第 4 阶落子无悔引导、收藏三分类/头像框、上传 405 优雅、导出 xiangqi-数据.json、零 console 错误"
+      "detail": "生产 8080 v1.5.0 E2E 全绿、零 console 错误：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves（--skip-upload 未写玩家数据）"
     },
     "bench": {
       "ok": true,
-      "avgMs": 7.3,
-      "detail": "无头软件 canvas dpr2；并发会话负载下测（v1.2 空闲 2.96ms），<12ms 门禁内，空闲可复测"
+      "avgMs": 3.98,
+      "detail": "无头 canvas dpr2 90 帧 3.98ms（<12ms 门禁；v1.4 并发负载 6-7ms）"
     },
     "build": {
       "ok": true,
-      "detail": "v1.3.0 线上 8080；v1.4.0 已构建待用户确认发布（npm run deploy；可回滚 v1.3.0）"
+      "detail": "v1.5.0 已上线 8080（.releases/v-2026-12-04T13-52-05-391）；v1.4.0 未单独发布，并入 v1.5.0"
+    },
+    "dataPersistence": {
+      "ok": true,
+      "detail": "生产真浏览器实测：进度→刷新原样；伪 v1.3 老档 settings.v2+progress.v2 → 自动迁移（进度/棋力/旧开关保留，honor/guide 默认开）"
     },
     "aiCalibrate": {
       "ok": true,
-      "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.4 未调参未重跑"
+      "detail": "v1.3 数据保留：PASS 58.9s/120s；v1.5-A 未调参未重跑"
     },
     "aiBench": {
       "ok": true,
-      "detail": "npm run aibench PASS 32 局面 1805ms · move 变化 0/32（v1.4 未调参，configVersion 仍 4）"
+      "detail": "npm run aibench PASS 32 局面 2032ms · move 变化 0/32（AI 未调参，configVersion 仍 4）"
     },
     "aiPlayoff": {
       "ok": true,
-      "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.4 未调参未重跑"
+      "detail": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-A 未调参未重跑"
     },
     "lanFeedback": {
       "ok": true,
-      "detail": "线上启用：POST /api/feedback 写 data/feedback.jsonl；浏览器 E2E 上传 ok count=1（测试数据已清理），feedbackCount=0；verify 自检通过"
+      "detail": "线上 data/feedback.jsonl 发布前后 feedbackCount=1 未动；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照；verify LAN 自检通过"
     },
     "release": {
       "ok": true,
-      "detail": "2026-12-03 发布 v1.3.0：npm run deploy 原子切换 + 8080 server 重启加载数据通道 + 生产浏览器 E2E 复验"
+      "detail": "2026-12-04 21:52 发布 v1.5.0：npm run deploy --keep=8 原子切换（零窗口、未重启 8080），生产浏览器 E2E 复验，旧版 settings.v2/progress.v2 自动迁移"
     },
     "uiSkins": {
       "ok": true,
-      "detail": "test/ui.test.js 9 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁（字色最低 4.97≥4.0；外缘最低 1.83≥1.6）"
+      "detail": "test/ui.test.js 11 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁 + 迷你头像框 26/30px 降级 + 设置四开关布局"
     },
     "coachHint": {
       "ok": true,
-      "detail": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化"
+      "detail": "coach phase 文案修正 + ply 全链路透传（ai-controller/worker/analyzeHint）；中局/残局全文无「开局」；默认 findBestMove 零变化"
     },
     "playerFeedback": {
       "ok": true,
-      "detail": "v1.4.0 预览实测：11 条 feedback 已 triage 到 9 张 v1.5 任务卡；2 份玩家上传快照（data/feedback-preview.jsonl）；逐条根因/证据见 docs/PLAYER-FEEDBACK-2026-12-04.md"
+      "detail": "v1.4 预览 11 条反馈：P0 五项 + 流程整改已在 v1.5-A 修复关闭 5 条；剩余 B（T-03/04/05）与 C（T-06/07/08）见 docs/PLAYER-FEEDBACK §9.4"
     },
     "v15Plan": {
       "ok": true,
-      "detail": "v1.5 批次 A（P0 修复 T-01/02/09）→ B（军师 3 步推演 T-03 / 战报特效 T-04 / 解锁稀缺 T-05）→ C（时间限制 T-06 / 段位积分 T-07 / 横屏 T-08）"
+      "detail": "批次 A 已交付并发布 v1.5.0；批次 B/C 待开工，需先确认决策点 4/6（B）与 2/3/5（C）"
     }
   },
   "snapshots": {
-    "count": 29,
+    "count": 40,
     "contact": "shots/contact.png"
   },
   "production": {
     "url": "http://192.168.5.10:8080/",
-    "version": "1.3.0",
-    "release": ".releases/v-2026-12-04T02-22-22-098",
-    "rollback": "v1.3.0（旧 release v-2026-12-03T09-41-53-608）",
-    "server": "tools/lan-server.mjs（含 POST /api/feedback）",
-    "feedbackCount": 0,
-    "pendingRelease": "v1.4.0 待用户确认发布"
+    "version": "1.5.0",
+    "release": ".releases/v-2026-12-04T13-52-05-391",
+    "rollback": "v1.3.0（.releases/v-2026-12-04T02-22-22-098；keep=8 未清理）",
+    "server": "tools/lan-server.mjs（本批未改，未重启）",
+    "feedbackCount": 1,
+    "pendingRelease": "无（v1.5.0 已发布；批次 B/C 后续）",
+    "dataMigration": "玩家存档在浏览器 localStorage（同源），发布/刷新不丢；旧 settings.v2/progress.v2 自动迁移",
+    "previewServer": "8000 预览服随交接停止（生产 8080 已是同内容 v1.5.0）"
   }
 }

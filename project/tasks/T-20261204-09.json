@@ -4,7 +4,7 @@
   "title": "【P1】v1.5 体验验收门禁：瞬时状态视觉清单 + 装备态联动 + 文案阶段断言 + feedback-report",
   "role": "lead",
   "goal": "建立 docs/EXPERIENCE-ACCEPTANCE.md：将军/被将/吃子/绝杀/和棋/无悔引导/装备态 每个必须有永久 snapshot 场景 + 汇报贴图；UI 改动必须做「装备→各场景」联动检查；AI 文案加阶段断言；新增 npm run feedback-report 把上传快照汇总成可读列表（结果/原因/解锁/手风）。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "docs/EXPERIENCE-ACCEPTANCE.md",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-04T18:57:52+08:00",
-  "updatedAt": "2026-12-04T18:57:52+08:00",
-  "result": null
+  "updatedAt": "2026-12-04T22:11:13+08:00",
+  "result": "v1.5-A 已交付并发布 v1.5.0（docs/EXPERIENCE-ACCEPTANCE.md 13 项清单 + 40 永久场景 + feedback-report + AGENTS 门禁；verify 81 检查）"
 }

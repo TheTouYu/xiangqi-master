@@ -4,7 +4,7 @@
   "title": "【P0】v1.5-A 接口修复：无悔引导/对局 HUD 头像框/将军 chip/手风重复/初始空白",
   "role": "lead",
   "goal": "修复 v1.4 预览实测的 5 个 UI/感知问题：第4阶+无悔引导升级为卡片+锁形按钮+toast 避让；对局 HUD 头像使用已装备头像框（玩家侧，30px 简化版）；移除遮挡时钟的「被将军」HUD chip（改由 v1.5-B 战报系统接管）；修复 HUD「手风手风」重复；补开局信息区空态。每个状态必须有永久 snapshot 场景并贴图验收。",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/scenes/play.js",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-04T18:57:51+08:00",
-  "updatedAt": "2026-12-04T18:57:51+08:00",
-  "result": null
+  "updatedAt": "2026-12-04T22:11:12+08:00",
+  "result": "v1.5-A 已交付并发布 v1.5.0（core 0cde625 + UI f4b311c + 快照/E2E 7ff4ab4/eb59cbb；147 测试/40 快照/verify 81/生产 E2E 全绿）"
 }

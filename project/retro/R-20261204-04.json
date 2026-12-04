@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261204-04",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-04T22:13:46+08:00",
+  "gitHead": "9cb3d71",
+  "range": {
+    "from": "cf2e82b",
+    "to": "HEAD"
+  },
+  "commits": 3,
+  "summary": "v1.5.0 正式发布上线：npm run deploy --keep=8 原子切换 .releases/v-2026-12-04T13-52-05-391（零窗口、未重启 8080），线上 build.json v1.5.0；生产浏览器 E2E 全绿零 console。数据兼容实测：玩家刷新进度不丢（同源 localStorage），v1.3 老档 settings.v2→v3 自动迁移（进度/棋力/旧开关保留、honor/guide 默认开）；data/feedback.jsonl 反馈 1→1 未动，8000 预览保留玩家 2 份快照。发布包+截图+版本说明归档 /sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/；回滚目标 v1.3.0 保留。",
+  "completed": [
+    "chore(release): v1.5.0 发布 8080（原子切换 + 生产 E2E + 存档刷新/老档迁移实测）",
+    "chore(handoff): v1.5-A 终验交接包（head 同步）",
+    "chore(v1.5-a): 收尾——retro R-20261204-03 + 关闭已解决债务 + state/handoff 同步（终验全绿待发布确认）"
+  ],
+  "frictions": [
+    {
+      "tag": "tooling",
+      "detail": "手机环境无 zip 命令，发布包改用 tar.gz 归档（用 zip||tar 兼容写法）",
+      "severity": "med"
+    },
+    {
+      "tag": "tooling",
+      "detail": "deploy 默认 --keep=2 会清掉生产回滚版（尤其 preview 构建堆积时）；发布多预览构建时务必显式 --keep=8 保留 v1.3.0 回滚",
+      "severity": "med"
+    },
+    {
+      "tag": "product",
+      "detail": "v1.4.0 最终未单独发布，直接并入 v1.5.0；后续版本交接需说明跳过原因，避免玩家与文档版本混淆",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 2032ms · move 变化 0/32（AI 未调参，configVersion 仍 4）",
+    "aiCalibrate": "v1.3 数据保留：PASS 58.9s/120s；v1.5-A 未调参未重跑",
+    "aiPlayoff": "v1.3 数据保留：PASS 30 局 65.0%；v1.5-A 未调参未重跑",
+    "bench": "无头 canvas dpr2 90 帧 3.98ms（<12ms 门禁；v1.4 并发负载 6-7ms）",
+    "browser": "生产 8080 v1.5.0 E2E 全绿、零 console 错误：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves（--skip-upload 未写玩家数据）",
+    "build": "v1.5.0 已上线 8080（.releases/v-2026-12-04T13-52-05-391）；v1.4.0 未单独发布，并入 v1.5.0",
+    "coachHint": "coach phase 文案修正 + ply 全链路透传（ai-controller/worker/analyzeHint）；中局/残局全文无「开局」；默认 findBestMove 零变化",
+    "dataPersistence": "生产真浏览器实测：进度→刷新原样；伪 v1.3 老档 settings.v2+progress.v2 → 自动迁移（进度/棋力/旧开关保留，honor/guide 默认开）",
+    "lanFeedback": "线上 data/feedback.jsonl 发布前后 feedbackCount=1 未动；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照；verify LAN 自检通过",
+    "playerFeedback": "v1.4 预览 11 条反馈：P0 五项 + 流程整改已在 v1.5-A 修复关闭 5 条；剩余 B（T-03/04/05）与 C（T-06/07/08）见 docs/PLAYER-FEEDBACK §9.4",
+    "release": "2026-12-04 21:52 发布 v1.5.0：npm run deploy --keep=8 原子切换（零窗口、未重启 8080），生产浏览器 E2E 复验，旧版 settings.v2/progress.v2 自动迁移",
+    "snapshot": "40 场景 + contact.png（v1.5-A：新增 11 场景，单场景与 all 逐字节一致；meta.git cf2e82b）",
+    "test": "147/147（rules 30 · ai 29 · app 48 · growth-view 9 · ui 11 · coach 20；含 v1.5-A P0 修复/审计修复/长将回归）",
+    "uiSkins": "test/ui.test.js 11 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁 + 迷你头像框 26/30px 降级 + 设置四开关布局",
+    "v15Plan": "批次 A 已交付并发布 v1.5.0；批次 B/C 待开工，需先确认决策点 4/6（B）与 2/3/5（C）",
+    "verify": "npm run verify PASS（v1.5.0）：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）"
+  },
+  "next": [
+    "批次 B 开工（用户已示意继续）：T-20261204-03 军师 3 步双方棋盘推演 / T-20261204-04 战报大字+特效+抖动+3 新皮肤条件 / T-20261204-05 解锁稀缺性；决策点 4（特效强度：建议默认开+设置「减弱动态效果」可关）与 6（3 个新皮肤条件按 §6 示例）按建议默认值先开，如用户另有偏好再改",
+    "批次 C：T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分（progress v3）→ T-20261204-08 横屏；开前确认决策点 2/3/5",
+    "线上观察：玩家刷新后反馈 + npm run feedback-report / tuning-report 汇总上传（v1.5 起含 moves 可逐手复盘）；异常可原子回滚 .releases/v-2026-12-04T02-22-22-098"
+  ]
+}
