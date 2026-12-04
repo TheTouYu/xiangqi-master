@@ -12,7 +12,7 @@
     "perception"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-01"
   ],
@@ -31,5 +31,11 @@
       "at": "2026-12-04T18:58:22+08:00",
       "text": "v1.5-A：HUD 头像接 drawAvatarFrame（30px 简化版）+装备态联动检查"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-A 已修：drawAvatarFrameMini 30px 简化版接入对局 HUD 玩家卡（AI 侧默认素心环）+ 收藏头像框「已装备·对局可见」标注；场景 play-hud-frame 显示 frame.gold，hudInfo().playerFrame 单测",
+    "commit": "0cde625,f4b311c",
+    "verifiedBy": "npm test / snapshot 40 / 8000 E2E HUD",
+    "at": "2026-12-04T20:42:22+08:00"
+  }
 }

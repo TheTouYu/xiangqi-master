@@ -12,7 +12,7 @@
     "perception"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-02"
   ],
@@ -31,5 +31,11 @@
       "at": "2026-12-04T18:58:22+08:00",
       "text": "v1.5-A：重开二次确认/显式立约/可关闭（待用户拍板）"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-A 已修：重开二次确认「落子无悔之约」（确认重开/继续对局）+ 设置「悔棋之约」可关闭；关闭后1-3阶悔棋恢复、clean5 成就保留；两分支自动化 + 8000 E2E",
+    "commit": "0cde625",
+    "verifiedBy": "app tests 两分支 / 8000 E2E",
+    "at": "2026-12-04T20:42:23+08:00"
+  }
 }

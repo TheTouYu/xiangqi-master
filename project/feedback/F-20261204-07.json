@@ -12,9 +12,10 @@
     "data"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
-    "T-20261204-02"
+    "T-20261204-02",
+    "T-20261204-09"
   ],
   "relatedRetros": [],
   "evidence": [
@@ -31,5 +32,11 @@
       "at": "2026-12-04T18:58:23+08:00",
       "text": "v1.5-A：和棋原因说明 + 棋谱导出 moves + 重复局面提示"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-A 已修：和棋/长将结算大字原因（三次重复/自然限着/长将判负）+ 本局棋谱面板 + 第2次重复局面提示 + matchHistory/exportData/上传快照含 moves（最近20局，中文记谱）+ tuning-report 棋谱摘要",
+    "commit": "fac5997",
+    "verifiedBy": "app tests / snapshot / browser E2E moves",
+    "at": "2026-12-04T20:42:54+08:00"
+  }
 }

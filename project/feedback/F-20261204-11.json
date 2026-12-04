@@ -12,7 +12,7 @@
     "perception"
   ],
   "severity": "med",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-01",
     "T-20261204-09"
@@ -29,5 +29,11 @@
       "at": "2026-12-04T18:58:24+08:00",
       "text": "v1.5：体验验收门禁 + feedback-report"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-A 已修：docs/EXPERIENCE-ACCEPTANCE.md 瞬时状态视觉清单（40 永久快照场景）+ AGENTS §4 体验门禁 + 装备→各场景联动 + AI phase 断言 + npm run feedback-report",
+    "commit": "009ad90,7ff4ab4",
+    "verifiedBy": "verify 81 检查 / snapshot 40 / feedback-report",
+    "at": "2026-12-04T20:42:24+08:00"
+  }
 }

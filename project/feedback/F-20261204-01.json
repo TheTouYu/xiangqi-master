@@ -12,7 +12,7 @@
     "perception"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-01",
     "T-20261204-09"
@@ -35,5 +35,11 @@
       "at": "2026-12-04T18:58:22+08:00",
       "text": "v1.5-A：引导升级为卡片+锁形按钮+toast 避让；体验门禁补永久快照"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-A 已修：第4阶+首次「棋士之约」半屏卡（金印/正向文案/知道了/持久一次/设置可关）+ 锁形按钮+约角标 + 完整说明面板替代2行toast + toast避让页脚；新增永久场景 no-undo-guide-card/-tap/-lock 与 E2E 断言",
+    "commit": "0cde625",
+    "verifiedBy": "npm test 143 / snapshot 40 / 8000 E2E",
+    "at": "2026-12-04T20:42:22+08:00"
+  }
 }
