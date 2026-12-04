@@ -256,3 +256,50 @@
 - 批次 B：T-20261204-03 军师 3 步棋盘推演（含本批已修 phase/ply）、T-20261204-04 战报大字/特效/抖动 + 3 新皮肤、T-20261204-05 解锁稀缺性。
 - 批次 C：T-06 时间限制 3 档 → T-07 段位积分（依赖计时）→ T-08 横屏；届时先确认 5 个遗留决策点（docs §6）。
 - 真实反馈：npm run feedback-report / tuning-report 汇总 8000 预览复核的新上传（含 moves 可逐手复盘）。
+
+---
+
+## 10. v1.5-B 实施记录（2026-12-04，批次 B 完成待 8000 预览复核）
+
+> 决策：用户已示意继续；决策点 4（特效强度：默认开 + 设置「减弱动态效果」可关）与
+> 决策点 6（3 个新特效皮肤条件按 §6 示例）按建议默认值落地。
+> 契约：`docs/CONTRACT.md` §16（v1.5-B 增量，向后兼容）；体验门禁：`docs/EXPERIENCE-ACCEPTANCE.md`。
+
+### 10.1 逐条状态
+
+| 反馈 | 状态 | 落地内容 | 证据 |
+| --- | --- | --- | --- |
+| §2.3 将军提示小气/遮挡时钟/要大气播报+特效+抖动+新特效+3 皮肤条件 | ✅ 完成（批次 B） | 移除 HUD 小胶囊（A 批已完成）；新增 `src/render/battle-fx.js`：将军「将！」/被将「解将！」/吃大子「吃！」/被吃「失子！」/绝杀「绝杀！」/和棋/超时 7 种播报，中上 1/3 大字 + 双描边/光晕 + 全屏轻抖动 + 特效层；4 特效皮肤（闪击/墨溅/金印/涟漪）；终局播报先于结算 0.62s 入场；设置「对局动效」可减弱动态（0 抖动/粒子减量/推演静态） | 快照 `battle-check-give/check-take/capture/mate/draw/timeout/mate-reduced`；test/ui.test.js 模板/抖动确定性/0 抖动门禁；浏览器 E2E 战报四态 + 动效开关 |
+| §2.4 解锁稀缺性（一把三件） | ✅ 完成（批次 B） | 单局最多解锁 1 件外观（稀有度升序）；条件曲线拉长（前 5 局 ≤3 件）：ink→通关3 / cloud→累计胜5 / night→cleanWins3 / jade→累计胜6 / iron→累计胜15 / dusk→累计胜25 等，全表见契约 §16.4；收藏页顶部与结算收获弹层新增「下一件外观 · 名称 · 进度条」；旧档外观保留、自动补默认特效 | test/app.test.js 单局≤1 / 前 5 局≤3 / nextCosmetic 进度 / 旧档迁移；快照 `collection-next-cosmetic`、`result-unlock-next`；浏览器 E2E 结算单局 1 件 + 下一件进度 |
+| §2.6 军师阶段文案错 + 3 步双方预测可视化 | ✅ 完成（phase 在 A 批，推演在 B 批） | `src/ai/coach.js` lesson 增量 `steps`（①最佳着法 + ②③forecast，逐步 applyMove 回放校验、确定性、不新增搜索不改对局 AI）；新增 `src/render/forecast-layer.js`：①金实线粗箭头/②银蓝虚线/③金细虚线 + 序号①②③ + 起点环/终点准星 + 吃子红爆点/「将」「杀」角标 + 顶部标题；逐步点亮可重播，关闭动效时静态全显；底部面板精简为结论 + 棋理 + 重播/收起 | 快照 `forecast-step1/2/3`；test/ai.test.js steps 回放/确定性断言；浏览器 E2E 3 步→重播→收起 |
+| §3.1 HUD 手风重复 / §3.2 初始空白 | ✅（A 批已完成，本批无回归） | — | 快照 game-start / play-hud-frame |
+| 决策点 4 特效强度 | ✅ 按默认落地 | 战报/抖动默认开启；设置第 5 行「对局动效」关闭 = 减弱动态（battleInfo().reduced=true、shake 恒 0、粒子减量、推演静态） | test/app.test.js + test/ui.test.js reduced 门禁；浏览器 E2E 动效开关 |
+| 决策点 6 3 个新皮肤条件 | ✅ 按 §6 示例落地 | 新增第 4 类外观「特效」：`fx.ink` 墨溅（累计吃子 20）、`fx.seal` 金印（累计 3 次绝杀）、`fx.ripple` 涟漪（单局被将军 10 次后反杀）；只改战报视觉，不影响规则/信息量 | test/app.test.js 特效解锁/迁移；快照 collection-effects；浏览器 E2E 解锁→装备→生效 |
+
+### 10.2 数据与兼容
+
+- progress v2 增量字段：stats.`capturesTotal/matesTotal/cleanWins/checkComebackWins`、cosmetics.equipped.`effect`；
+  `recordMatch({captures, mateDelivered, checked})`；旧档自动迁移（默认 `fx.flash`、新 stats=0，已拥有外观不丢）。
+- 上传/导出快照自动包含新字段；仍未上传任何个人信息，仅局域网匿名。
+- 红线复核：外观/特效/播报只改变展示，不改变规则、AI 参数、可见信息量。
+
+### 10.3 验证与预览
+
+- `npm test`：**164/164 全绿**（rules 30 · ai 30 · app 55 · growth-view 9 · ui 20 · coach 20）。
+- `node tools/snapshot.mjs --scenario all --dpr 2`：**53/53 场景**（v1.5-A 40 + 本批 13）；
+  同场景两个独立进程与 `--scenario all` 产物 sha256 逐字节一致（修复 random deviceId / 累积 game.time 两处非确定性）。
+- `node tools/browser-verify.mjs`：dev 5175 与 **8000 预览构建**两次均全绿、**零 console 错误**；
+  v1.5-A 旧步骤全保留（2 处造档按新条件曲线更新）。
+- `npm run aibench`：PASS 32 局面，move 变化 **0/32**（coach 只加返回字段，未调参，configVersion 仍 4）。
+- `npm run bench -- --frames 90 --dpr 2`：**4.85ms/帧**（<12ms 门禁）。
+- `npm run verify`：6/6 全绿（文件/引擎导出面/164 测试/53 截图/LAN 数据通道/feedback-report）。
+- 8000 预览：v1.6.0 构建 `.releases/preview-v1.6.0`（builtAt 2026-12-04T15:41:16Z），
+  **http://192.168.5.10:8000/**；8080 生产仍 v1.5.0（未动）。
+- 8080 线上数据：data/feedback.jsonl 现有 2 份玩家真实上传（receivedAt 02:26:37Z / 14:33:28Z，非 QA 污染），
+  QA 全程只打 5175/8000，未向 8080 写入。
+
+### 10.4 提交与下一步
+
+- 提交：`feat(ai)` 4d70e13 · `feat(render)` 6e8a0b5 · `feat(game)` d8e683d · `feat(tools)` 8dc8a7e（docs/交接提交见 git log）。
+- 下一步：用户 8000 预览复核 → 确认后 `npm run deploy` 发布 v1.6.0（可回滚 v1.5.0 release）；
+  随后开批次 C（T-06 时间档 → T-07 段位积分 → T-08 横屏），开前确认决策点 2/3/5。

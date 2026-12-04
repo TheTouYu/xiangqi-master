@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.5.0（批次 A）已发布上线 8080；线上观察中；下一步批次 B（用户已示意继续，决策点 4/6 按建议默认值先开）
+# HANDOFF · xiangqi-master · v1.6.0（v1.5 批次 B）已实施并终验，8000 预览待玩家复核；发布待用户确认（8080 仍 v1.5.0）
 
 ## 0. 新会话开场白
 
@@ -7,9 +7,9 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线上观察中；下一步批次 B（用户已示意继续，决策点 4/6 按建议默认值先开）
+xiangqi-master v1.6.0（game）· v1.6.0（v1.5 批次 B）已实施并终验，8000 预览待玩家复核；发布待用户确认（8080 仍 v1.5.0）
 - 目标：active 4 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 3f974f5 · 工作区 干净
+- 交接：branch master · head 8dc8a7e · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -24,22 +24,22 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 
 ### 下一步
 
-1. 线上观察（首日）：玩家刷新进 v1.5.0 后收集反馈；异常用原子回滚 .releases/v-2026-12-04T02-22-22-098（v1.3.0，回滚不丢玩家存档）
-2. 批次 B 开工（用户已示意继续）：T-20261204-03 军师 3 步双方棋盘推演 / T-20261204-04 战报大字+特效+抖动+3 新皮肤条件 / T-20261204-05 解锁稀缺性；决策点 4（特效强度：建议默认开 + 设置「减弱动态效果」可关）与 6（3 个新皮肤条件按 §6 示例）按建议默认值先开，若用户另有偏好再改
-3. 批次 C（B 后）：T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分（progress v3）→ T-20261204-08 横屏；开前确认决策点 2/3/5
-4. 数据：npm run feedback-report / tuning-report 汇总线上玩家上传（v1.5 起含 moves 可逐手复盘）；多局真实数据后再评估 L6-L10 校准
-5. 交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/（tar.gz + 关键截图 + 版本说明）；8000 预览服在交接时停止（生产 8080 已是同内容 v1.5.0）
-6. 下个会话开场：读 HANDOFF.md、AGENTS.md，按 §2 从「批次 B」继续（决策点 4/6 用建议默认值）
+1. 8000 预览复核 → 用户确认后 npm run deploy 发布 v1.6.0（可回滚 v1.5.0）；批次 C：T-06 时间档 → T-07 段位积分 → T-08 横屏（先确认决策点 2/3/5）；数据汇总线上 2 份玩家上传
+2. 8000 预览复核：http://192.168.5.10:8000/（v1.6.0 构建 .releases/preview-v1.6.0）→ 用户确认后 npm run deploy 发布 v1.6.0（可回滚 .releases/v-2026-12-04T13-52-05-391 = v1.5.0，不丢玩家存档）
+3. 批次 C 开工前确认决策点 2/3/5（时间档 5+3/15+5/30+10、段位积分不掉段、横屏范围先对局）→ T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分 progress v3 → T-20261204-08 横屏
+4. 数据：npm run feedback-report / tuning-report 汇总 8080 玩家上传（现有 2 份真实快照，含 moves 可逐手复盘；发布后观察首批反馈）
+5. 交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.6.0-预览/（tar.gz + 关键截图 + 版本说明）
+6. v1.6.0 发布后首日线上观察；异常原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391）
 
 ## 3. 最近迭代
 
-### 2026-12-04 · retro R-20261204-04
-- 摘要：v1.5.0 正式发布上线：npm run deploy --keep=8 原子切换 .releases/v-2026-12-04T13-52-05-391（零窗口、未重启 8080），线上 build.json v1.5.0；生产浏览器 E2E 全绿零 console。数据兼容实测：玩家刷新进度不丢（同源 localStorage），v1.3 老档 settings.v2→v3 自动迁移（进度/棋力/旧开关保留、honor/guide 默认开）；data/feedback.jsonl 反馈 1→1 未动，8000 预览保留玩家 2 份快照。发布包+截图+版本说明归档 /sdcard/Download/DSH-Go/棋圣象棋/v1.5.0-发布/；回滚目标 v1.3.0 保留。
-- 提交：3 个（cf2e82b..HEAD）
-- 完成：chore(release): v1.5.0 发布 8080（原子切换 + 生产 E2E + 存档刷新/老档迁移实测）；chore(handoff): v1.5-A 终验交接包（head 同步）；chore(v1.5-a): 收尾——retro R-20261204-03 + 关闭已解决债务 + state/handoff 同步（终验全绿待发布确认）
-- 摩擦：[tooling/med] 手机环境无 zip 命令，发布包改用 tar.gz 归档（用 zip||tar 兼容写法）；[tooling/med] deploy 默认 --keep=2 会清掉生产回滚版（尤其 preview 构建堆积时）；发布多预览构建时务必显式 --keep=8 保留 v1.3.0 回滚；[product/med] v1.4.0 最终未单独发布，直接并入 v1.5.0；后续版本交接需说明跳过原因，避免玩家与文档版本混淆
+### 2026-12-04 · retro R-20261204-05
+- 摘要：v1.5-B（v1.6.0）体验批次交付并终验：军师 3 步双方推演（lesson.steps + forecast-layer ①②③ + 可重播）、战报大字/4 特效/确定性抖动/减弱动效、外观解锁稀缺性（单局≤1/前 5 局≤3/下一件进度）+ 3 特效皮肤；164 测试、53 永久快照（单场景=all 逐字节一致）、浏览器 E2E（dev 5175 + 8000 构建）全绿零 console、aibench 0/32、verify 6/6、bench 4.85ms；8000 预览待用户复核后发布 v1.6.0（8080 仍 v1.5.0）
+- 提交：6 个（9cb3d71..HEAD）
+- 完成：feat(tools): 53 永久快照场景（含确定性修复）+ v1.5-B 浏览器 E2E + DEV_WATCH 验收模式；版本 1.6.0；feat(game): 外观解锁稀缺性（单局≤1/条件曲线/下一件进度）+ 3 特效皮肤 + 战报与动效接入对局；feat(render): 战报大字/特效/抖动 + 军师 3 步推演层 + 面板精简 + 收藏特效分类与对局动效设置；feat(ai): 军师推演 steps——lesson 增量 3 步结构化着法（回放校验/确定性，不调参）；chore(handoff): v1.5.0 交接包 head 同步；chore(handoff): v1.5.0 发布交接包（retro R-20261204-04 / health / 任务关闭 / 批次 B 默认值决策）
+- 摩擦：[tooling/med] snapshot 非确定性两处（random deviceId / 累积 game.time）导致单场景与 all 像素不一致，修复=固定 deviceId/today + 每场景 game.time=0；[tooling/med] dev 5175 live-reload 递归监听会打断 Playwright E2E，需 DEV_WATCH=0 验收模式；[tooling/med] 大文件 read 工具会截断（约 690 行/32KB），整文件 read→write 会截断文件；只能用 edit/增量写入；[product/med] 新外观条件曲线使旧测试断言过期（board.ink clear3 等），造档/断言需同步新曲线；[team/med] 队友并发写文件期间跑全量测试会踩 transient（未定义函数），等收尾再跑终验
 - 决策：ADR-0001、ADR-0002、ADR-0003
-- 下一步：批次 B 开工（用户已示意继续）：T-20261204-03 军师 3 步双方棋盘推演 / T-20261204-04 战报大字+特效+抖动+3 新皮肤条件 / T-20261204-05 解锁稀缺性；决策点 4（特效强度：建议默认开+设置「减弱动态效果」可关）与 6（3 个新皮肤条件按 §6 示例）按建议默认值先开，如用户另有偏好再改；批次 C：T-20261204-06 时间限制 3 档 → T-20261204-07 段位积分（progress v3）→ T-20261204-08 横屏；开前确认决策点 2/3/5；线上观察：玩家刷新后反馈 + npm run feedback-report / tuning-report 汇总上传（v1.5 起含 moves 可逐手复盘）；异常可原子回滚 .releases/v-2026-12-04T02-22-22-098
+- 下一步：8000 预览复核 → 用户确认后 npm run deploy 发布 v1.6.0（可回滚 v1.5.0）；批次 C：T-06 时间档 → T-07 段位积分 → T-08 横屏（先确认决策点 2/3/5）；数据汇总线上 2 份玩家上传
 
 ### 2026-12-04 · v1.3.0 重新发布 8080（LAN IP 变更）
 - 发布前门禁：npm test 94/94 全绿；npm run verify 5/5（含 LAN 数据通道 POST /api/feedback 落盘校验）。
@@ -52,9 +52,9 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 ## 4. 风险与技术债
 
 - P1 D-001：真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）（ai/data，lead，计划 v1.4）
-- 风险：【线上观察】v1.3.0 → v1.5.0 已直接切换；首日若玩家反馈异常，可原子回滚到 .releases/v-2026-12-04T02-22-22-098（v1.3.0），不丢玩家存档（存档在玩家浏览器 localStorage，与版本无关）
-- 风险：【存档注意】玩家存档=同源 localStorage（xiangqi:*），发布/刷新不丢；但手机 WiFi IP 变化会改变 origin → 换地址访问看不到老存档（建议路由固定 IP）；浏览器清数据/隐私模式会丢
-- 风险：【B 待做】战报大字/屏幕特效/抖动/新特效类型 + 3 个新皮肤条件（T-04）；第 4 阶起被将目前靠高亮红边+页脚+1.9s toast，仍非「大气播报」
+- 风险：【预览待确认】v1.6.0 已构建 8000 预览（http://192.168.5.10:8000/），8080 生产仍 v1.5.0；发布需用户确认，回滚目标 .releases/v-2026-12-04T13-52-05-391（v1.5.0）
+- 风险：【存档注意】玩家存档=同源 localStorage（xiangqi:*），发布/刷新不丢；手机 WiFi IP 变化会改变 origin（换地址看不到老档）；浏览器清数据/隐私模式会丢
+- 风险：【验收环境】dev 5175 以 DEV_WATCH=0 验收模式运行中（随会话生命周期）；发布/真机预览前若需热更新要重启 dev server
 - 开放反馈（high/med）：
   - F-20261204-03（high）P1-3 将军/被将提示小气且遮挡时钟；要大气文案+特效+抖动+新特效类型+3 个新皮肤条件
   - F-20261204-04（high）P1-4 解锁稀缺性：一把同时解锁 3 个外观
@@ -70,7 +70,7 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 
 - 检查：aiBench ok · npm run aibench PASS 32 局面 2032ms · move 变化 0/32（AI 未调参，configVersion 仍 4）；aiCalibrate ok · v1.3 数据保留：PASS 58.9s/120s；v1.5-A 未调参未重跑；aiPlayoff ok · v1.3 数据保留：PASS 30 局 65.0%；v1.5-A 未调参未重跑；bench ok · 无头 canvas dpr2 90 帧 3.98ms（<12ms 门禁；v1.4 并发负载 6-7ms）；browser ok · 生产 8080 v1.5.0 E2E 全绿、零 console 错误：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves（--skip-upload 未写玩家数据）；build ok · v1.5.0 已上线 8080（.releases/v-2026-12-04T13-52-05-391）；v1.4.0 未单独发布，并入 v1.5.0；coachHint ok · coach phase 文案修正 + ply 全链路透传（ai-controller/worker/analyzeHint）；中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · 生产真浏览器实测：进度→刷新原样；伪 v1.3 老档 settings.v2+progress.v2 → 自动迁移（进度/棋力/旧开关保留，honor/guide 默认开）；lanFeedback ok · 线上 data/feedback.jsonl 发布前后 feedbackCount=1 未动；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照；verify LAN 自检通过；playerFeedback ok · v1.4 预览 11 条反馈：P0 五项 + 流程整改已在 v1.5-A 修复关闭 5 条；剩余 B（T-03/04/05）与 C（T-06/07/08）见 docs/PLAYER-FEEDBACK §9.4；release ok · 2026-12-04 21:52 发布 v1.5.0：npm run deploy --keep=8 原子切换（零窗口、未重启 8080），生产浏览器 E2E 复验，旧版 settings.v2/progress.v2 自动迁移；snapshot ok · 40 场景 + contact.png（v1.5-A：新增 11 场景，单场景与 all 逐字节一致；meta.git cf2e82b）；test ok · 147/147（rules 30 · ai 29 · app 48 · growth-view 9 · ui 11 · coach 20；含 v1.5-A P0 修复/审计修复/长将回归）；uiSkins ok · test/ui.test.js 11 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁 + 迷你头像框 26/30px 降级 + 设置四开关布局；v15Plan ok · 批次 A 已交付并发布 v1.5.0；批次 B/C 待开工，需先确认决策点 4/6（B）与 2/3/5（C）；verify ok · npm run verify PASS（v1.5.0）：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）
 - 快照：40 个 · shots/contact.png
-- 健康数据 gitHead：9cb3d71（当前 HEAD 3f974f5，已过期：重新验证并更新 health.json）
+- 健康数据 gitHead：9cb3d71（当前 HEAD 8dc8a7e，已过期：重新验证并更新 health.json）
 
 ## 7. 仓库地图
 
@@ -99,9 +99,9 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 
 ## 9. 交接元数据
 
-- git：branch master · head 3f974f5 · dirty false
-- versions：xiangqi-master 1.5.0 · node 24
+- git：branch master · head 8dc8a7e · dirty true
+- versions：xiangqi-master 1.6.0 · node 24
 - toolkit：game-forge 0.6.0
-- generatedAt：2026-12-04T22:15:45+08:00
-- stats：lines 107 · tokenEstimate 3635
+- generatedAt：2026-12-04T23:49:03+08:00
+- stats：lines 107 · tokenEstimate 3541
 

@@ -12,7 +12,7 @@
     "ux"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-03"
   ],
@@ -32,5 +32,11 @@
       "at": "2026-12-04T22:12:44+08:00",
       "text": "v1.5-A 已完成 phase 文案修正 + ply 全链路透传（中局/残局全文无「开局」）；3 步双方棋盘推演可视化留批次 B T-20261204-03"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-B 完成：lesson.steps 3 步双方推演 + forecast-layer ①②③ 棋盘可视化（吃子/将军/杀标记、可重播）；phase 文案在 A 批已修并断言",
+    "commit": "4d70e13",
+    "verifiedBy": "Lead+qa-dev",
+    "at": "2026-12-04T23:53:29+08:00"
+  }
 }

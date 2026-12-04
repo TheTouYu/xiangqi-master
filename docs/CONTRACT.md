@@ -587,3 +587,148 @@ play.debug = {
   导致 v1.0 起「将军！」提示/音效、棋谱「!」标记、historyChecks → 长将判负全链路失效。已改为 isInCheck(pos, pos.turn)，
   并把 frame.notify(check, { side: pos.turn }) 指向被将方；新增 test/app.test.js 回归（将军提示/checkSide + 长将判负真实触发）。
   规则引擎未改（detectDraw 纯函数早已覆盖），只修通对局接线；AI 强度/默认着法不受影响。
+
+---
+
+## 16. v1.5-B 增量契约（体验升级批次，向后兼容）
+
+> 主题：① 军师点拨从「文字」升级为**3 步双方棋盘推演**（①②③ 箭头/吃子/将军标记，可重播）；
+> ② **战报大字 + 屏幕特效/抖动**（将军/被将/吃大子/绝杀/和棋/超时），特效可换肤、可减弱动态；
+> ③ 外观**解锁稀缺性**（单局最多 1 件 + 条件曲线拉长 + 下一件进度）+ 3 个新特效皮肤。
+> 红线不变：外观/特效/战报只改变展示，不影响规则、AI 强度、可见信息量；不做动态放水。
+> 本节全部为增量接口，§1-§15 不变。
+
+### 16.1 AI：军师推演 steps（src/ai/coach.js，ai-dev）
+
+- Lesson 增量字段（契约 §14.1 允许增量追加）：
+  `steps: Array<Step>`，0-3 项，Step 形状：
+  `{ side:'red'|'black', from:number, to:number, notation:string, captured:number|null, capturedLabel:string|null, check:boolean, mate:boolean }`
+  - 第 1 项 = `analysis.best`（提示着法）；第 2-3 项 = `analysis.forecast` 依序（最多 2 步）；
+  - 逐步用 rules.applyMove 回放校验：不合法 / 侧别不连续 / 记谱为空 → 截断，不编造后续；
+  - `captured`：走子前目标格棋子编码（无则 null）；`capturedLabel`：`rules.pieceLabel(captured)`；
+  - `check`：走子后对方（新的 pos.turn）被将军；`mate`：走子后对方被将死/困毙且走子方胜；
+  - 同一 `(pos, analysis, opts)` 输出确定；不新增搜索、不改变默认对局 AI/着法（aibench 必须 0/32）。
+- `safeLesson()` 增加 `steps: []`；`analyzeHint()` 返回的 `analysis` 形状不变。
+- test/ai.test.js：steps 长度 1-3、侧别交替、from/to 合法、吃子/将军标记与真实 applyMove 结果一致、两次调用完全一致、analyzeHint/buildHintLesson 同源一致。
+
+### 16.2 渲染：战报大字 + 特效（src/render/battle-fx.js，ui-dev）
+
+冻结导出：
+
+```js
+export const BATTLE_EFFECTS = Object.freeze(['flash-cut', 'ink-splash', 'seal-burst', 'ripple']);
+export const BATTLE_DEFAULT_EFFECT = 'flash-cut';
+// 与 cosmetics.EFFECTS 一一映射（契约 §16.4）：fx.flash→flash-cut / fx.ink→ink-splash /
+// fx.seal→seal-burst / fx.ripple→ripple。setBattleEffect 两者都接受；
+// battleFxInfo().effect 返回最近一次设置的 id（所以 play.debug 会拿到 fx.*）。
+export const BATTLE_DURATION = 1.15;      // 单条播报时长（秒）
+export const BATTLE_BIG_MAX = 4;          // 大字最多 4 个字符
+export function battleTemplate(kind, opts = {}) -> { kind, big, small, tone } | null
+export function createBattleFx(opts = {}) -> state       // 纯数据状态（非 canvas）
+export function setBattleReduced(state, reduced) -> state
+export function setBattleEffect(state, effectId) -> effectId  // 非法回退默认
+export function pushBattleFx(state, event) -> boolean     // event: {kind, label?, reasonText?, effect?}
+export function updateBattleFx(state, dt) -> active|null
+export function battleShakeOffset(state) -> { x: number, y: number, rot: number }
+export function drawBattleFx(ctx, state, opts = {}) -> { big: {x,y,w,h}, ttl: number } | null
+export function battleFxInfo(state) -> { active, queue, reduced, effect, shake }
+```
+
+- 模板（kind 冻结；tone ∈ 'gold'|'red'|'ice'|'dim'）：
+  | kind | 大字 | 小字 |
+  | --- | --- | --- |
+  | `check-give` | 将！ | 一将抢先 · 对手须应 |
+  | `check-take` | 解将！ | 你被将军 · 先解围再反击 |
+  | `capture` | 吃！ | 得 + label（车/炮/马） |
+  | `capture-taken` | 失子！ | 对手吃了你的 + label |
+  | `mate` | 绝杀！ | 将军无解 · 胜负已定 |
+  | `draw` | 和棋 | reasonText（三次重复局面/自然限着已满/长将判负） |
+  | `timeout` | 超时 | 时间用尽 · 本局判负 |
+- 队列：同 kind 在 0.35s 内再次 push 则重置当前（不叠加）；队列最多 2 条；单条 ttl = BATTLE_DURATION。
+- 抖动：`battleShakeOffset` 确定性（禁止 Math.random，用 state.seq + 时间推导）；峰值 |x|,|y| ≤ 6px、|rot| ≤ 0.02rad；`reduced=true` 时恒返回 `{x:0,y:0,rot:0}`。
+- 特效层（effect 由特效皮肤决定）：`flash-cut` 全屏快门闪白；`ink-splash` 墨溅飞溅粒子；`seal-burst` 金印放射 + 方印轮廓；`ripple` 同心圆涟漪。粒子用 theme.mulberry32(state.seq) 等确定性随机。
+- 布局：360×640 大字中心 (180, 232)，最大字号 ~46px，双描边 + 光晕；小字在 262；不压 HUD 时钟（HUD 底 ≤90）。
+- 模块不读 DOM/存储、不 import skins.js；异常不抛；无 canvas 环境（纯函数测试）安全。
+
+### 16.3 渲染：军师推演层（src/render/forecast-layer.js，ui-dev）
+
+冻结导出：
+
+```js
+export const FORECAST_REVEAL_INTERVAL = 0.35;
+export const FORECAST_TITLE = '军师推演 · 3 步';
+export function normalizeForecastSteps(steps) -> Step[]          // 过滤非法，最多 3
+export function revealStepCount(t, opts = {}) -> 0..3           // opts.reduced → 3；opts.forced 0-3 优先
+export function layoutForecast(steps) -> { title: {x,y,text}, arrows: [...] }  // 纯数据
+export function drawForecastLayer(ctx, opts = {}) -> { title, drawn: number } | null
+```
+
+- opts：`{ steps, revealT = 0, reduced = false, forced = null, alpha = 1 }`；`opts.forced` 为数字时固定揭示步数（快照/测试）。
+- 视觉：① 我方金色实线粗箭头 + 起点环 + 终点准星；② 对方冷银蓝虚线；③ 我方金色细虚线；序号 ①②③ 画在箭头中点；吃子目标格红色爆点 + capturedLabel 小字；`check` → 目标格「将」角标；`mate` → 「杀」角标；棋盘上缘内侧半透明标题「军师推演 · 3 步」。
+- 不遮棋子识别：箭头线宽 ≤3、端点半径 ≤方格外接；拿不到 canvas 时纯函数不抛。
+
+### 16.4 数据：外观（src/game/cosmetics.js + src/game/progress.js，Lead）
+
+- 新增第 4 类外观 `effect`（特效皮肤）：只决定战报播报特效样式，不影响棋局/信息量。
+  | id | 名称 | conditionText | condition |
+  | --- | --- | --- | --- |
+  | `fx.flash` | 闪击 | 默认拥有 | `{type:'default'}` |
+  | `fx.ink` | 墨溅 | 累计吃子 20 | `{type:'stat',key:'capturesTotal',count:20}` |
+  | `fx.seal` | 金印 | 累计 3 次绝杀 | `{type:'stat',key:'matesTotal',count:3}` |
+  | `fx.ripple` | 涟漪 | 单局被将军 10 次后反杀 | `{type:'stat',key:'checkComebackWins',count:1}` |
+- `COSMETIC_TYPES = ['board','pieces','frame','effect']`；每个 cosmeticDef 增加 `rarity`（默认拥有 0，常规 1-5）。
+- 条件曲线重排（稀缺性；前 5 局最多解锁 3 件、单局 ≤1）：
+  - board：ink→通关 3；jade→累计胜 6；night→无提示且无悔棋胜 3 局（stat cleanWins）；snow→连续 3 天每日首胜；gold→通关 10；bamboo→通关 5；dusk→累计胜 25（其余不变）
+  - pieces：ebony→三连胜；jade→累计胜 10；cinnabar→一子定乾坤；glass→通关 7；porcelain→通关 4；iron→累计胜 15；amber→通关 8（其余不变）
+  - frame：cloud→累计胜 5；bamboo→累计胜 12；gold→通关 6；star→五连胜；crane→通关 10（其余不变）
+- `evaluateCosmetics(snapshot, owned, opts?)`：满足条件项按 (rarity 升序, COSMETIC_TYPES 顺序, 定义顺序) 排序，**默认只解锁第 1 件**；`opts.max` 可放宽（仅测试/造档用）。返回数组形状不变。
+- `conditionProgress(condition, snapshot) -> { have, need, ratio } | null`；
+  `nextCosmetic(snapshot, owned) -> { id, name, type, conditionText, have, need, ratio, rarity } | null`（未拥有中排序最前的一项）。
+- progress `stats` 新增：`capturesTotal` / `matesTotal` / `cleanWins` / `checkComebackWins`（非负整数，旧档默认 0）。
+- `recordMatch(record)` 新增可选字段：`captures`（本局玩家吃子数）、`mateDelivered`（本局玩家将死/困毙对手）、`checked`（本局玩家被将军次数）；
+  派生：`cleanWins` = 胜局且 hint=0 且 undo=0；`checkComebackWins` = 胜局且 checked ≥ 10。
+- `buildSnapshot` 暴露上述 stats；`progress.nextCosmetic()`；`cosmetics.equipped.effect`（默认 fx.flash）；
+  `sanitizeCosmetics` 补默认拥有 `fx.flash`，`cosmeticList('effect')` 可用，旧档自动迁移。
+- 红线：特效/外观只改变展示，不影响规则、AI、可见信息量。
+
+### 16.5 play.js 与设置（Lead）
+
+- 战报触发（只加视觉，不改对局逻辑）：
+  - 走子后对方被将：玩家将军 → `check-give`；AI 将军 → `check-take`，且本局 `checked++`；
+  - 吃大子（车/炮/马，value ≥ 400）：玩家吃 → `capture`（label）；AI 吃 → `capture-taken`（label）；
+  - 终局：玩家将死/困毙对手 → `mate`；和棋 → `draw`（reasonText）；认输不播报（结算卡已有）。
+- 绘制顺序：战报层最后绘制（高于结算/弹层），1.15s 后消失；画面抖动 = battleShakeOffset 作用于整场景内容。
+- 减弱动态：设置 `motion`（默认 true）关闭后 reduced=true（0 抖动、粒子减量、推演直接静态全显）。
+- 军师推演：lesson 有 `steps` 时绘制 forecast-layer（棋盘层），底部面板只保留 结论/棋理/重播/收起；
+  `drawCoachPanel` 返回 `{ panel, dismiss, replay }`；点重播重新 1→2→3 揭示；点收起关闭。
+- 结算收获：单局最多 1 件外观；`resultExt.nextCosmetic` = progress.nextCosmetic()（结算/收获弹层展示「下一件外观」进度条）。
+- 新数据：`recordMatch({ captures, mateDelivered, checked })`；`equipped.effect` 传给 battle-fx。
+- 设置 v3 增量字段 `motion`（默认 true）：sanitize 迁移默认 true；getter `motion`；`setMotion(on)` / `toggleMotion()`。
+- `play.debug` 新增（快照/测试确定性钩子）：
+  ```js
+  battleInfo() -> { active:{kind,big,small,ttl}|null, queue:number, reduced:boolean, effect:string, shake:{x,y,rot} }
+  battleFx(kind, opts?) -> boolean      // 注入播报；opts {label, reasonText, clear:true}
+  battleClear() -> true
+  forecastInfo() -> { steps:number, reveal:number, forced:number|null, title:string, replay:rect|null, stepsData:[...] }
+  setForecastReveal(n) -> number|null   // null=恢复时间驱动
+  replayForecast() -> boolean
+  effectInfo() -> { equipped, applied }
+  ```
+- `hudInfo()` 增量 `motion`（旧字段不改）。
+
+### 16.6 收藏页与设置 UI（src/scenes/collection.js，ui-dev）
+
+- 收藏页分类切换增加第 4 类「特效」：4 类等分、360×640 不溢出；卡片显示名称/desc/条件/已装备，点按已解锁即装备（同现有交互）。
+- 收藏页任意分类顶部显示「下一件外观 · 名称 · 进度条 have/need」（progress.nextCosmetic()；全解锁显示「外观全收集」）。
+- 棋力档案设置增加第 5 行「对局动效」（关闭 = 减弱动态效果）；布局 360×640 不溢出、不压导出/上传按钮。
+  `collection.debug.settingsInfo()` 增加 `motion`。
+- test/ui.test.js 增加断言：特效分类/卡片、下一件进度、5 行设置布局。
+
+### 16.7 v1.5-B 验收
+
+- `npm test` 全绿；`npm run aibench` PASS 且 0/32 变化（coach 只加返回字段，不调参）。
+- 永久快照（名称冻结）：`battle-check-give` / `battle-check-take` / `battle-capture` / `battle-mate` / `battle-draw` / `battle-timeout`、
+  `forecast-step1` / `forecast-step2` / `forecast-step3`、`collection-effects`、`result-unlock-next`、`battle-mate-reduced`。
+- 真浏览器 E2E：提示 → 推演层 3 步 → 重播 → 收起；将军/被将战报大字；设置关动效后 `battleInfo().reduced === true` 且 shake 为 0；
+  收藏装备特效后 `effectInfo().applied` 变化；零 console 错误。
+- `docs/EXPERIENCE-ACCEPTANCE.md` 更新对应行（播报/推演/特效皮肤），`npm run verify` 全绿。

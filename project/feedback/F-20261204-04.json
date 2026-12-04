@@ -12,7 +12,7 @@
     "balance"
   ],
   "severity": "high",
-  "status": "planned",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261204-05"
   ],
@@ -31,5 +31,11 @@
       "at": "2026-12-04T18:58:22+08:00",
       "text": "v1.5-B：单局最多 1 件外观 + 条件曲线重排"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.5-B 完成：单局最多解锁 1 件外观（稀有度升序）+ 条件曲线拉长（前 5 局≤3 件）+ 收藏/结算「下一件外观」进度条；旧档兼容",
+    "commit": "d8e683d",
+    "verifiedBy": "Lead+qa-dev",
+    "at": "2026-12-04T23:53:29+08:00"
+  }
 }

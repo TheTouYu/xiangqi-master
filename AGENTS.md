@@ -2,8 +2,8 @@
 
 > 本仓库是第二个游戏《弈境·中国象棋》：GameForge 引擎 + 原创规则/搜索引擎 + 局域网生产部署。
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
-> v1.3.0 已上线 8080；v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）。
-> v1.4.0 预览实测反馈已归档并立项 v1.5（见 `docs/PLAYER-FEEDBACK-2026-12-04.md` 与 T-20261204-01..09）。
+> v1.5.0（v1.5 批次 A）已上线 8080；v1.6.0（批次 B：军师 3 步推演 + 战报特效/抖动 + 外观解锁稀缺性 + 3 特效皮肤）已实施，
+> 待 8000 预览复核后发布。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`；批次 C（时间档/段位积分/横屏）待决策点 2/3/5。
 
 ## 0. 会话开局（必做）
 
@@ -16,7 +16,8 @@
 
 ## 1. 生产与开发隔离（红线）
 
-- **生产：`http://<手机当前 WiFi IP>:8080/`**（IP 随 DHCP 会变，以启动日志 / `hostname -I` 为准；最近一次成功验证：`http://192.168.5.10:8080/`），由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前 v1.3.0，release `.releases/v-2026-12-04T02-22-22-098`；上一构建 `.releases/v-2026-12-03T09-41-53-608` 可回滚）。
+- **生产：`http://<手机当前 WiFi IP>:8080/`**（IP 随 DHCP 会变，以启动日志 / `hostname -I` 为准；最近一次成功验证：`http://192.168.5.10:8080/`），由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前 v1.5.0，release `.releases/v-2026-12-04T13-52-05-391`；
+  回滚目标 v1.3.0 = `.releases/v-2026-12-04T02-22-22-098`，不丢玩家存档）。
   正在玩的玩家不受源码修改影响；但**不要**在 8080 上直接 `npm run build`（会原地重建 dist，短暂 404 + 版本错配风险）。
 - **发新版本只允许**：`npm run deploy` → 构建到 `.releases/<版本>` → 原子切换 `dist` 符号链接（保留最近 2 版，可回滚）。
   首次迁移（dist 真实目录 → 符号链接）有毫秒级窗口，建议玩家少时执行；之后零窗口。发布需用户确认。
@@ -37,7 +38,7 @@
   - 其余（`src/app.js`、`src/main.js`、`src/game/**`、`src/scenes/play.js`、`tools/**`、`docs/**`、`project/**`、`test/app.test.js`）：Lead
 - 同一写域一个队友；Lead 只改集成接口文件。用 `npm run forge -- task new/claim/close` 管理任务卡。
 
-## 3. 第二轮目标（v1.1 → v1.5 已立项）
+## 3. 第二轮目标（v1.1 → v1.6 已交付，批次 C 立项中）
 
 1. **P1 数据闭环**：每局记录 + 结算难度反馈（太难/刚好/太简单）+ 局域网 `POST /api/feedback` + 本地导出 + `tuning-report` 工具。
 2. **P1 校准门禁**：`calibrate`（目标胜率带 × bot 玩家模型）、`aibench`（局面基线）、levels `configVersion`。
@@ -72,13 +73,26 @@
      外观解锁稀缺性（单局最多 1 件 + 条件曲线重排，T-05）。
    - **C（系统级）**：时间限制 3 档（T-06）→ AI 每阶 3 难度段 × 3 时间档积分（T-07，依赖 T-06）→ 横屏适配（T-08）。
    - 6 个决策点待用户拍板（悔棋之约方案/时间档参数/段位积分曲线/特效强度/横屏范围/新皮肤条件，见文档 §6）。
-   - 对局中断恢复、PWA 离线、L6-L10 再校准、成长可视化二期顺延 v1.6。
+   - 对局中断恢复、PWA 离线、L6-L10 再校准、成长可视化二期顺延 v1.7。
+10. **v1.5-B 已实施（v1.6.0 候选，待 8000 预览复核 + 发布确认）**：
+    1) **军师 3 步双方推演**：`src/ai/coach.js` lesson 增量 `steps`（①最佳着法 + ②③forecast，逐步 applyMove 回放校验、确定性；
+       不新增搜索、不改对局 AI）；新增 `src/render/forecast-layer.js` 棋盘推演层（①金实线/②银蓝虚线/③金细虚线 + 序号 +
+       吃子红爆点/「将」「杀」角标 + 可重播），底部面板精简为「结论 + 棋理 + 重播/收起」（契约 §16.1/§16.3）。
+    2) **战报大字 + 特效/抖动**：新增 `src/render/battle-fx.js`（将军「将！」/被将「解将！」/吃大子「吃！」/被吃「失子！」/
+       绝杀「绝杀！」/和棋/超时；4 特效皮肤 闪击/墨溅/金印/涟漪；确定性屏幕抖动；终局播报先于结算 0.62s 入场）；
+       设置新增「对局动效」（motion，默认开）关闭即减弱动态（0 抖动/粒子减量/推演静态）（契约 §16.2/§16.5）。
+    3) **解锁稀缺性 + 3 特效皮肤**：单局最多解锁 1 件外观（稀有度升序）、条件曲线拉长（前 5 局 ≤3 件）、
+       收藏页/结算「下一件外观」进度条；新增第 4 类外观「特效」（默认闪击 + 墨溅/金印/涟漪，
+       条件 = 累计吃子 20 / 累计 3 次绝杀 / 单局被将 10 次后反杀）（契约 §16.4）。
+    4) 验收：**164 测试全绿**、**53 个永久快照场景**（v1.5-A 40 + 本批 13，单场景与 all 逐字节一致）、
+       浏览器 E2E 覆盖战报/推演/动效/特效/单局 1 件、aibench 0/32、`npm run verify` 全绿（契约 §16.7）。
+    5) 未发布：8080 仍 v1.5.0；v1.6.0 构建 8000 预览待用户复核后 `npm run deploy`；批次 C 待决策点 2/3/5。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 125 项，全绿（含 test/ui.test.js / test/coach.test.js）
-node tools/snapshot.mjs --scenario all --dpr 2 # 29 场景 → shots/contact.png，用 read_image 亲眼看
+npm test                                      # 当前 164 项，全绿（rules/ai/app/growth-view/ui/coach）
+node tools/snapshot.mjs --scenario all --dpr 2 # 53 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
@@ -122,7 +136,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：实施 v1.5 批次 A（T-01/02/09 先修 P0）→ 8000 预览复核 → 发布确认」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.6.0（批次 B）8000 预览复核 → 发布确认；随后开批次 C（先确认决策点 2/3/5）」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

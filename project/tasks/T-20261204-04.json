@@ -4,8 +4,8 @@
   "title": "【P1】v1.5-B 战报大字 + 屏幕特效/抖动 + 新特效类型 + 3 个新皮肤解锁条件",
   "role": "ui-dev",
   "goal": "移除 HUD 被将军 chip 后，新增 battle-fx 播报系统：将军/被将/吃大子/绝杀/超时/和棋 大字播报（2-4 字）+ 光晕描边 + 屏幕抖动 + 特效；特效类型可扩展（墨溅/金印/快门/涟漪）；设置提供「减弱动态效果」；新增 3 个皮肤并把解锁条件绑定新特效/播报里程碑。",
-  "status": "open",
-  "owner": null,
+  "status": "done",
+  "owner": "ui-dev",
   "scope": [
     "src/render/battle-fx.js",
     "src/render/frame.js",
@@ -25,6 +25,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-04T18:57:51+08:00",
-  "updatedAt": "2026-12-04T18:57:51+08:00",
-  "result": null
+  "updatedAt": "2026-12-04T23:44:38+08:00",
+  "result": "battle-fx 7 kind/4 特效/确定性抖动/减弱动态；forecast-layer ①②③；coach-panel 精简+重播；collection 特效分类+下一件进度+设置第 5 行动效；test/ui+coach 40/40；快照 battle-* 7 张"
 }
