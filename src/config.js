@@ -47,3 +47,19 @@ export function actionLabel(id) {
 }
 
 export const ACTION_IDS = ['undo', 'hint', 'resign', 'exit'];
+
+// v1.7-B（契约 §18.1）：标准时间限制 3 档。AI 对局双方独立时间池 + 每步加秒。
+// pointMult：v1.7-C 段位积分的胜利倍率（快棋升得快、长考打得细）。
+export const TIME_CONTROLS = Object.freeze([
+  { id: 'fast', name: '快棋', short: '快', main: 300, inc: 3, pointMult: 1.3 },
+  { id: 'standard', name: '标准', short: '标', main: 900, inc: 5, pointMult: 1.0 },
+  { id: 'long', name: '长考', short: '长', main: 1800, inc: 10, pointMult: 0.75 },
+]);
+export const DEFAULT_TIME_CONTROL = 'standard';
+
+export function timeControlById(id) {
+  for (let i = 0; i < TIME_CONTROLS.length; i += 1) if (TIME_CONTROLS[i].id === id) return TIME_CONTROLS[i];
+  for (let i = 0; i < TIME_CONTROLS.length; i += 1) if (TIME_CONTROLS[i].id === DEFAULT_TIME_CONTROL) return TIME_CONTROLS[i];
+  return TIME_CONTROLS[0];
+}
+

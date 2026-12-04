@@ -2,7 +2,7 @@
 // 契约 docs/CONTRACT.md §7/§8；棋盘渲染委托 src/render/frame.js。
 import {
   VIEW, BOARD, LAYOUT, squarePoint, pointSquare, actionRect, actionLabel, ACTION_IDS,
-  NO_UNDO_FROM_LEVEL,
+  NO_UNDO_FROM_LEVEL, TIME_CONTROLS, DEFAULT_TIME_CONTROL, timeControlById,
 } from '../config.js';
 import {
   INITIAL_FEN, createPosition, parseFen, toFen, clonePosition,
@@ -20,8 +20,14 @@ import {
   battleShakeOffset, drawBattleFx, battleFxInfo,
 } from '../render/battle-fx.js';
 import { drawForecastLayer, revealStepCount, normalizeForecastSteps } from '../render/forecast-layer.js';
+// v1.7-A 战败复盘（契约 §17）：纯函数 buildReview + 渲染 review-panel（UI 写域），play 只做状态/交互。
+import { buildReview } from '../game/review.js';
+import { drawReviewPanel, reviewButtonRects, REVIEW_PANEL } from '../render/review-panel.js';
 
-const CLOCK_RED_START = 0;
+// v1.7-B（契约 §18.3）：双方独立时间池；clock[side] = { main 剩余秒, inc 加秒, initial 初始, used 已用 }。
+function makeClock(tc) {
+  return { main: tc.main, inc: tc.inc, initial: tc.main, used: 0 };
+}
 // v1.5-A：第 4 阶「落子无悔」首次说明卡只弹一次（持久化，可在设置关闭）。
 const GUIDE_KEY = 'guide.noUndo.v1';
 // v1.5-A：和棋/长将的明确原因文案（结算大卡 + 本局棋谱入口）。
@@ -31,6 +37,7 @@ const RESULT_REASONS = {
   longcheck: { title: '长将判负', text: '一方长将不变 · 按规则判负', prominent: true },
   checkmate: { title: '将死', text: '', prominent: false },
   stalemate: { title: '困毙', text: '无子可动 · 按规则判负', prominent: false },
+  timeout: { title: '超时判负', text: '时间用尽 · 本局判负', prominent: true },
   resign: { title: '认输', text: '', prominent: false },
   debug: { title: '调试结算', text: '', prominent: false },
 };
@@ -88,7 +95,8 @@ export function createPlayScene(game) {
   let capturedByBlack = [];
   let historyKeys = [];
   let historyChecks = [];
-  let clock = { red: CLOCK_RED_START, black: CLOCK_RED_START };
+  let timeControl = timeControlById(DEFAULT_TIME_CONTROL);
+  let clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
   let aiToken = 0;
   let aiThinkStart = 0;
   let hint = null; // { from, to, ttl, uses }
@@ -134,6 +142,16 @@ export function createPlayScene(game) {
   let recordOpen = false;
   let recordPage = 0;
   let equippedFrame = 'frame.simple';
+  // v1.7-A 战败复盘状态（只读本局已产生的着法，不改变对局/进度/存档）
+  const REVIEW_ENTRY = { x: 236, y: 116, w: 92, h: 28 };
+  let reviewOpen = false;
+  let reviewStep = 0;
+  let reviewModel = null;
+  let reviewMoves = null;
+  let reviewHint = null;
+  let reviewHintLoading = false;
+  let reviewHintCache = {};
+  let reviewToken = 0;
   const REWARD_PANEL = { x: 24, y: 56, w: 312, h: 536 };
   // 棋士之约（落子无悔）首次说明卡：半屏、金印 + 两行正向文案 + 「知道了」
   const GUIDE_CARD = { x: 28, y: 248, w: 304, h: 284 };
@@ -160,7 +178,12 @@ export function createPlayScene(game) {
   function loadProfile() {
     let p = null;
     try {
-      if (typeof app.aiProfile === 'function') p = app.aiProfile(levelId);
+      if (typeof app.aiProfile === 'function') {
+        // v1.7-C（契约 §19.2）：当前段位决定 AI 子段强度（本阶硬评分带内）。
+        let segment = 1;
+        try { segment = app.progress.segment(levelId); } catch (err) { segment = 1; }
+        p = app.aiProfile(levelId, { segment });
+      }
     } catch (err) {
       p = null;
     }
@@ -303,6 +326,8 @@ export function createPlayScene(game) {
   function hudSubParts() {
     const parts = [];
     if (level) parts.push(level.name);
+    // v1.7-B：当前时间档（如「快棋 5+3」），让玩家一眼看到本局时限。
+    if (timeControl) parts.push(timeControl.name + ' ' + Math.floor(timeControl.main / 60) + '+' + timeControl.inc);
     if (profile && profile.styleLabel) parts.push(profile.styleLabel);
     if (noUndoActive()) parts.push('落子无悔');
     if (profile && app.settings.mood && profile.mood && profile.mood.label) parts.push(profile.mood.label);
@@ -331,7 +356,9 @@ export function createPlayScene(game) {
     capturedByBlack = [];
     historyKeys = [positionKey(pos)];
     historyChecks = [false];
-    clock = { red: CLOCK_RED_START, black: CLOCK_RED_START };
+    const requestedTc = (app.match && app.match.timeControl) || (app.settings && app.settings.timeControl) || DEFAULT_TIME_CONTROL;
+    timeControl = timeControlById(requestedTc);
+    clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
     hint = null;
     hintUses = 3;
     hinting = false;
@@ -361,6 +388,14 @@ export function createPlayScene(game) {
     helpT = 0;
     recordOpen = false;
     recordPage = 0;
+    reviewOpen = false;
+    reviewStep = 0;
+    reviewModel = null;
+    reviewMoves = null;
+    reviewHint = null;
+    reviewHintLoading = false;
+    reviewHintCache = {};
+    reviewToken += 1;
     equippedFrame = equippedFrameId();
     battleFx = createBattleFx();
     resultAnnounceDelay = 0;
@@ -391,7 +426,8 @@ export function createPlayScene(game) {
     coach = null;
     coachT = 0;
     const plies = moveLog.length;
-    const seconds = clock.red + clock.black;
+    // v1.7-B：记录双方实际思考用时（主时间消耗，不含加秒）。
+    const seconds = Math.max(0, Math.round(((clock.red && clock.red.used) || 0) + ((clock.black && clock.black.used) || 0)));
     const hintUsed = Math.max(0, 3 - hintUses);
     result = {
       kind,
@@ -426,6 +462,8 @@ export function createPlayScene(game) {
       undo: undoCount,
       hint: hintUsed,
       day: typeof app.today === 'function' ? app.today() : undefined,
+      // v1.7-B：对局时间档（fast/standard/long），用于记录与 v1.7-C 段位积分倍率。
+      timeControl: timeControl.id,
       // v1.5-A 数据通道：逐手中文记谱（无个人信息），供结算复盘/导出/上传复核。
       moves: moveLog.map((m) => m.notation),
       // v1.5-B（契约 §16.4/§16.5）：战报里程碑数据（只用于外观解锁，不影响棋局）
@@ -445,6 +483,9 @@ export function createPlayScene(game) {
       review,
       insight: review && review.insight ? review.insight : null,
       stats: app.progress.stats,
+      // v1.7-C（契约 §19.3）：本局段位积分变化（结算加分行/升段提示用）。
+      points: rec.points || null,
+      timeControl: timeControl.id,
     };
 
     // 本局收获（新外观/成就/棋士画像/称号）→ 结算后自动弹出，可一键装备
@@ -461,6 +502,19 @@ export function createPlayScene(game) {
     rewardPreview = null;
     rewardsAutoShown = false;
     rewardAutoT = rewards.length ? 2.2 : 0;
+
+    // v1.7-A（契约 §17.3）：冻结本局着法并清空复盘状态（复盘只读；后续结算状态变化不影响）。
+    reviewMoves = moveLog.map((m) => ({
+      side: m.side, from: m.from, to: m.to, notation: m.notation,
+      captured: m.captured | 0, check: !!m.check,
+    }));
+    reviewModel = null;
+    reviewOpen = false;
+    reviewStep = 0;
+    reviewHint = null;
+    reviewHintLoading = false;
+    reviewHintCache = {};
+    reviewToken += 1;
 
     // 仪式音效（按时间点触发，避免堆在一起）
     if (kind === 'win') app.audio.play('win');
@@ -498,6 +552,9 @@ export function createPlayScene(game) {
     if (givesCheck && pos.turn === 'red') checkedCount += 1; // v1.5-B：本局被将军次数（涟漪条件）
     historyChecks.push(givesCheck);
     moveLog.push({ side: moverSide, notation, check: givesCheck, from, to, captured });
+    // v1.7-B：走子后给走子方加秒（标准时间控制规则）。
+    const moverClock = clock[moverSide];
+    if (moverClock) moverClock.main += moverClock.inc;
     coach = null;
     coachT = 0;
     forecastForced = null;
@@ -553,6 +610,15 @@ export function createPlayScene(game) {
       mode = 'idle';
     }
     return false;
+  }
+
+  /** v1.7-B：扣当前行棋方时间；耗尽 → 超时判负（对方胜）。 */
+  function tickClock(side, dt) {
+    const c = clock[side];
+    if (!c || c.main <= 0 || result) return;
+    c.used += dt;
+    c.main = Math.max(0, c.main - dt);
+    if (c.main <= 0) finishGame(side === 'red' ? 'lose' : 'win', 'timeout');
   }
 
   function requestAiMove() {
@@ -756,6 +822,11 @@ export function createPlayScene(game) {
     if (!result) return;
     // v1.5-B：终局战报延迟入场期间，结算按钮尚未可见，不接受点击（防误触）
     if (ceremonyT < 0.12) return;
+    // v1.7-A：结算面板「复盘本局」入口（有棋谱才可点）
+    if (ceremonyT >= 0.55 && reviewMoves && reviewMoves.length > 0 && hit(REVIEW_ENTRY, x, y)) {
+      openReview();
+      return;
+    }
     for (const chip of feedbackChips()) {
       if (hit(chip.rect, x, y)) {
         chooseFeedback(chip.id);
@@ -1318,11 +1389,206 @@ export function createPlayScene(game) {
     return true;
   }
 
+  // ---------------- v1.7-A 战败复盘（契约 §17.3） ----------------
+  /** 复盘第 step 手之后的局面（step=0 为初始局面）；着法已由 buildReview 校验，异常返回初始局面。 */
+  function reviewPosAt(step) {
+    const target = Math.max(0, Math.min(reviewMoves ? reviewMoves.length : 0, Math.floor(Number(step) || 0)));
+    let p = createPosition();
+    try {
+      for (let i = 0; i < target; i += 1) {
+        const raw = reviewMoves[i];
+        const legal = generateMoves(p);
+        let found = null;
+        for (let k = 0; k < legal.length; k += 1) {
+          if (legal[k].from === raw.from && legal[k].to === raw.to) { found = legal[k]; break; }
+        }
+        if (!found) break;
+        p = applyMove(p, found);
+      }
+    } catch (err) { /* 极端脏数据：返回已重放局面 */ }
+    return p;
+  }
+
+  function ensureReviewModel() {
+    if (reviewModel) return reviewModel;
+    if (!reviewMoves) return null;
+    const meta = {
+      moves: reviewMoves,
+      result: result ? { kind: result.kind, reason: result.reason } : null,
+      levelId,
+      levelName: level ? level.name : '',
+      timeControl: timeControl.id,
+    };
+    reviewModel = buildReview(meta);
+    return reviewModel;
+  }
+
+  function reviewModelNow() {
+    const model = ensureReviewModel();
+    if (!model) return null;
+    const total = model.plies.length;
+    const step = Math.max(0, Math.min(total, Math.floor(Number(reviewStep) || 0)));
+    const last = step >= 1 ? model.plies[step - 1] : null;
+    const master = profile ? profile.master : (level ? level.name : '棋士');
+    return {
+      review: model,
+      step,
+      pos: reviewPosAt(step),
+      lastMove: last ? { from: last.from, to: last.to } : null,
+      hint: reviewHint,
+      hintLoading: reviewHintLoading,
+      reduced: !motionOn(),
+      title: '复盘 · 第 ' + levelId + ' 阶 · ' + master,
+      // 增量：传 game 让复盘棋盘读取已装备外观（缺省用默认外观，不影响信息量）
+      game,
+    };
+  }
+
+  function openReview() {
+    if (!result || reviewOpen) return false;
+    const model = ensureReviewModel();
+    if (!model || !model.plies.length) { say('本局暂无可复盘数据', 2.2); return false; }
+    reviewOpen = true;
+    reviewStep = 0;
+    reviewHint = null;
+    reviewHintLoading = false;
+    app.audio.play('click');
+    return true;
+  }
+
+  function closeReview() {
+    reviewOpen = false;
+    reviewHintLoading = false;
+    reviewToken += 1;
+    app.audio.play('click');
+    return true;
+  }
+
+  function setReviewStep(step) {
+    const model = ensureReviewModel();
+    if (!model) return reviewStep;
+    const total = model.plies.length;
+    const target = Math.max(0, Math.min(total, Math.floor(Number(step) || 0)));
+    reviewStep = target;
+    reviewHint = reviewHintCache[target] || null;
+    reviewHintLoading = false;
+    return reviewStep;
+  }
+
+  function requestReviewHint() {
+    const model = ensureReviewModel();
+    if (!model || !reviewOpen) return false;
+    const step = reviewStep;
+    if (step < 1 || step > model.plies.length) return false;
+    if (model.plies[step - 1].side !== 'red') return false;
+    if (reviewHintCache[step]) { reviewHint = reviewHintCache[step]; return true; }
+    if (reviewHintLoading) return false;
+    reviewHintLoading = true;
+    reviewHint = null;
+    const token = ++reviewToken;
+    const posBefore = reviewPosAt(step - 1);
+    let keys = [];
+    try { keys = historyKeys.slice(0, step); } catch (err) { keys = []; }
+    const fail = () => {
+      if (token !== reviewToken) return;
+      reviewHintLoading = false;
+      say('军师暂未看透这手', 2.2);
+    };
+    try {
+      app.ai.coach(posBefore, { keys, ply: step - 1 }).then((res) => {
+        if (token !== reviewToken || !reviewOpen) return;
+        reviewHintLoading = false;
+        const lesson = res && res.lesson ? res.lesson : null;
+        if (lesson && Number.isFinite(Number(lesson.from)) && Number.isFinite(Number(lesson.to))) {
+          const hint = {
+            from: Number(lesson.from),
+            to: Number(lesson.to),
+            notation: typeof lesson.notation === 'string' ? lesson.notation : '',
+            text: String(lesson.verdict || lesson.tip || '').slice(0, 40),
+          };
+          reviewHintCache[step] = hint;
+          reviewHint = hint;
+        } else {
+          fail();
+        }
+      }).catch(fail);
+    } catch (err) {
+      fail();
+    }
+    return true;
+  }
+
+  function afterReviewTap(x, y) {
+    const model = reviewModelNow();
+    if (!model) { reviewOpen = false; return; }
+    const rects = reviewButtonRects(model);
+    if (rects.close && hit(rects.close, x, y)) { closeReview(); return; }
+    if (rects.prev && hit(rects.prev, x, y)) {
+      setReviewStep(reviewStep - 1);
+      app.audio.play('click');
+      return;
+    }
+    if (rects.next && hit(rects.next, x, y)) {
+      setReviewStep(reviewStep + 1);
+      app.audio.play('click');
+      return;
+    }
+    if (rects.hint && hit(rects.hint, x, y)) {
+      if (!requestReviewHint()) app.audio.play('click');
+      return;
+    }
+    const chips = rects.chips || [];
+    for (let i = 0; i < chips.length; i += 1) {
+      const c = chips[i];
+      if (hit({ x: c.x, y: c.y, w: c.w, h: c.h }, x, y)) {
+        setReviewStep(c.ply);
+        app.audio.play('click');
+        return;
+      }
+    }
+    if (!hit(REVIEW_PANEL, x, y)) closeReview();
+  }
+
+  function drawReviewEntry(ctx) {
+    // 无棋谱（调试结算/空局）不显示复盘入口，避免死按钮。
+    if (!reviewMoves || reviewMoves.length === 0) return;
+    const alpha = smooth((ceremonyT - 0.55) / 0.2);
+    if (alpha <= 0.01) return;
+    const b = REVIEW_ENTRY;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(244,230,200,0.08)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(240,196,110,0.62)';
+    ctx.lineWidth = 1.1;
+    roundRect(ctx, b.x, b.y, b.w, b.h, 8);
+    ctx.stroke();
+    ctx.fillStyle = '#f0d9a8';
+    ctx.font = '600 11px "CJK", "Noto Serif CJK SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('复盘本局', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function drawReviewOverlay(ctx) {
+    const model = reviewModelNow();
+    if (!model) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,5,3,0.72)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    drawReviewPanel(ctx, model);
+    ctx.restore();
+  }
+
   function handleTap(x, y) {
     // v1.5-A：首次规则说明卡 / 落子无悔说明面板：任意点击关闭（点「知道了」也走这里）
     if (guideOpen) { dismissGuide(); return; }
     if (helpOpen) { closeUndoHelp(); return; }
     if (mode === 'over') {
+      // v1.7-A：复盘面板打开时拦截全部点击
+      if (reviewOpen) { afterReviewTap(x, y); return; }
       if (recordOpen) { afterRecordTap(x, y); return; }
       if (rewardsOpen) afterRewardTap(x, y);
       else afterOverlayTap(x, y);
@@ -1380,8 +1646,11 @@ export function createPlayScene(game) {
           if (rewardAutoT === 0) openRewards();
         }
       }
-      if (mode === 'thinking') clock.black += dt;
-      else if (mode === 'idle' && pos.turn === 'red' && !result) clock.red += dt;
+      // v1.7-B：只在对局进行中扣当前行棋方时间（确认弹层/结算暂停）。
+      if (!result && mode !== 'confirm') {
+        if (mode === 'thinking') tickClock('black', dt);
+        else if (mode === 'idle' && pos.turn === 'red') tickClock('red', dt);
+      }
       if (anim) {
         anim.elapsed += dt;
         if (anim.elapsed >= anim.duration + 0.02) anim = null;
@@ -1390,7 +1659,8 @@ export function createPlayScene(game) {
       syncBattleFxSettings();
       frame.update(dt, api._model());
       if (game.input.wasPressed('Escape')) {
-        if (mode === 'confirm') closeConfirm();
+        if (reviewOpen) closeReview();
+        else if (mode === 'confirm') closeConfirm();
         else if (mode === 'idle' || mode === 'thinking') openConfirm('exit');
       }
       for (const tapPoint of game.input.taps) handleTap(tapPoint.x, tapPoint.y);
@@ -1452,6 +1722,8 @@ export function createPlayScene(game) {
       // 弹层不参与抖动，保持稳定可读
       if (mode === 'confirm' && confirm) drawConfirm(ctx);
       if (mode === 'over' && result) drawResult(ctx);
+      if (mode === 'over' && result) drawReviewEntry(ctx);
+      if (reviewOpen) drawReviewOverlay(ctx);
       if (rewardsOpen) drawRewardOverlay(ctx);
       if (recordOpen) drawRecordPanel(ctx);
       if (guideOpen) drawGuideCard(ctx);
@@ -1549,16 +1821,22 @@ export function createPlayScene(game) {
     drawPlayerCard(ctx, 'red', 12, 50, 164, {
       name: '你',
       title: '执红',
-      clock: fmtClock(clock.red),
+      clock: fmtClock(clock.red.main),
       active: pos.turn === 'red' && mode !== 'over',
       check: isInCheck(pos, 'red'),
+      low: clock.red.main <= 30,
+      critical: clock.red.main <= 10,
+      inc: timeControl.inc,
     });
     drawPlayerCard(ctx, 'black', 184, 50, 164, {
       name: profile ? profile.master : '电脑',
       title: (level ? level.name : '棋士') + (profile && profile.styleLabel ? ' · ' + profile.styleLabel : ''),
-      clock: fmtClock(clock.black),
+      clock: fmtClock(clock.black.main),
       active: pos.turn === 'black' && mode !== 'over',
       check: isInCheck(pos, 'black'),
+      low: clock.black.main <= 30,
+      critical: clock.black.main <= 10,
+      inc: timeControl.inc,
       thinking: mode === 'thinking',
     });
 
@@ -1616,10 +1894,21 @@ export function createPlayScene(game) {
     }
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = active ? '#f0d9a8' : '#9f8d6e';
-    ctx.font = '600 13px "CJK", monospace';
+    // v1.7-B：低时间红字呼吸（≤30s）/ 放大（≤10s），超时前给足可读警示。
+    const low = !!opts.low;
+    const critical = !!opts.critical;
+    const pulse = low ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(game.time * (critical ? 7.2 : 4.6))) : 1;
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = critical ? '#ff5a3c' : (low ? '#ff9a62' : (active ? '#f0d9a8' : '#9f8d6e'));
+    ctx.font = (critical ? '700 15px' : '600 13px') + ' "CJK", monospace';
     const dots = mode === 'thinking' && side === 'black' ? '···'.slice(0, 1 + (Math.floor(dotsT * 3) % 3)) : '';
     ctx.fillText(opts.clock + (dots ? ' ' : ''), x + w - 10, y + 15);
+    ctx.globalAlpha = 1;
+    if (opts.inc > 0) {
+      ctx.fillStyle = low ? 'rgba(255,154,98,0.75)' : 'rgba(175,156,124,0.65)';
+      ctx.font = '8px "CJK", serif';
+      ctx.fillText('+' + opts.inc + 's', x + w - 10, y + 26);
+    }
     if (dots) {
       ctx.fillStyle = '#d9a441';
       ctx.font = '10px "CJK", serif';
@@ -2381,12 +2670,26 @@ export function createPlayScene(game) {
       ctx.font = (titleUp ? '700 ' : '500 ') + '10.5px "CJK", "Noto Serif CJK SC", serif';
       ctx.fillText((titleUp ? '称号晋升 · ' : '称号 · ') + titleName, 180, 326 + infoShift);
       const player = ext.player || (app.progress.player || null);
+      const pts = ext.points || null;
       if (player && player.games > 0) {
         const delta = ext.ratingDelta || 0;
         const sign = delta > 0 ? '+' : '';
         ctx.fillStyle = delta > 0 ? 'rgba(232,188,112,0.95)' : delta < 0 ? 'rgba(160,140,110,0.85)' : 'rgba(139,122,94,0.9)';
         ctx.font = '9px "CJK", serif';
-        ctx.fillText('棋力 ' + player.rating + ' ± ' + player.rd + ' · 本局 ' + sign + delta + ' · ' + player.label, 180, 343 + infoShift);
+        // v1.7-C：左「棋力」、右「段位/本局积分」，避免行内过长挤压结算卡。
+        ctx.textAlign = 'left';
+        ctx.fillText('棋力 ' + player.rating + ' ± ' + player.rd + ' · 本局 ' + sign + delta, 44, 343 + infoShift);
+        if (pts) {
+          const segAfter = Math.max(1, Math.min(3, pts.segmentAfter || 1));
+          const segLabel = segAfter === 3 ? 'III' : segAfter === 2 ? 'II' : 'I';
+          const segPts = Math.max(0, Math.min(100, (pts.after || 0) - (segAfter - 1) * 100));
+          const jump = (pts.gained || 0) > 0
+            ? '+' + pts.gained
+            : ((pts.clearedNow || pts.cleared) && (pts.after || 0) >= 300 ? '满' : String(pts.gained || 0));
+          ctx.textAlign = 'right';
+          ctx.fillStyle = (pts.cleared || pts.clearedNow) ? '#f0cb7e' : 'rgba(217,178,106,0.92)';
+          ctx.fillText('段位 ' + segLabel + ' ' + segPts + '/100 · ' + jump, 316, 343 + infoShift);
+        }
       }
       ctx.restore();
     }
@@ -2482,13 +2785,23 @@ export function createPlayScene(game) {
       ctx.font = '600 11px "CJK", "Noto Serif CJK SC", serif';
       let banner;
       const rewardCount = (ext.rewards || []).length;
-      if (rewardCount > 0) banner = '本局收获 ' + rewardCount + ' 项 · 点此查看并装备';
+      const ptsInfo = ext.points || null;
+      if (ptsInfo && ptsInfo.clearedNow && result.unlockedLevel) {
+        // v1.7-C：通关并解锁下一阶优先展示（段位目标达成是本局最大收获）
+        const lv = getLevel(result.unlockedLevel);
+        banner = '通关 · 解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
+      } else if (rewardCount > 0) banner = '本局收获 ' + rewardCount + ' 项 · 点此查看并装备';
       else if (champion) banner = '十阶通关 · 棋圣之名';
       else if (result.unlockedLevel) {
         const lv = getLevel(result.unlockedLevel);
         banner = '解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
+      } else if (ptsInfo && ptsInfo.gained > 0 && ptsInfo.segmentAfter > ptsInfo.segmentBefore) {
+        const seg = ptsInfo.segmentAfter === 3 ? 'III' : 'II';
+        banner = '升至 ' + seg + ' 段 · 再赢一局推进';
+      } else if (ptsInfo && ptsInfo.gained < 0) {
+        banner = '段位 ' + ptsInfo.gained + ' · 失败不降段';
       } else if (ext.dailyFirstWin) banner = '今日首胜 · 连续第 ' + ((ext.stats && ext.stats.daily && ext.stats.daily.streak) || 1) + ' 日';
-      else if (isWin) banner = '第 ' + levelId + ' 阶 · 胜场 +1';
+      else if (isWin) banner = '第 ' + levelId + ' 阶 · 段位 +' + (ptsInfo ? ptsInfo.gained : 1);
       else if (isDraw) banner = '和棋 · 点「本局棋谱」逐手复盘';
       else {
         const suggest = lossSuggestion();
@@ -2582,13 +2895,23 @@ export function createPlayScene(game) {
         movesCount: moveLog.length,
         recordButton: result && result.kind === 'draw' ? Object.assign({}, { x: 184, y: 552, w: 116, h: 34 }) : null,
         levelId,
+        timeControl: timeControl.id,
+        timeControlName: timeControl.name,
+        clockRed: Math.round(clock.red.main),
+        clockBlack: Math.round(clock.black.main),
         unlockedLevel: result ? result.unlockedLevel : null,
         achievements: (ext.achievements || []).map((a) => a.id),
         cosmetics: (ext.cosmetics || []).map((c) => c.id),
         titleUp: ext.titleUp ? ext.titleUp.to.name : null,
         title: ext.title ? ext.title.name : null,
         ratingDelta: ext.ratingDelta || 0,
+        // v1.7-C：段位积分（结算展示）
+        points: ext.points || null,
+        segment: (() => { try { return app.progress.segment(levelId); } catch (err) { return 1; } })(),
         review: ext.review || null,
+        // v1.7-A：战败复盘入口（有棋谱即可复盘）
+        reviewAvailable: !!(reviewMoves && reviewMoves.length > 0),
+        reviewEntry: Object.assign({}, REVIEW_ENTRY),
         feedback,
         buttons: resultButtons().map((b) => ({ id: b.id, rect: Object.assign({}, b.rect) })),
         feedbackChips: feedbackChips().map((c) => ({ id: c.id, rect: Object.assign({}, c.rect) })),
@@ -2706,8 +3029,64 @@ export function createPlayScene(game) {
         motion: motionOn(),
         // v1.5-B：战报特效皮肤（只展示）
         effect: equippedEffectId(),
-        clockRed: fmtClock(clock.red),
-        clockBlack: fmtClock(clock.black),
+        clockRed: fmtClock(clock.red.main),
+        clockBlack: fmtClock(clock.black.main),
+        clockRedMain: Math.round(clock.red.main),
+        clockBlackMain: Math.round(clock.black.main),
+        clockLow: (pos.turn === 'red' ? clock.red.main : clock.black.main) <= 30,
+        timeControl: timeControl.id,
+        timeControlName: timeControl.name,
+        timeMain: timeControl.main,
+        timeInc: timeControl.inc,
+      };
+    },
+    /** v1.7-B（契约 §18.3）：时间控制状态（快照/E2E 用）。 */
+    timeInfo() {
+      return {
+        control: { id: timeControl.id, name: timeControl.name, main: timeControl.main, inc: timeControl.inc },
+        red: { main: Math.round(clock.red.main), inc: clock.red.inc, initial: clock.red.initial, used: Math.round(clock.red.used) },
+        black: { main: Math.round(clock.black.main), inc: clock.black.inc, initial: clock.black.initial, used: Math.round(clock.black.used) },
+        active: result ? null : (pos.turn === 'red' ? 'red' : 'black'),
+        lowSide: (() => {
+          if (result) return null;
+          if (clock.red.main <= 30 && pos.turn === 'red') return 'red';
+          if (clock.black.main <= 30 && pos.turn === 'black') return 'black';
+          return null;
+        })(),
+      };
+    },
+    /** 快照/E2E：直接设定双方剩余时间（秒）。 */
+    setClock(redMain, blackMain) {
+      const r = Number(redMain);
+      const b = Number(blackMain);
+      if (Number.isFinite(r)) clock.red.main = Math.max(0, Math.min(timeControl.main * 4, r));
+      if (Number.isFinite(b)) clock.black.main = Math.max(0, Math.min(timeControl.main * 4, b));
+      return debug.timeInfo();
+    },
+    /** 快照/E2E：切换时间档并重置时间池（不重开棋局）。 */
+    setTimeControl(id) {
+      timeControl = timeControlById(id);
+      clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
+      return debug.timeInfo();
+    },
+    /** v1.7-C（契约 §19.3）：结算段位积分/升段信息（快照/E2E 用）。 */
+    pointsInfo() {
+      const ext = resultExt || {};
+      const info = ext.points || null;
+      let current = null;
+      try { current = app.progress.segmentInfo(levelId); } catch (err) { current = null; }
+      return {
+        levelId,
+        timeControl: timeControl.id,
+        before: info ? info.before : (current ? current.points : 0),
+        after: info ? info.after : (current ? current.points : 0),
+        gained: info ? info.gained : 0,
+        segmentBefore: info ? info.segmentBefore : (current ? current.segment : 1),
+        segmentAfter: info ? info.segmentAfter : (current ? current.segment : 1),
+        cleared: info ? !!info.cleared : !!(current && current.cleared),
+        clearedNow: info ? !!info.clearedNow : false,
+        nextAt: info ? info.nextAt : (current ? current.nextAt : 100),
+        current,
       };
     },
     /** v1.5-B：战报状态（大字/队列/抖动/动效/特效皮肤），快照与 E2E 用。 */
@@ -2795,6 +3174,44 @@ export function createPlayScene(game) {
         prev: Object.assign({}, RECORD_PREV),
         next: Object.assign({}, RECORD_NEXT),
       };
+    },
+    /** v1.7-A（契约 §17.3）：战败复盘状态（快照/E2E 用；只读）。 */
+    reviewInfo() {
+      const model = ensureReviewModel();
+      const current = model ? reviewModelNow() : null;
+      return {
+        open: reviewOpen,
+        step: reviewStep,
+        total: model ? model.plies.length : 0,
+        modelValid: !!model,
+        keyMoments: model ? model.keyMoments.map((m) => ({ ply: m.ply, side: m.side, kind: m.kind, label: m.label, delta: m.delta })) : [],
+        curve: model ? model.curve.slice() : [],
+        notation: model && reviewStep >= 1 ? model.plies[reviewStep - 1].notation : '',
+        lastMove: model && reviewStep >= 1 ? { from: model.plies[reviewStep - 1].from, to: model.plies[reviewStep - 1].to } : null,
+        hint: reviewHint ? { from: reviewHint.from, to: reviewHint.to, notation: reviewHint.notation, text: reviewHint.text } : null,
+        hintLoading: reviewHintLoading,
+        entryRect: Object.assign({}, REVIEW_ENTRY),
+        panel: Object.assign({}, REVIEW_PANEL),
+        buttons: current ? reviewButtonRects(current) : null,
+      };
+    },
+    openReview() { return openReview(); },
+    closeReview() { return closeReview(); },
+    setReviewStep(n) { return setReviewStep(n); },
+    reviewJump(ply) { return setReviewStep(ply); },
+    /** 快照/E2E 摆拍：直接注入军师指点（绕过 worker，确定性）。 */
+    setReviewHint(hint) {
+      if (hint && typeof hint === 'object') {
+        const from = Number(hint.from);
+        const to = Number(hint.to);
+        reviewHint = Number.isInteger(from) && Number.isInteger(to) && from !== to
+          ? { from, to, notation: String(hint.notation || ''), text: String(hint.text || '').slice(0, 40) }
+          : null;
+      } else {
+        reviewHint = null;
+      }
+      reviewHintLoading = false;
+      return reviewHint;
     },
     setGuideSeen(seen) {
       try {

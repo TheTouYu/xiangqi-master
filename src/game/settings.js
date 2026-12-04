@@ -2,7 +2,7 @@
 // 默认：音效开、AI 成长开（L4 起生效，L1-L3 不学习）、今日手风显示开、悔棋之约开、对局指引开、对局动效开。
 // 全部可关，纯本地。v3 增量：honor（悔棋之约：低阶悔棋化为重开）、guide（首次规则说明卡）、
 // motion（v1.5-B 对局动效：关闭 = 减弱动态效果：战报不抖动、粒子减量、推演静态展示）。
-const KEY = 'settings.v3';
+const KEY = 'settings.v4';
 const LEGACY = 'settings.v2';
 const LEGACY2 = 'settings.v1';
 
@@ -15,6 +15,8 @@ function sanitize(raw) {
     honor: src.honor !== false,
     guide: src.guide !== false,
     motion: src.motion !== false,
+    // v1.7-B（契约 §18.2）：默认时间档（fast/standard/long），非法值回退标准档
+    timeControl: src.timeControl === 'fast' || src.timeControl === 'long' ? src.timeControl : 'standard',
   };
 }
 
@@ -60,6 +62,13 @@ export function createSettings(game) {
     /** v1.5-B 对局动效：关闭 = 减弱动态效果（战报无抖动、粒子减量、推演直接静态全显）。 */
     setMotion(on) { state.motion = !!on; flush(); return state.motion; },
     toggleMotion() { api.setMotion(!state.motion); return state.motion; },
+    /** v1.7-B 时间档：快棋/标准/长考（非法值回退标准档）。 */
+    get timeControl() { return state.timeControl; },
+    setTimeControl(id) {
+      state.timeControl = id === 'fast' || id === 'long' ? id : 'standard';
+      flush();
+      return state.timeControl;
+    },
     flush,
   };
   if (game.audio) game.audio.setMuted(!state.sound);

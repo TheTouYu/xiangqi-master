@@ -74,17 +74,21 @@ export async function createApp({
   app.today = () => todayKey();
 
   // AI 棋士档案：把「本阶人格 × 今日手风 × 复盘记忆」合成给对局 / 棋士录 / 收藏使用。
-  app.aiProfile = (levelId) => {
+  app.aiProfile = (levelId, options = {}) => {
     const level = getLevel(levelId) || getLevel(1);
     if (!level) return null;
     let memory = null;
     try { memory = app.progress.aiMemory(level.id); } catch (err) { memory = null; }
+    const opts = options && typeof options === 'object' ? options : {};
+    let segment = 1;
+    try { segment = opts.segment != null ? Number(opts.segment) : app.progress.segment(level.id); } catch (err) { segment = 1; }
     try {
       return buildProfile(level, {
         day: app.today(),
         deviceId: app.deviceId,
         memory,
         learningEnabled: app.settings.aiLearn,
+        segment,
       });
     } catch (err) {
       console.warn('[app] aiProfile failed', err);
@@ -169,9 +173,13 @@ export async function createApp({
     if (headless) { game.setScene(name); return game; }
     return game.fadeTo(name, { duration: 0.16, inDuration: 0.2 });
   };
-  app.startMatch = (levelId) => {
+  app.startMatch = (levelId, options = {}) => {
     if (!app.progress.isUnlocked(levelId)) return false;
-    app.match = { levelId };
+    const opts = options && typeof options === 'object' ? options : {};
+    // v1.7-B（契约 §18.3）：对局时间档；缺省用设置里的当前档（快棋/标准/长考）。
+    const requested = opts.timeControl || (app.settings ? app.settings.timeControl : null);
+    const timeControl = requested === 'fast' || requested === 'long' ? requested : 'standard';
+    app.match = { levelId, timeControl };
     app.go('play');
     return true;
   };

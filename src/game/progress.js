@@ -1,5 +1,7 @@
-// src/game/progress.js — v2 存档：关卡进度 + 对局历史 + 成就 + 收藏 + 棋力评估 + AI 棋士记忆。
-// 向后兼容 v1（progress.v1）：迁移后保留解锁/胜场/负场/最佳手数；新字段给默认值。
+// src/game/progress.js — v3 存档：关卡进度 + 段位积分 + 对局历史 + 成就 + 收藏 + 棋力评估 + AI 棋士记忆。
+// v3（契约 §19.1）：每阶 3 段（I/II/III，每段 100 分）+ 时间档倍率积分；失败扣进度不降段；
+// 解锁下一阶 = 本阶 III 段打满（300）并在 III 段击败。旧档迁移：赢过即视为已通关（points=300）。
+// 向后兼容 v2/v1（progress.v2 / progress.v1）：迁移后保留解锁/胜场/负场/最佳手数；新字段给默认值。
 // 纯本地（game.save），不上传个人信息；所有解锁条件见 cosmetics.js，确定性可复现。
 import { LEVEL_UNLOCK_DEFAULT } from '../config.js';
 import {
@@ -10,11 +12,17 @@ import {
   defaultPlayer, applyResult, playerLabel, recommendLevel, formText, opponentRating,
 } from './player-model.js';
 
-const KEY = 'progress.v2';
-const LEGACY = 'progress.v1';
+const KEY = 'progress.v3';
+const LEGACY = 'progress.v2';
+const LEGACY2 = 'progress.v1';
 const TOTAL = 10;
 const HISTORY_MAX = 100;
-const SCHEMA = 2;
+const SCHEMA = 3;
+// v1.7-C（契约 §19.1）：每阶 3 段 × 100 分；时间档胜利倍率。
+const POINT_SEG = 100;
+const POINT_MAX = 300;
+const TIME_POINT_MULT = { fast: 1.3, standard: 1.0, long: 0.75 };
+const POINT_LOSS = 20;
 // v1.5-A：逐手棋谱只随对局历史存最近若干局，控制 localStorage 体积（导出/复核够用）。
 const MOVES_MAX = 200;
 const MOVES_KEEP_GAMES = 20;
@@ -96,6 +104,8 @@ function sanitizeHistory(raw) {
     };
     const moves = sanitizeMoves(item.moves);
     if (moves) entry.moves = moves;
+    // v1.7-B（契约 §18.3）：对局时间档（fast/standard/long），旧档缺省不写。
+    if (item.tc === 'fast' || item.tc === 'standard' || item.tc === 'long') entry.tc = item.tc;
     out.push(entry);
   }
   return out;
@@ -204,6 +214,18 @@ function sanitize(raw) {
   for (const key of Object.keys(feedback)) feedback[key] = Math.max(0, int(fbRaw[key], 0));
 
   const wins = sanitizeCountMap(src.wins);
+  // v1.7-C 迁移：schema<3 的旧档「赢过即通关」（points=300）；schema>=3 严格按存档字段。
+  const srcSchema = Math.max(0, int(src.schemaVersion, 0));
+  const levelPoints = new Array(TOTAL + 1).fill(0);
+  const levelCleared = {};
+  const srcPoints = Array.isArray(src.levelPoints) ? src.levelPoints : null;
+  const srcCleared = plainObject(src.levelCleared);
+  for (let id = 1; id <= TOTAL; id += 1) {
+    if (srcSchema >= 3 && srcPoints) levelPoints[id] = clampInt(srcPoints[id], 0, POINT_MAX, 0);
+    else levelPoints[id] = wins[id] ? POINT_MAX : 0;
+    if (srcSchema >= 3) { if (srcCleared[id]) levelCleared[id] = true; }
+    else if (wins[id]) levelCleared[id] = true;
+  }
   const achievements = sanitizeAchievements(src.achievements);
   const cosmetics = sanitizeCosmetics(src.cosmetics);
   const cosmeticAt = sanitizeStampMap(src.cosmeticAt);
@@ -230,6 +252,8 @@ function sanitize(raw) {
     schemaVersion: SCHEMA,
     unlocked: clampInt(src.unlocked, 1, TOTAL, LEVEL_UNLOCK_DEFAULT),
     wins,
+    levelPoints,
+    levelCleared,
     losses: sanitizeCountMap(src.losses),
     bestMoves: sanitizeCountMap(src.bestMoves),
     plays: Math.max(0, int(src.plays, 0)),
@@ -250,7 +274,8 @@ function sanitize(raw) {
 export function createProgress(game) {
   const stored = game.save.get(KEY, null);
   const legacy = stored == null ? game.save.get(LEGACY, null) : null;
-  const state = sanitize(stored == null ? legacy : stored);
+  const legacy2 = stored == null && legacy == null ? game.save.get(LEGACY2, null) : null;
+  const state = sanitize(stored == null ? (legacy == null ? legacy2 : legacy) : stored);
   let dirty = false;
 
   function flush() {
@@ -278,8 +303,18 @@ export function createProgress(game) {
 
   function clearedMasterLevels() {
     const out = [];
+    for (let id = 1; id <= TOTAL; id += 1) if (state.levelCleared[id]) out.push(id);
+    return out;
+  }
+  // v1.7-C：棋士画像解锁条件是「首次击败该阶」= 赢过（不是通关），与 cleared 区分。
+  function masterLevels() {
+    const out = [];
     for (let id = 1; id <= TOTAL; id += 1) if (state.wins[id]) out.push(id);
     return out;
+  }
+  function segmentFromPoints(points) {
+    const n = Math.max(0, Math.min(POINT_MAX, Math.floor(Number(points) || 0)));
+    return Math.max(1, Math.min(3, Math.floor(n / POINT_SEG) + 1));
   }
 
   function firstWinAt(levelId) {
@@ -303,7 +338,7 @@ export function createProgress(game) {
           at: state.cosmeticAt[id] || 0,
         };
       });
-    const masters = clearedMasterLevels()
+    const masters = masterLevels()
       .filter((levelId) => !state.seen.masters[masterId(levelId)])
       .map((levelId) => ({
         id: masterId(levelId),
@@ -405,7 +440,7 @@ export function createProgress(game) {
     markAllSeen() {
       for (const id of Object.keys(state.achievements)) state.seen.achievements[id] = Date.now();
       for (const id of state.cosmetics.owned) state.seen.cosmetics[id] = Date.now();
-      for (const levelId of clearedMasterLevels()) state.seen.masters[masterId(levelId)] = Date.now();
+      for (const levelId of masterLevels()) state.seen.masters[masterId(levelId)] = Date.now();
       dirty = true;
       flush();
       return 0;
@@ -433,7 +468,7 @@ export function createProgress(game) {
           at: state.cosmeticAt[id] || 0,
         });
       }
-      for (const levelId of clearedMasterLevels()) {
+      for (const levelId of masterLevels()) {
         items.push({
           kind: 'master', id: masterId(levelId), levelId,
           name: '第 ' + levelId + ' 阶棋士画像',
@@ -472,6 +507,9 @@ export function createProgress(game) {
         wins: { ...state.wins },
         losses: { ...state.losses },
         bestMoves: { ...state.bestMoves },
+        // v1.7-C：段位积分（10 阶，索引 0 为空位；旧工具/旧档读取可忽略）
+        levelPoints: state.levelPoints.slice(),
+        levelCleared: Object.assign({}, state.levelCleared),
         matchHistory: state.matchHistory.map((e) => ({ ...e })),
         achievements: unlockedAch,
         cosmetics: {
@@ -497,12 +535,36 @@ export function createProgress(game) {
     winCount(id) { return state.wins[id] || 0; },
     lossCount(id) { return state.losses[id] || 0; },
     bestMoves(id) { return state.bestMoves[id] || 0; },
-    isCleared(id) { return (state.wins[id] || 0) > 0; },
+    isCleared(id) { return !!state.levelCleared[clampInt(id, 1, TOTAL, 1)]; },
     clearedCount() {
       let n = 0;
-      for (let id = 1; id <= TOTAL; id += 1) if (state.wins[id]) n += 1;
+      for (let id = 1; id <= TOTAL; id += 1) if (state.levelCleared[id]) n += 1;
       return n;
     },
+    /** v1.7-C（契约 §19.1）：本阶段位积分（0..300）。 */
+    levelPoints(id) { return state.levelPoints[clampInt(id, 1, TOTAL, 1)] || 0; },
+    /** 当前段位：1=I / 2=II / 3=III（points 300 仍为 III）。 */
+    segment(id) { return segmentFromPoints(api.levelPoints(id)); },
+    /** 选关页/结算展示用：{ points, segment, segPoints, cleared, nextAt, max }。 */
+    segmentInfo(id) {
+      const levelId = clampInt(id, 1, TOTAL, 1);
+      const points = api.levelPoints(levelId);
+      const segment = segmentFromPoints(points);
+      return {
+        points,
+        segment,
+        segPoints: points - (segment - 1) * POINT_SEG,
+        cleared: !!state.levelCleared[levelId],
+        nextAt: segment * POINT_SEG,
+        max: POINT_MAX,
+      };
+    },
+    levelPointsMap() {
+      const out = {};
+      for (let id = 1; id <= TOTAL; id += 1) out[id] = state.levelPoints[id] || 0;
+      return out;
+    },
+    levelClearedMap() { return Object.assign({}, state.levelCleared); },
 
     /** 记录一局：返回本局触发的成就/称号晋升/外观解锁/棋力变化/每日首胜。 */
     recordMatch(record = {}) {
@@ -521,18 +583,42 @@ export function createProgress(game) {
       const prevTitle = titleFor(api.clearedCount());
       const prevUnlocked = state.unlocked;
       const firstClear = kind === 'win' && !state.wins[levelId];
+      // v1.7-C：段位积分（契约 §19.1）
+      const tcId = record.timeControl === 'fast' || record.timeControl === 'long' ? record.timeControl : 'standard';
+      const playerRatingBefore = state.player.rating;
+      const pointsBefore = state.levelPoints[levelId] || 0;
+      const segmentBefore = segmentFromPoints(pointsBefore);
+      let pointsAfter = pointsBefore;
+      let clearedNow = false;
 
       if (kind === 'win') {
         state.wins[levelId] = (state.wins[levelId] || 0) + 1;
         if (firstClear) state.masterAt[levelId] = ts;
-        const next = Math.min(TOTAL, levelId + 1);
-        if (next > state.unlocked) state.unlocked = next;
+        // 胜利得分 = 100 × 时间档倍率 × 对手强度系数（至少 1 分，溢出保留在 300 内）。
+        const mult = TIME_POINT_MULT[tcId] || 1;
+        const strengthFactor = Math.max(0.8, Math.min(1.2, 1 + (opponentRating(levelId) - playerRatingBefore) / 1000));
+        const gain = Math.max(1, Math.round(POINT_SEG * mult * strengthFactor));
+        pointsAfter = Math.min(POINT_MAX, pointsBefore + gain);
+        state.levelPoints[levelId] = pointsAfter;
+        // 解锁下一阶 = 本阶 III 段打满（300）且这一胜发生在 III 段。
+        if (!state.levelCleared[levelId] && segmentBefore === 3 && pointsAfter >= POINT_MAX) {
+          state.levelCleared[levelId] = true;
+          clearedNow = true;
+        }
+        if (clearedNow) {
+          const next = Math.min(TOTAL, levelId + 1);
+          if (next > state.unlocked) state.unlocked = next;
+        }
         if (plies > 0) {
           const best = state.bestMoves[levelId];
           if (!best || plies < best) state.bestMoves[levelId] = plies;
         }
       } else if (kind === 'lose') {
         state.losses[levelId] = (state.losses[levelId] || 0) + 1;
+        // v1.7-C：失败扣 20 分进度，但不低于当前段起点（不降段）。
+        const segStart = (segmentBefore - 1) * POINT_SEG;
+        pointsAfter = Math.max(segStart, pointsBefore - POINT_LOSS);
+        state.levelPoints[levelId] = pointsAfter;
       }
       state.plays += 1;
 
@@ -593,6 +679,10 @@ export function createProgress(game) {
         fb: null,
         rt: ratingRes.delta,
       };
+      // v1.7-B（契约 §18.3）：记录对局时间档（fast/standard/long）。
+      if (record.timeControl === 'fast' || record.timeControl === 'standard' || record.timeControl === 'long') entry.tc = record.timeControl;
+      // v1.7-C：本局段位积分变化（和棋为 0）。
+      entry.pts = pointsAfter - pointsBefore;
       if (moves) entry.moves = moves;
       state.matchHistory.push(entry);
       if (state.matchHistory.length > HISTORY_MAX) state.matchHistory.splice(0, state.matchHistory.length - HISTORY_MAX);
@@ -618,12 +708,44 @@ export function createProgress(game) {
         dailyFirstWin: daily.firstWin,
         firstClear,
         masters: firstClear ? [{ id: masterId(levelId), levelId, at: ts }] : [],
+        // v1.7-C：结算展示用段位积分变化
+        points: {
+          before: pointsBefore,
+          after: pointsAfter,
+          gained: pointsAfter - pointsBefore,
+          segmentBefore,
+          segmentAfter: segmentFromPoints(pointsAfter),
+          cleared: !!state.levelCleared[levelId],
+          clearedNow,
+          nextAt: segmentFromPoints(pointsAfter) * POINT_SEG,
+          max: POINT_MAX,
+        },
+        levelCleared: !!state.levelCleared[levelId],
         entry,
       };
     },
 
+    /** 测试/造档便捷：直接记为「通关该阶」（III 段打满 300 + cleared + 解锁下一阶）。 */
     recordWin(id) {
-      return api.recordMatch({ levelId: id, kind: 'win', reason: 'checkmate', plies: 0, seconds: 0 });
+      const lv = clampInt(id, 1, TOTAL, 1);
+      const res = api.recordMatch({ levelId: lv, kind: 'win', reason: 'checkmate', plies: 0, seconds: 0, timeControl: 'fast' });
+      state.levelPoints[lv] = POINT_MAX;
+      state.levelCleared[lv] = true;
+      if (lv + 1 <= TOTAL && lv + 1 > state.unlocked) state.unlocked = lv + 1;
+      // 强制通关发生在 recordMatch 的解锁评估之后：这里补一次成就/外观评估，保证「通关 N 阶」条件即时生效。
+      const ts = Date.now();
+      const snap = buildSnapshot();
+      for (const a of evaluateAchievements(snap)) {
+        if (!state.achievements[a.id]) state.achievements[a.id] = ts;
+      }
+      snap.achievements = { ...state.achievements };
+      for (const c of evaluateCosmetics(snap, state.cosmetics.owned)) {
+        if (state.cosmetics.owned.indexOf(c.id) < 0) state.cosmetics.owned.push(c.id);
+        if (!state.cosmeticAt[c.id]) state.cosmeticAt[c.id] = ts;
+      }
+      dirty = true;
+      flush();
+      return res;
     },
     recordLoss(id) {
       return api.recordMatch({ levelId: id, kind: 'lose', reason: 'checkmate', plies: 0, seconds: 0 });
@@ -715,6 +837,8 @@ export function createProgress(game) {
     reset(mode = 'progress') {
       state.unlocked = LEVEL_UNLOCK_DEFAULT;
       state.wins = {};
+      state.levelPoints = new Array(TOTAL + 1).fill(0);
+      state.levelCleared = {};
       state.losses = {};
       state.bestMoves = {};
       state.plays = 0;
@@ -737,9 +861,10 @@ export function createProgress(game) {
     flush,
   };
 
-  // 首次载入 v1 旧档或旧字段时，立刻写回 v2
+  // 首次载入旧档（v2/v1）时，立刻写回 v3 并清理旧键。
   if (stored == null) { dirty = true; flush(); }
   if (legacy != null) { try { game.save.delete(LEGACY); } catch (err) {} }
+  if (legacy2 != null) { try { game.save.delete(LEGACY2); } catch (err) {} }
 
   return api;
 }

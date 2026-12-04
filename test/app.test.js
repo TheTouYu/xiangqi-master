@@ -61,7 +61,7 @@ test('胜负：将死局面判负', async () => {
   assert.equal(st.winner, 'red');
 });
 
-test('结算：胜利记录胜场并解锁下一阶', async () => {
+test('结算：胜利记录胜场与段位积分，III 段打满才解锁下一阶', async () => {
   const { game, app } = await boot();
   app.progress.reset();
   app.match = { levelId: 3 };
@@ -69,9 +69,16 @@ test('结算：胜利记录胜场并解锁下一阶', async () => {
   const scene = game.scene;
   scene.debug.setAutoAi(false);
   scene.debug.finish('win');
-  assert.equal(app.progress.unlocked, 4);
   assert.equal(app.progress.winCount(3), 1);
-  assert.equal(app.progress.isUnlocked(4), true);
+  assert.equal(app.progress.segment(3), 2, '一胜进入 II 段');
+  assert.ok(app.progress.levelPoints(3) > 0);
+  assert.equal(app.progress.unlocked, 3, 'III 段未打满不解锁');
+  // v1.7-C：再赢两局，III 段打满 300 → 通关并解锁第 4 阶
+  app.progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, timeControl: 'fast' });
+  app.progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, timeControl: 'fast' });
+  assert.equal(app.progress.segment(3), 3);
+  assert.equal(app.progress.isCleared(3), true);
+  assert.equal(app.progress.unlocked, 4);
   assert.equal(app.progress.isUnlocked(5), false);
 });
 
@@ -185,7 +192,8 @@ test('胜利结算：结果弹层按钮可点（返回选关）', async () => {
   assert.ok(levelsBtn, '结算应有返回选关按钮');
   tapAt(game, levelsBtn.rect.x + levelsBtn.rect.w / 2, levelsBtn.rect.y + levelsBtn.rect.h / 2);
   assert.equal(game.sceneName, 'levels');
-  assert.equal(app.progress.unlocked, 4);
+  assert.equal(app.progress.unlocked, 3, 'v1.7-C：III 段未打满不解锁下一阶');
+  assert.equal(app.progress.segment(3), 2);
 });
 
 test('AI 思考中打开确认框会暂停 AI，继续对局后恢复', async () => {
@@ -240,7 +248,7 @@ function fakeSaveGame(initial) {
   };
 }
 
-test('progress v2：v1 旧档迁移，保留解锁/胜负/最佳手数并写回 v2', () => {
+test('progress v3：v1 旧档迁移（赢过即通关 300），保留解锁/胜负/最佳手数并写回 v3', () => {
   const game = fakeSaveGame({
     'progress.v1': { unlocked: 5, wins: { 1: 2, 2: 1 }, losses: { 3: 1 }, bestMoves: { 1: 20 }, plays: 4 },
   });
@@ -250,20 +258,26 @@ test('progress v2：v1 旧档迁移，保留解锁/胜负/最佳手数并写回 
   assert.equal(progress.lossCount(3), 1);
   assert.equal(progress.bestMoves(1), 20);
   assert.equal(progress.clearedCount(), 2);
+  assert.equal(progress.levelPoints(1), 300, '旧档赢过即视为 III 段打满');
+  assert.equal(progress.segment(1), 3);
+  assert.equal(progress.isCleared(1), true);
+  assert.equal(progress.isCleared(3), false, '只输过不算通关');
   assert.equal(progress.title.name, '汉界棋士');
-  assert.ok(game.save.get('progress.v2'), '迁移后应写回 progress.v2');
+  assert.ok(game.save.get('progress.v3'), '迁移后应写回 progress.v3');
   assert.equal(game.save.get('progress.v1'), null, '旧档应被删除');
 });
 
-test('progress v2：recordMatch 驱动称号晋升/成就/棋力/外观/每日首胜', () => {
+test('progress v3：recordMatch 驱动段位积分/成就/棋力/每日首胜，通关才晋升称号', () => {
   const game = fakeSaveGame();
   const progress = createProgress(game);
   progress.reset('all');
   const first = progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-01' });
-  assert.equal(first.unlockNew, true);
-  assert.equal(first.unlockedLevel, 4);
-  assert.equal(first.titleUp.from.name, '初入弈境');
-  assert.equal(first.titleUp.to.name, '楚河新客');
+  assert.equal(first.unlockNew, false, 'III 段未打满不解锁');
+  assert.equal(first.unlockedLevel, null);
+  assert.equal(first.points.segmentBefore, 1);
+  assert.equal(first.points.segmentAfter, 2);
+  assert.ok(first.points.gained > 0);
+  assert.equal(first.titleUp, null, '未通关不晋升称号');
   assert.equal(first.dailyFirstWin, true);
   assert.ok(first.achievements.some((a) => a.id === 'first_win'));
   assert.ok(first.achievements.some((a) => a.id === 'quick_mate'));
@@ -272,12 +286,15 @@ test('progress v2：recordMatch 驱动称号晋升/成就/棋力/外观/每日�
   // 同一天再赢：不算每日首胜
   const second = progress.recordMatch({ levelId: 4, kind: 'win', plies: 40, seconds: 90, day: '2026-12-01' });
   assert.equal(second.dailyFirstWin, false);
-  assert.equal(progress.unlocked, 5);
   assert.equal(progress.stats.winStreak, 2);
   // 次日首胜：连续天数 +1
   const third = progress.recordMatch({ levelId: 4, kind: 'win', plies: 42, seconds: 95, day: '2026-12-02' });
   assert.equal(third.dailyFirstWin, true);
   assert.equal(progress.stats.daily.streak, 2);
+  // 通关 1 阶后称号晋升
+  const clear1 = progress.recordWin(1);
+  assert.ok(clear1 && clear1.kind === 'win');
+  assert.equal(progress.isCleared(1), true);
 });
 
 test('progress v2：无提示/无悔棋/第 5 阶全清 与 棋士复盘成就联动', () => {
@@ -304,11 +321,11 @@ test('progress v2：收藏解锁与装备只允许已拥有项', () => {
   assert.equal(progress.cosmetics.equipped.board, 'board.wood');
   assert.equal(progress.cosmetics.equipped.pieces, 'piece.ivory');
   assert.equal(progress.equipCosmetic('board.ink'), false, '未解锁不能装备');
-  // v1.5-B 条件曲线：通关 3 阶才解锁水墨宣纸（board.ink）
-  progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
-  progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
-  assert.ok(!progress.cosmetics.owned.includes('board.ink'), '通关 2 阶不应再解锁水墨宣纸（条件已拉长为 3 阶）');
-  progress.recordMatch({ levelId: 3, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  // v1.5-B 条件曲线：通关 3 阶才解锁水墨宣纸（board.ink）；v1.7-C 用 recordWin 造「已通关」
+  progress.recordWin(1);
+  progress.recordWin(2);
+  assert.ok(!progress.cosmetics.owned.includes('board.ink'), '通关 2 阶不应再解锁水墨宣纸（条件为 3 阶）');
+  progress.recordWin(3);
   assert.ok(progress.cosmetics.owned.includes('board.ink'));
   assert.equal(progress.equipCosmetic('board.ink'), true);
   assert.equal(progress.cosmetics.equipped.board, 'board.ink');
@@ -408,7 +425,7 @@ test('settings v3：音效/AI 复盘成长/今日手风/悔棋之约/对局指�
   assert.equal(again.motion, false);
 });
 
-test('settings v3：v2 旧档迁移，新开关默认开启', () => {
+test('settings v4：v2 旧档迁移，新开关默认开启 + 时间档默认标准', () => {
   const game = fakeSaveGame({ 'settings.v2': { sound: false, aiLearn: false, mood: false } });
   const settings = createSettings(game);
   assert.equal(settings.sound, false);
@@ -417,7 +434,11 @@ test('settings v3：v2 旧档迁移，新开关默认开启', () => {
   assert.equal(settings.honor, true);
   assert.equal(settings.guide, true);
   assert.equal(settings.motion, true, 'v1.5-B 对局动效默认开启');
-  assert.ok(game.save.get('settings.v3') != null, '迁移后应写入 v3');
+  assert.equal(settings.timeControl, 'standard', 'v1.7-B 时间档默认标准');
+  assert.ok(game.save.get('settings.v4') != null, '迁移后应写入 v4');
+  assert.equal(settings.setTimeControl('fast'), 'fast');
+  assert.equal(createSettings(game).timeControl, 'fast', '时间档应持久化');
+  assert.equal(settings.setTimeControl('bogus'), 'standard', '非法档回退标准');
 });
 
 test('结算仪式：胜利后 debug.resultInfo 暴露成就/按钮/难度票，反馈可点', async () => {
@@ -435,7 +456,8 @@ test('结算仪式：胜利后 debug.resultInfo 暴露成就/按钮/难度票，
   assert.ok(info.buttons.length >= 2);
   assert.equal(info.feedbackChips.length, 3);
   assert.ok(info.achievements.length >= 1, '胜利应解锁成就');
-  assert.equal(info.unlockedLevel, 4);
+  assert.equal(info.unlockedLevel, null, 'v1.7-C：III 段未满不解锁');
+  assert.equal(app.progress.segment(3), 2);
   assert.ok(info.ratingDelta > 0);
   const chip = info.feedbackChips.find((c) => c.id === 'justRight');
   tapAt(game, chip.rect.x + chip.rect.w / 2, chip.rect.y + chip.rect.h / 2);
@@ -529,9 +551,9 @@ const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
 test('v1.2 收获弹层：胜利后自动弹出，可一键装备并清除未读', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
-  // v1.5-B 条件曲线：先赢 2 阶，第 3 局胜利才解锁第一件外观（水墨宣纸）
-  app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
-  app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-01' });
+  // v1.7-C：先用 recordWin 造「已通关 1、2 阶」；本局第 3 阶首胜 + 三连胜 → 解锁 piece.ebony
+  app.progress.recordWin(1);
+  app.progress.recordWin(2);
   app.progress.markAllSeen(); // 前置两局的未读已看过；本测试只验证「本局收获看过即清空」
   app.match = { levelId: 3 };
   game.setScene('play');
@@ -546,13 +568,13 @@ test('v1.2 收获弹层：胜利后自动弹出，可一键装备并清除未读
   const ri = scene.debug.rewardInfo();
   assert.equal(ri.open, true, '结算后应自动弹出「本局收获」');
   const cosmetic = ri.items.find((it) => it.type === 'cosmetic');
-  assert.ok(cosmetic, '第 3 局胜利应解锁第一件外观（水墨宣纸）');
-  assert.equal(cosmetic.id, 'board.ink', '单局按稀有度只解锁 1 件，且优先 board.ink');
+  assert.ok(cosmetic, '本局三连胜应解锁第一件外观（乌木棋子）');
+  assert.equal(cosmetic.id, 'piece.ebony', '单局按稀有度只解锁 1 件');
   const master = ri.items.find((it) => it.type === 'master');
-  assert.ok(master, '首次通关应解锁棋士画像');
+  assert.ok(master, '首次击败该阶应解锁棋士画像');
   assert.ok(ri.items.some((it) => it.type === 'achievement'), '应展示新成就');
   assert.equal(scene.debug.equipReward(cosmetic.id), true, '一键装备应成功');
-  assert.equal(app.progress.cosmetics.equipped.board, cosmetic.id);
+  assert.equal(app.progress.cosmetics.equipped.pieces, cosmetic.id);
   assert.equal(scene.debug.rewardInfo().preview.id, cosmetic.id, '装备后应显示皮肤预览');
   scene.debug.closeRewards();
   assert.equal(scene.debug.rewardInfo().open, false);
@@ -623,9 +645,9 @@ test('v1.2 progress：未读/标记已读/时间线/导出/重开记录', () => 
   const progress = createProgress(game);
   progress.reset('all');
   assert.equal(progress.unseen.total, 0, '默认外观不算未读');
-  // v1.5-B 条件曲线：前两胜不必然解锁外观；第 3 胜（通关 3 阶）才解锁第 1 件
-  progress.recordMatch({ levelId: 1, kind: 'win', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-02' });
-  progress.recordMatch({ levelId: 2, kind: 'win', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-02' });
+  // v1.7-C：先用 recordWin 造两个已通关阶，再记录第 3 阶首胜
+  progress.recordWin(1);
+  progress.recordWin(2);
   const rec = progress.recordMatch({ levelId: 3, kind: 'win', plies: 18, seconds: 80, undo: 0, hint: 0, day: '2026-12-02' });
   assert.equal(rec.firstClear, true);
   assert.equal(rec.masters.length, 1);
@@ -682,6 +704,7 @@ test('v1.3 growthView：app 集成成长视图（新手期/记忆驱动/关闭�
     lastActive: 1,
   });
   app.progress.recordMatch({ levelId: 6, kind: 'win', plies: 42, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+  app.progress.recordWin(6); // v1.7-C：造「已通关第 6 阶」（cleared 标记）
   const l6 = app.growthView(6);
   assert.equal(l6.learnable, true);
   assert.equal(l6.growth.reviews, 3);
@@ -1323,9 +1346,9 @@ test('v1.5-B 军师推演：lesson.steps 渲染 3 步、可固定揭示/重播�
 test('v1.5-B 结算：单局最多 1 件外观 + 下一件外观进度', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
-  // 先赢 2 局，第 3 局胜利满足「通关 3 阶」→ 解锁 board.ink（唯一 1 件）
-  app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
-  app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
+  // v1.7-C：已通关 1、2 阶；本局三连胜 → 解锁 piece.ebony（唯一 1 件）
+  app.progress.recordWin(1);
+  app.progress.recordWin(2);
   app.match = { levelId: 3 };
   game.setScene('play');
   const scene = game.scene;
@@ -1335,11 +1358,113 @@ test('v1.5-B 结算：单局最多 1 件外观 + 下一件外观进度', async (
   scene.debug.finish('win', true, 'checkmate');
   const info = scene.debug.resultInfo();
   assert.equal(info.cosmetics.length, 1, '单局最多展示 1 件外观，实际: ' + info.cosmetics.join(','));
-  assert.equal(info.cosmetics[0], 'board.ink');
+  assert.equal(info.cosmetics[0], 'piece.ebony');
   assert.ok(info.nextCosmetic && info.nextCosmetic.id, '结算应给出下一件外观进度');
   assert.equal(info.nextCosmetic.need > 0, true);
   for (let i = 0; i < 160; i += 1) game.step(1 / 60);
   const ri = scene.debug.rewardInfo();
   assert.equal(ri.open, true);
   assert.ok(ri.nextCosmetic && ri.nextCosmetic.id, '收获弹层应展示下一件外观');
+});
+
+test('v1.7-B 时间档：快棋 5+3 开局、HUD 与走子加秒', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  assert.equal(app.startMatch(2, { timeControl: 'fast' }), true);
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  const ti = scene.debug.timeInfo();
+  assert.equal(ti.control.id, 'fast');
+  assert.equal(ti.control.main, 300);
+  assert.equal(ti.control.inc, 3);
+  assert.equal(ti.red.main, 300);
+  assert.equal(ti.black.main, 300);
+  const hud = scene.debug.hudInfo();
+  assert.equal(hud.clockRed, '05:00');
+  assert.equal(hud.timeControl, 'fast');
+  assert.equal(hud.timeMain, 300);
+  assert.equal(hud.timeInc, 3);
+  scene.debug.setClock(300, 300);
+  assert.equal(scene.debug.playUserMove(64, 67), true);
+  const after = scene.debug.timeInfo();
+  assert.equal(after.red.main, 303, '走子后给走子方加秒');
+  scene.debug.setThinking(true);
+  for (let i = 0; i < 60; i += 1) game.step(1 / 60);
+  const thinking = scene.debug.timeInfo();
+  assert.ok(thinking.black.main < 300, 'AI 思考应扣黑方时间');
+  assert.ok(thinking.black.used >= 1, '已用时间应记录');
+  scene.debug.setTimeControl('long');
+  assert.equal(scene.debug.timeInfo().control.main, 1800);
+});
+
+test('v1.7-B 时间档：超时判负 + 对局记录 timeControl', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  assert.equal(app.startMatch(2, { timeControl: 'long' }), true);
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setClock(0.02, 100);
+  for (let i = 0; i < 5; i += 1) game.step(1 / 60);
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'lose');
+  assert.equal(info.reason, 'timeout');
+  assert.equal(info.reasonTitle, '超时判负');
+  const hist = app.progress.matchHistory;
+  const last = hist[hist.length - 1];
+  assert.equal(last.tc, 'long');
+  assert.equal(last.k, 'lose');
+});
+
+test('v1.7-B 三档时间控制参数唯一来源', async () => {
+  const mod = await import('../src/config.js');
+  assert.deepEqual(mod.TIME_CONTROLS.map((c) => c.id), ['fast', 'standard', 'long']);
+  assert.deepEqual(mod.TIME_CONTROLS.map((c) => [c.main, c.inc]), [[300, 3], [900, 5], [1800, 10]]);
+  assert.deepEqual(mod.TIME_CONTROLS.map((c) => c.pointMult), [1.3, 1.0, 0.75]);
+  assert.equal(mod.DEFAULT_TIME_CONTROL, 'standard');
+  assert.equal(mod.timeControlById('bogus').id, 'standard');
+});
+
+test('v1.7-A 复盘：战败后打开复盘、步进、跳胜负手、军师指点摆拍、关闭', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setAnimating(false);
+  assert.equal(scene.debug.playUserMove(85, 76), true);
+  assert.equal(scene.debug.playUserMove(19, 82), true);
+  const unlockedBefore = app.progress.unlocked;
+  scene.debug.finish('lose', true, 'checkmate');
+  const info = scene.debug.resultInfo();
+  assert.equal(info.kind, 'lose');
+  assert.equal(info.reviewAvailable, true, '有棋谱即可复盘');
+  assert.ok(info.reviewEntry && info.reviewEntry.w > 0);
+  const closed = scene.debug.reviewInfo();
+  assert.equal(closed.open, false);
+  assert.equal(closed.total, 2);
+  assert.ok(closed.keyMoments.some((m) => m.kind === 'blunder'), '第 1 手应识别为败着');
+  assert.ok(closed.keyMoments.some((m) => m.kind === 'mate'), '终局应标记被将死');
+  assert.equal(scene.debug.openReview(), true);
+  let r = scene.debug.reviewInfo();
+  assert.equal(r.open, true);
+  assert.equal(r.step, 0);
+  assert.equal(scene.debug.setReviewStep(1), 1);
+  r = scene.debug.reviewInfo();
+  assert.equal(r.notation, '帅五进一');
+  assert.ok(r.buttons.hint, '第 1 手是红方 → 有军师指点按钮');
+  const chip = r.buttons.chips.find((c) => c.kind === 'blunder');
+  assert.ok(chip, '应有败着 chip');
+  scene.debug.reviewJump(chip.ply);
+  assert.equal(scene.debug.reviewInfo().step, chip.ply);
+  scene.debug.setReviewHint({ from: 64, to: 67, notation: '炮八平五', text: '中炮抢占中路' });
+  const rh = scene.debug.reviewInfo();
+  assert.ok(rh.hint);
+  assert.equal(rh.hint.notation, '炮八平五');
+  assert.equal(scene.debug.openReview(), false, '重复打开应返回 false');
+  assert.equal(scene.debug.closeReview(), true);
+  assert.equal(scene.debug.reviewInfo().open, false);
+  // 复盘只读：不改变解锁/进度/结果
+  assert.equal(app.progress.unlocked, unlockedBefore);
+  assert.equal(scene.debug.resultInfo().kind, 'lose');
 });
