@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T16:48:43+08:00",
+  "generatedAt": "2026-12-04T19:03:17+08:00",
   "git": {
-    "head": "70e3515",
+    "head": "23f34f7",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "23f34f7 docs(v1.5): v1.4 预览实测反馈归档 + v1.5 立项（11 feedback / 9 任务卡 / 3 个证据场景）",
+      "1786f8c chore(handoff): v1.4.0 交接包同步（125 测试/26 截图/verify 全绿，待用户确认发布）",
       "70e3515 feat(v1.4): 军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔",
       "b8c11b6 chore(release): v1.3.0 重新发布 8080（原子构建 v-2026-12-04T02-22-22-098 + LAN IP 更新 + 交付归档）",
-      "3c6c0cd chore(release): v1.3.0 上线 8080（数据通道启用 + 服务器重启）",
-      "6d5e9e6 chore(handoff): v1.3.0 交接包同步（全门禁通过，待用户确认发布）",
-      "037959d docs(v1.3): 状态/健康/任务/约束同步 v1.3.0（AI 65% playoff + 成长可视化 + 数据通道）"
+      "3c6c0cd chore(release): v1.3.0 上线 8080（数据通道启用 + 服务器重启）"
     ]
   },
-  "phase": "v1.4.0 已交付待发布（军师点拨 L10 教学 + 外观可读性/扩充/头像框 + 第 4 阶起落子无悔）",
+  "phase": "v1.4.0 预览实测反馈已归档（10 项 + 流程改进，11 条 feedback / 9 张 v1.5 任务卡），待用户拍板后启动 v1.5 批次 A",
   "goals": [
     {
       "id": "G1",
@@ -106,27 +106,55 @@
       "title": "v1.4 落子无悔：NO_UNDO_FROM_LEVEL=4 + 正向引导文案 + 菜单/选关页披露（1-3 阶保留悔棋之约）",
       "status": "done",
       "priority": 15
+    },
+    {
+      "id": "G16",
+      "title": "v1.4 预览体验反馈归档：11 条 feedback + docs/PLAYER-FEEDBACK-2026-12-04.md（逐条根因/证据/方案/验收）+ 9 张 v1.5 任务卡",
+      "status": "done",
+      "priority": 16
+    },
+    {
+      "id": "G17",
+      "title": "v1.5 批次 A（P0 修复）：无悔引导/对局头像框/将军 chip/手风重复 + 悔棋之约确认/立约/可关闭 + 和棋原因与棋谱导出 + 体验门禁",
+      "status": "active",
+      "priority": 17
+    },
+    {
+      "id": "G18",
+      "title": "v1.5 批次 B（体验）：军师 3 步棋盘推演 + 战报大字/特效/抖动 + 3 新皮肤 + 外观解锁稀缺性",
+      "status": "active",
+      "priority": 18
+    },
+    {
+      "id": "G19",
+      "title": "v1.5 批次 C（系统）：时间限制 3 档 + AI 每阶 3 段×3 时间档积分 + 横屏适配",
+      "status": "active",
+      "priority": 19
     }
   ],
   "nextActions": [
-    "经用户确认后 npm run deploy 发布 v1.4.0 到 8080，并用 browser-verify --url http://127.0.0.1:8080/ 复核；线上观察军师点拨 ~3s 等待与 L10 开局首着反直觉、第 4 阶起落子无悔的玩家反馈；收集新认真局后评估 L6-L10 校准",
-    "发布 v1.4.0 到 8080（npm run deploy 原子切换；需用户确认；发布后 /build.json + 生产 E2E 复核，保留 v1.3.0 release 可回滚）",
-    "线上观察军师点拨：~3s 等待体感、L10 首着可能反直觉（实测开局 炮八进七 并如实解释为兑子抢先）；只调文案不改 AI",
-    "观察第 4 阶起落子无悔对 L4+ 挫败/重开行为的影响，收集难度票与玩家反馈（LAN 上传 / tuning-report）",
-    "观察新外观解锁/装备率与棋子可读性反馈；board.gold×piece.ivory 对比度余量最小，后续改色需重跑 test/ui.test.js",
-    "收集 ≥20 局新认真局后评估 L6-L10 再校准（不因提示文案而调 AI）"
+    "等用户拍板 6 个决策点（悔棋之约方案 / 时间档参数 / 段位积分曲线 / 特效强度 / 横屏范围 / 3 个新皮肤条件）后启动 v1.5 批次 A",
+    "批次 A（P0）：T-20261204-01 接口修复 + T-20261204-02 规则沟通修复 + T-20261204-09 体验门禁/feedback-report；每步出截图并用 8000 预览复核，再谈发布",
+    "批次 B：T-20261204-03 军师 3 步棋盘推演 + T-20261204-04 战报特效 + T-20261204-05 解锁稀缺性",
+    "批次 C：T-20261204-06 时间限制 3 档 → T-20261204-07 AI 段位积分（依赖计时）→ T-20261204-08 横屏",
+    "数据：用 npm run feedback-report（v1.5 新建）与 tuning-report 汇总新增玩家上传；多局真实数据后再评估 L6-L10 校准",
+    "发布：8080 仍 v1.3.0；v1.4.0 已构建待发布（需用户确认）；8000 预览服为本会话临时服务"
   ],
   "risks": [
-    "军师点拨单次约 3.0s（L10 2900ms + 推演 ~0.1s）：浏览器 worker 不阻塞 UI、30s 超时兜底；玩家可能嫌慢，必要时可降 hint 时间或加进度反馈（不改 AI）",
-    "L10 开局提示可能反直觉（首次实测 炮八进七，lesson 如实写「吃对方马 / 兑子抢先」）；若产品希望「常规首着」需另做决策，不能偷偷调 AI",
-    "棋盘金漆御盘 × 象牙本色外缘对比度余量最小（1.83-1.85，门禁 1.6），后续改 board.gold / piece.ivory 必须重跑 test/ui.test.js",
-    "主菜单视觉变更：头像框替代旧方形金框、印章上移 14px；需玩家真实观感反馈",
-    "生产 8080 仍是 v1.3.0；发布前先确认玩家在线情况（原子发布，dist 符号链接切换）",
-    "提示/教学文案长度硬约束（verdict≤16/理由≤22/tip≤24）由 AI 侧与面板 normalize 双重兜底，改动时保持",
-    "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
+    "【P0】悔棋之约静默触发：第 4 阶起 undo 恒 0 → 第 5 阶无提示获胜即 clean5 → 1-3 阶悔棋变无确认重开（玩家已报告，待 v1.5-A 修）",
+    "【P0】和棋（三次重复/60 回合）只有「和棋」二字，无原因/无棋谱；上传快照缺 moves，真实和棋无法复核（v1.5-A 修）",
+    "军师点拨残局出现「开局」字样：coach.js:402「活子」tip 硬编码；phase 字段未用于文案；3 步预测仍为文字（v1.5-B 修）",
+    "外观稀缺性不足：实测单局同时间戳解锁 3 件（board.ink/frame.cloud/board.night）；对局 HUD 头像框未接、被将军 chip 遮时钟、HUD「手风手风」重复（v1.5-A/B 修）",
+    "体验验收缺口：瞬时状态与装备态未纳入视觉门禁，小功能只测逻辑/E2E → 玩家先发现问题（v1.5 T-09 修）",
+    "8000 预览服随本会话结束停止；8080 生产仍 v1.3.0，v1.4.0/v1.5 发布都需用户确认",
+    "D-011 【P0】悔棋之约静默触发：clean5 在第 4 阶起 undo 恒为 0，导致第 5 阶无提示获胜即自动立约，1-3 阶悔棋静默变成无确认重开",
+    "D-012 【P0】和棋无原因说明、无逐手棋谱：exportData/上传快照缺 moves，真实和棋（reason=repetition）无法复盘",
+    "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）",
+    "D-013 【P1】体验验收缺口：瞬时状态（将军/吃子/绝杀/无悔引导）与「装备态进入对局」未纳入视觉门禁，小功能只测逻辑/E2E",
+    "D-014 【P1】军师点拨阶段文案错误：coach.js 的「活子」tip 硬编码「开局」，lesson.phase 计算后未用于文案与 UI；ai-controller 未透传 ply"
   ],
   "journal": [
-    "project/journal/2026-12-04-R-20261204-01.md",
+    "project/journal/2026-12-04-R-20261204-02.md",
     "project/journal/2026-12-04-redeploy-v1.3.0.md"
   ],
   "decisions": [
@@ -141,7 +169,11 @@
     "D-006",
     "D-007",
     "D-009",
-    "D-010"
+    "D-010",
+    "D-011",
+    "D-012",
+    "D-013",
+    "D-014"
   ],
   "tasks": [
     {
@@ -203,6 +235,60 @@
       "title": "v1.3 棋士成长可视化：选关页成长状态一眼可见 + 成长详情面板",
       "status": "done",
       "owner": "ui-dev"
+    },
+    {
+      "id": "T-20261204-01",
+      "title": "【P0】v1.5-A 接口修复：无悔引导/对局 HUD 头像框/将军 chip/手风重复/初始空白",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-02",
+      "title": "【P0】v1.5-A 规则沟通修复：悔棋之约确认/立约/可关闭 + 和棋原因 + 棋谱导出",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-03",
+      "title": "【P1】v1.5-B 军师点拨二期：阶段判定修正 + 3 步双方预测棋盘可视化",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-04",
+      "title": "【P1】v1.5-B 战报大字 + 屏幕特效/抖动 + 新特效类型 + 3 个新皮肤解锁条件",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-05",
+      "title": "【P1】v1.5-B 外观解锁稀缺性：单局最多 1 件 + 条件曲线重排 + 下一件进度",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-06",
+      "title": "【P2】v1.5-C 时间限制系统：标准 3 档（快棋/标准/长考，含加秒）",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-07",
+      "title": "【P2】v1.5-C AI 挡位细分：每阶 3 难度段 × 3 时间档积分升级（progress v3）",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-08",
+      "title": "【P2】v1.5-C 横屏适配：640×360 对局布局 + 方向自动切换",
+      "status": "open",
+      "owner": null
+    },
+    {
+      "id": "T-20261204-09",
+      "title": "【P1】v1.5 体验验收门禁：瞬时状态视觉清单 + 装备态联动 + 文案阶段断言 + feedback-report",
+      "status": "open",
+      "owner": null
     }
   ],
   "health": {
@@ -214,11 +300,11 @@
       },
       "verify": {
         "ok": true,
-        "detail": "npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿"
+        "detail": "npm run verify PASS（v1.4.0）：文件/导出面/125 测试/29 截图/LAN 数据通道 全绿"
       },
       "snapshot": {
         "ok": true,
-        "detail": "26 场景 + contact.png（新增 hint-coach / skin-iron-night / skin-porcelain-snow / skin-amber-ink / collection-skins-pieces/frames / collection-profile-frame / menu-frame）"
+        "detail": "29 场景 + contact.png（v1.4 26 + 新增反馈取证 no-undo-guide / no-undo-guide-tap / play-hud-frame；含 hint-coach/skin-*/collection-skins-*/menu-frame）"
       },
       "browser": {
         "ok": true,
@@ -260,14 +346,22 @@
       "coachHint": {
         "ok": true,
         "detail": "analyzeHint ≈3.1s（L10 2900ms + forecast ~110ms）；worker coach 通道；30s 超时兜底；默认 findBestMove 零变化"
+      },
+      "playerFeedback": {
+        "ok": true,
+        "detail": "v1.4.0 预览实测：11 条 feedback 已 triage 到 9 张 v1.5 任务卡；2 份玩家上传快照（data/feedback-preview.jsonl）；逐条根因/证据见 docs/PLAYER-FEEDBACK-2026-12-04.md"
+      },
+      "v15Plan": {
+        "ok": true,
+        "detail": "v1.5 批次 A（P0 修复 T-01/02/09）→ B（军师 3 步推演 T-03 / 战报特效 T-04 / 解锁稀缺 T-05）→ C（时间限制 T-06 / 段位积分 T-07 / 横屏 T-08）"
       }
     },
     "snapshots": {
-      "count": 26,
+      "count": 29,
       "contact": "shots/contact.png"
     },
-    "gitHead": "70e3515",
-    "generatedAt": "2026-12-04T08:48:42.564Z"
+    "gitHead": "23f34f7",
+    "generatedAt": "2026-12-04T11:01:53.203Z"
   },
   "versions": {
     "xiangqi-master": "1.4.0",
@@ -277,7 +371,7 @@
   "keyFiles": [
     {
       "path": "docs/CONTRACT.md",
-      "role": "冻结接口契约（v1.2 增量在 §11/§12）"
+      "role": "冻结接口契约（v1.4 增量在 §14）"
     },
     {
       "path": "docs/ROADMAP-v1.1.md",
@@ -289,7 +383,7 @@
     },
     {
       "path": "src/ai/levels.js",
-      "role": "十阶唯一调参源：身份/评分带/learn + configVersion=3"
+      "role": "十阶唯一调参源：身份/评分带/learn + configVersion=4 + HINT_LEVEL_ID"
     },
     {
       "path": "src/ai/persona.js",
@@ -322,6 +416,14 @@
     {
       "path": "tools/aibench.mjs",
       "role": "固定局面回归基线（aibench.json）"
+    },
+    {
+      "path": "src/ai/coach.js",
+      "role": "v1.4 军师点拨：buildHintLesson/analyzeHint 纯函数（契约 §14.1）"
+    },
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md",
+      "role": "v1.4.0 预览实测反馈 10 项 → v1.5 三批任务/根因/证据/验收"
     }
   ],
   "evidence": [],
@@ -336,7 +438,7 @@
     "生产红线"
   ],
   "stats": {
-    "lines": 103,
-    "tokenEstimate": 3038
+    "lines": 111,
+    "tokenEstimate": 3623
   }
 }

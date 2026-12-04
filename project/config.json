@@ -6,7 +6,7 @@
   "keyFiles": [
     {
       "path": "docs/CONTRACT.md",
-      "role": "冻结接口契约（v1.2 增量在 §11/§12）"
+      "role": "冻结接口契约（v1.4 增量在 §14）"
     },
     {
       "path": "docs/ROADMAP-v1.1.md",
@@ -18,7 +18,7 @@
     },
     {
       "path": "src/ai/levels.js",
-      "role": "十阶唯一调参源：身份/评分带/learn + configVersion=3"
+      "role": "十阶唯一调参源：身份/评分带/learn + configVersion=4 + HINT_LEVEL_ID"
     },
     {
       "path": "src/ai/persona.js",
@@ -51,6 +51,14 @@
     {
       "path": "tools/aibench.mjs",
       "role": "固定局面回归基线（aibench.json）"
+    },
+    {
+      "path": "src/ai/coach.js",
+      "role": "v1.4 军师点拨：buildHintLesson/analyzeHint 纯函数（契约 §14.1）"
+    },
+    {
+      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md",
+      "role": "v1.4.0 预览实测反馈 10 项 → v1.5 三批任务/根因/证据/验收"
     }
   ],
   "handoff": {

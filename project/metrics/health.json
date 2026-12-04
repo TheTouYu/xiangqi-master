@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T11:00:27.232Z",
-  "gitHead": "1786f8c",
+  "generatedAt": "2026-12-04T11:01:53.203Z",
+  "gitHead": "23f34f7",
   "ok": true,
   "checks": {
     "test": {
@@ -10,7 +10,7 @@
     },
     "verify": {
       "ok": true,
-      "detail": "npm run verify PASS：文件/导出面/125 测试/26 截图/LAN 数据通道 全绿"
+      "detail": "npm run verify PASS（v1.4.0）：文件/导出面/125 测试/29 截图/LAN 数据通道 全绿"
     },
     "snapshot": {
       "ok": true,
