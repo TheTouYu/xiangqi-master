@@ -1507,18 +1507,19 @@ export function createPlayScene(game) {
         ctx.fillText(entry.notation + (entry.check ? '!' : ''), cx - 34, cy);
       }
     }
-    // 提示
+    // 提示：开局空态卡片占位时，这一行下移 6px 避免压到卡片底边
+    const hintY = moveLog.length === 0 ? 542 : 536;
     if (hint) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e0a93c';
       ctx.font = '10px "CJK", serif';
       const hintText = hint.notation ? '提示：' + hint.notation : '提示：已标记走法';
-      ctx.fillText(hintText + '（剩 ' + hintUses + ' 次）', 180, 536);
+      ctx.fillText(hintText + '（剩 ' + hintUses + ' 次）', 180, hintY);
     } else {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(160,140,110,0.5)';
       ctx.font = '9px "CJK", serif';
-      ctx.fillText('点击棋子选中，再点落点落子', 180, 536);
+      ctx.fillText('点击棋子选中，再点落点落子', 180, hintY);
     }
     ctx.restore();
   }

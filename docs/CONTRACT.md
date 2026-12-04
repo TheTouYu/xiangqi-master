@@ -493,3 +493,90 @@ GrowthView 字段（冻结；新字段只能增量追加）：
 - `npm run aibench` PASS（默认对局着法零变化）；不调参 → 不需要 calibrate/playoff（在记录里说明）。
 - `npm run browser-verify`（dev 5175）：提示/军师面板/装备头像框/第 5 阶无悔按钮 可点、零 console 错误。
 - 公平红线复核：外观和解说只展示，不改规则/信息量/AI 强度。。
+
+---
+
+## 15. v1.5-A 增量契约（P0 修复批次，向后兼容）
+
+> 范围：T-01 接口/UI 修复 + T-02 规则沟通修复 + T-09 体验验收门禁。不改规则引擎、不改 AI 强度
+> （configVersion 仍为 4）；外观与文案只展示、不加成、不改变任何信息量。
+
+### 15.1 设置 v3（src/game/settings.js）
+
+- 键 `settings.v3`；从 `settings.v2`/`settings.v1` 迁移（缺失字段默认 `true`，迁移后清理旧键）。
+- 字段：`sound` / `aiLearn` / `mood` / **`honor`（悔棋之约，默认开）** / **`guide`（对局指引/首次说明卡，默认开）**。
+- API：`honor`、`guide` getter；`setHonor(on)`、`toggleHonor()`、`setGuide(on)`、`toggleGuide()`。
+- UI：棋缘「棋力档案 → 设置」四行开关（AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引），360×640 不溢出、不压导出/上传按钮；
+  `collection.debug.settingsInfo() -> { learn, mood, honor, guide, toggles: { learn, mood, honor, guide } }`。
+
+### 15.2 数据通道：逐手棋谱 moves（src/game/progress.js）
+
+- `recordMatch(record.moves?: string[])`：中文记谱数组（单局最多 200 手，超长截断；非字符串丢弃）。
+- 对局历史条目可选字段 `moves: string[]`；为控制存档体积，**只保留最近 20 局**的棋谱（更早条目删除 `moves`，其它统计不变）。
+- `exportData()` 的 `matchHistory` 自动包含 `moves`（无个人信息）；`POST /api/feedback` 快照同源。
+- `tools/tuning-report.mjs`：新增「逐手棋谱」摘要（可复盘局数/总手数 + 最近 5 局棋谱）；JSON 输出 `latest.moves = { games, plies, recent: [{ levelId, kind, reason, plies, moves }] }`。
+- `tools/feedback-report.mjs`（v1.5 新增）：玩家上传快照的中文可读汇总（`--file/--json/--out/--moves/--min-serious`），见 §15.6。
+
+### 15.3 对局行为（src/scenes/play.js）
+
+- **棋士之约首次说明卡**：第 `NO_UNDO_FROM_LEVEL`(4) 阶及以上**首次**进入时弹一次半屏卡片（金印 + 标题 + 3 行正向文案 + 「知道了」），
+  本地键 `guide.noUndo.v1` 持久化；`settings.guide === false` 时不弹。卡片打开时棋盘/按钮输入被阻断，任意点击关闭。
+- **落子无悔按钮**：第 4 阶+ 底栏按钮为「落子无悔」，带**锁形图标 + 右上角「约」角标**；点击打开完整说明面板（不再用 2 行 toast），
+  不改变棋局；`debug` 可确定性打开/关闭。
+- **悔棋之约**（`settings.honor` 默认开）：达成 clean5 且设置开启时，1-3 阶「悔棋」语义为「重开」；
+  **点击必须二次确认**（「落子无悔之约」：确认重开 / 继续对局）。确认后才 `recordRestart` 并重开本局；取消则棋局完全不变。
+  设置关闭后 1-3 阶悔棋恢复普通回退，clean5 成就/纪念保留。
+- **对局 HUD 头像框**：玩家卡片头像外圈绘制已装备头像框（`progress.cosmetics.equipped.frame`，28px 简化版
+  `drawAvatarFrameMini`）；AI 侧使用默认 `frame.simple`。仅装饰，不改变识别与信息量。
+- **移除「被将军」HUD 小胶囊**（原遮挡时钟）：改整卡红边强调 + 页脚「你正被将军，请解将」；大气战报/抖动由 v1.5-B 接管。
+- **HUD 手风文案**：直接使用 persona 的 `mood.label`（已是「手风正顺」），禁止再拼「手风」前缀；HUD 副标题单一来源 `hudSubParts()`。
+- **开局信息区空态**：0 手时信息区显示「开局提示」卡（操作/军师/悔棋规则 3 行），不再大块空白；页脚下移到 y=628，短提示 toast(y=586..616) 不再压页脚。
+- **和棋/长将结算**：`reason` 为 `repetition`/`move50`/`longcheck` 时，标题下方用大字显示原因标题
+  （三次重复局面 / 自然限着已满 / 长将判负）+ 一行规则说明；和棋结算按钮为再战一局 / 返回选关 / **本局棋谱**。
+- **本局棋谱面板**：`recordOpen` 状态；4 列 × 16 行分页（◀/▶）、「收起棋谱」；展示逐手记谱 + 和棋原因 + 总手数/用时。
+- **重复局面提示**：同一局面第 2 次出现时 toast「局面第二次出现 · 再重复一次将判和」；第 3 次按规则判和。
+- **军师提示透传**：`app.ai.coach(pos, { keys, ply: moveLog.length })`（v1.5-A 附带的 phase 文案修正见 §15.7）。
+
+### 15.4 play.debug 新增/扩展（快照与测试用，只读或确定性摆拍）
+
+```js
+play.debug = {
+  // 新增
+  hudInfo()    -> { subParts, playerFrame, aiFrame, moodLabel, noUndo, honorActive, checkChip:false, clockRed, clockBlack },
+  honorInfo()  -> { achieved, enabled, active, confirmType, mode, restarts },
+  guideInfo()  -> { open, helpOpen, seen, enabled, card, button, helpCard, helpButton, lock },
+  recordInfo() -> { open, page, pages, total, front, close, prev, next },
+  toastInfo()  -> { text, ttl },
+  setGuideSeen(seen), openGuide(), closeGuide(), openUndoHelp(), closeUndoHelp(),
+  openRecord(), closeRecord(), setRecordPage(n),
+  // 扩展
+  finish(kind, keepPosition?, reason?),   // 第三参数可选结算原因（repetition/move50/longcheck…）
+  resultInfo() -> 新增 reasonTitle / reasonText / movesCount / recordButton,
+  rulesInfo()  -> 新增 honorEnabled / honorActive,
+}
+```
+
+### 15.5 渲染增补（src/render/avatar-frames.js）
+
+- 新增 `drawAvatarFrameMini(ctx, cx, cy, size, tokenOrId, opts = {}) -> token`：对局 HUD 30px 卡片用的简化头像框
+  （≤2 环 + ≤4 个简化纹样，线宽 ≥0.8px，默认无 glow，未知 id 回退、非法 size/ctx 不绘制不抛）。
+- `drawAvatarFrame`（50/70px 原版）行为不变，仅装饰、不遮挡字。
+
+### 15.6 验收（v1.5-A）
+
+- `npm test` 全绿；新增/更新：`test/app.test.js`（悔棋之约二次确认/设置关闭/HUD 头像框与手风/无悔引导卡/说明面板/moves 导出与体积控制/和棋原因与棋谱面板/重复局面提示）。
+- `node tools/snapshot.mjs --scenario all --dpr 2`：场景名与清单见 `docs/EXPERIENCE-ACCEPTANCE.md`
+  （game-check / game-check-give / game-capture / game-checkmate / result-draw-repetition / result-draw-move50 /
+  no-undo-guide-card / no-undo-guide-tap / no-undo-guide-lock / undo-honor-confirm / play-hud-frame / record-panel 等）。
+- `node tools/browser-verify.mjs --url <8000 预览>`：HUD 头像框、无悔引导卡、锁形按钮说明、悔棋之约两分支、和棋原因+棋谱入口、导出含 moves，零 console 错误。
+- `npm run feedback-report`：读取 LAN 上传快照输出中文可读汇总；`npm run tuning-report` 支持棋谱摘要。
+- `npm run verify` 全绿（含 feedback-report 自检与体验清单文件门禁）。
+- AI：不调参 → `npm run aibench` 必须 PASS 且 32 局面零变化；coach phase 文案修正不改默认对局着法（见 §15.7）。
+- 公平红线复核：头像框/文案只展示，不影响棋局、不改变可见信息量。
+
+### 15.7 v1.5-A 附带：军师点拨阶段文案（T-03 前半）
+
+- `src/ai/coach.js`：`makeTip` 等阶段相关文案按 `phase`（opening/midgame/endgame）选词，midgame/endgame 的 lesson 全文不得出现「开局」；
+  `computePhase` 保持 ply 优先、子力兜底。
+- `play.js → ai-controller.coach(pos,{keys,ply}) → worker coach 消息 → analyzeHint(pos,{keys,ply})` 透传 `ply = moveLog.length`。
+- 测试断言：`test/coach.test.js` 覆盖 phase 文案与 ply 透传；不改变难度/搜索参数。

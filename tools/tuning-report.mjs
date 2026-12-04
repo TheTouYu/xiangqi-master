@@ -110,6 +110,19 @@ function summarize(payload, minSerious) {
       };
     }
   }
+  // v1.5-A：逐手棋谱摘要（旧快照无 moves 时为 0；有棋谱的对局可离线复盘）
+  const withMoves = matches.filter((m) => Array.isArray(m.moves) && m.moves.length > 0);
+  const movesSummary = {
+    games: withMoves.length,
+    plies: withMoves.reduce((sum, m) => sum + Math.min(200, m.moves.length), 0),
+    recent: withMoves.slice(-5).map((m) => ({
+      levelId: Math.max(1, Math.min(10, Math.floor(num(m.l, 1)))),
+      kind: m.k,
+      reason: typeof m.reason === 'string' ? m.reason : '',
+      plies: num(m.p, 0),
+      moves: m.moves.filter((s) => typeof s === 'string').slice(0, 200),
+    })),
+  };
   const player = payload.player && typeof payload.player === 'object' ? payload.player : {};
   return {
     exportedAt: typeof payload.exportedAt === 'string' ? payload.exportedAt : null,
@@ -128,6 +141,7 @@ function summarize(payload, minSerious) {
     byLevel,
     seriousByLevel,
     aiMemory,
+    moves: movesSummary,
   };
 }
 
@@ -193,6 +207,7 @@ function renderMarkdown(report, file) {
   lines.push('- 棋力：' + latest.player.rating + ' ± ' + latest.player.rd + '（' + (latest.player.label || '—') + '）· 近 5 局 ' + (latest.player.form || '—'));
   lines.push('- 称号：' + (latest.title || '—'));
   lines.push('- 难度票：太简单 ' + latest.votes.tooEasy + ' / 刚好 ' + latest.votes.justRight + ' / 太难 ' + latest.votes.tooHard);
+  lines.push('- 逐手棋谱：' + latest.moves.games + ' 局可复盘（共 ' + latest.moves.plies + ' 手；v1.5-A 起随快照上传）');
   lines.push('');
   lines.push('## 二、认真局分阶（每手 >= ' + report.minSerious + 's）');
   lines.push('');
@@ -202,7 +217,17 @@ function renderMarkdown(report, file) {
   lines.push('');
   lines.push(formatLevelTable(latest.byLevel));
   lines.push('');
-  lines.push('## 四、AI 复盘记忆');
+  lines.push('## 四、最近可复盘棋谱（逐手中文记谱）');
+  lines.push('');
+  if (!latest.moves.recent.length) {
+    lines.push('- 暂无带棋谱的对局（旧版快照或尚未对局）。');
+  } else {
+    for (const game of latest.moves.recent) {
+      lines.push('- L' + game.levelId + ' · ' + game.kind + (game.reason ? '（' + game.reason + '）' : '') + ' · ' + game.plies + ' 手：' + game.moves.join(' '));
+    }
+  }
+  lines.push('');
+  lines.push('## 五、AI 复盘记忆');
   lines.push('');
   const memIds = Object.keys(latest.aiMemory).sort((a, b) => Number(a) - Number(b));
   if (!memIds.length) lines.push('- 尚无棋士复盘记忆。');
@@ -211,7 +236,7 @@ function renderMarkdown(report, file) {
     lines.push('- L' + id + '：复盘 ' + mem.reviews + ' 次' + (mem.motif ? ' · 防' + mem.motif : '') + ' · 开局线 ' + mem.lines + ' 条 · 坏着 ' + mem.badMoves + ' 条');
   }
   lines.push('');
-  lines.push('## 五、与上一份快照对比');
+  lines.push('## 六、与上一份快照对比');
   lines.push('');
   if (report.delta) {
     lines.push('- 对局 +' + report.delta.matches + ' · 认真局 +' + report.delta.serious + ' · 通关阶 ' + (report.delta.clearedFrom || '—') + ' → ' + (report.delta.clearedTo || '—'));
@@ -221,7 +246,7 @@ function renderMarkdown(report, file) {
     lines.push('- 只有一份快照，暂无对比。');
   }
   lines.push('');
-  lines.push('## 六、自动提示');
+  lines.push('## 七、自动提示');
   lines.push('');
   lines.push(...autoHints(latest));
   return lines.join('\n');
