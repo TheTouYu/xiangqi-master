@@ -12,7 +12,14 @@ const VERSION = 1;
 const ROOT = resolve(process.cwd());
 const SHOT_DIR = resolve(process.env.SHOT_DIR || join(ROOT, 'shots'));
 const INITIAL_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
-const CHECK_FEN = '4k4/9/9/9/9/4R4/9/9/9/4K4 b - - 0 1';
+// v1.5-A 永久场景摆拍 FEN（常量名沿用；语义按 docs/EXPERIENCE-ACCEPTANCE.md 校正）
+// game-check：对方将军我方 —— 黑车 e5 将红帅 e1，红方需解将（页脚「你正被将军，请解将」）
+const CHECK_FEN = '4k4/9/9/9/9/4r4/9/9/9/4K4 w - - 0 1';
+// game-check-give：我方将军对方 —— 红车 a5 → e5 给将，黑将 e10 被将（「将军！」toast + 将军光环）
+const CHECK_GIVE_FEN = '4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1';
+// game-capture：吃子瞬间 —— 红车 a5 吃黑马 e5（吃子粒子 + 被吃子区出现黑马；黑将 d10 在宫内且未被将）
+const CAPTURE_FEN = '3k5/9/9/9/9/R3n4/9/9/9/4K4 w - - 0 1';
+// game-checkmate：黑方被将死（红双车错），结算大卡应显示「将死对手，拿下本局」
 const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
 
 /** v1.4 军师点拨确定性样例（与 src/ai/coach.js 的 Lesson 形状一致）。 */
@@ -33,6 +40,14 @@ function frames(game, n = 6) {
   for (let i = 0; i < n; i += 1) { game.step(1 / 60); game.render(); }
 }
 
+/** 真实点击：按下 → 一步 → 抬起 → 一步（与 test/app.test.js 的 tapAt 同口径，走真实输入链路）。 */
+function tapAt(game, x, y) {
+  game.input.setPointer(x, y, true);
+  game.step(1 / 60);
+  game.input.setPointer(x, y, false);
+  game.step(1 / 60);
+}
+
 function freshPlay(app, game) {
   app.match = { levelId: 3 };
   game.setScene('play');
@@ -41,6 +56,9 @@ function freshPlay(app, game) {
   if (scene.debug) {
     scene.debug.setAutoAi(false);
     scene.debug.setAnimating(false);
+    // v1.5-A：默认把「棋士之约」首见标记置为已读，避免第 4 阶起的说明卡盖住对局截图；
+    // 需要拍首次说明卡的场景（no-undo-guide-card*）在 freshPlay 之后显式 setGuideSeen(false) 再 setLevel。
+    if (typeof scene.debug.setGuideSeen === 'function') scene.debug.setGuideSeen(true);
   }
   return scene;
 }
@@ -186,13 +204,49 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'game-check', title: '对局 · 将军提示',
+    name: 'game-check', title: '对局 · 被将军（无「被将军」小胶囊；整卡红边 + 页脚解将提示 + 时钟完整）',
     setup(app, game) {
       const scene = freshPlay(app, game);
-      scene.debug.setLevel(6);
+      // 第 3 阶：页脚「你正被将军，请解将」可见（第 4 阶起该位置由「落子无悔」文案占用）
+      scene.debug.setLevel(3);
       scene.debug.loadFen(CHECK_FEN);
       scene.debug.setThinking(false);
-      frames(game, 10);
+      // 推进过 3.4s 开场格言，页脚改为被将军提示（验收点：不用小胶囊也能看懂被将）
+      frames(game, 210);
+    },
+  },
+  {
+    name: 'game-check-give', title: '对局 · 我方将军对方（「将军！」提示 + 被将方将帅红光/红边，不叠加被将军小胶囊）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3); // 第 3 阶：页脚/提示区不被「落子无悔」文案占用，变化更易读
+      scene.debug.loadFen(CHECK_GIVE_FEN);
+      scene.debug.setThinking(false);
+      if (!scene.debug.playUserMove(45, 49)) console.warn('check-give move rejected'); // 红车 a5 → e5 将
+      frames(game, 6); // 被将方将帅红光/闪白未衰减
+    },
+  },
+  {
+    name: 'game-capture', title: '对局 · 吃子瞬间（吃子粒子 + 被吃子区出现被吃黑马）',
+    setup(app, game) {
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(CAPTURE_FEN);
+      scene.debug.setThinking(false);
+      if (!scene.debug.playUserMove(45, 49)) console.warn('capture move rejected'); // 红车 a5 × 黑马 e5
+      frames(game, 5); // 吃子粒子在衰减窗口内
+    },
+  },
+  {
+    name: 'game-checkmate', title: '对局 · 绝杀结算（黑方被将死 → 「将死对手，拿下本局」大卡）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(6);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true, 'checkmate'); // 保留被将死局面结算，原因为「将死」
+      scene.debug.setAutoRewards(false);
+      frames(game, 110); // 结算仪式完成、按钮可点
     },
   },
   {
@@ -285,6 +339,52 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'result-draw-repetition', title: '结算 · 和棋原因「三次重复局面」+「本局棋谱」入口',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(64, 67);
+      scene.debug.playUserMove(1, 20);
+      scene.debug.finish('draw', true, 'repetition'); // 和棋原因大字化：三次重复局面
+      scene.debug.setAutoRewards(false);
+      frames(game, 110); // 结算仪式完成，「本局棋谱」按钮可见可点
+    },
+  },
+  {
+    name: 'result-draw-move50', title: '结算 · 和棋原因「自然限着已满」（60 回合未吃子）+「本局棋谱」入口',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(64, 67);
+      scene.debug.playUserMove(1, 20);
+      scene.debug.finish('draw', true, 'move50');
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
+    },
+  },
+  {
+    name: 'record-panel', title: '对局 · 本局棋谱面板（和棋结算逐手复盘，4 列 × 16 行翻页）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      const seq = [[70, 67], [7, 24], [88, 69], [8, 7], [89, 88], [33, 42], [88, 34], [19, 37]];
+      for (const [from, to] of seq) {
+        if (!scene.debug.playUserMove(from, to)) console.warn('record move rejected', from, to);
+      }
+      scene.debug.finish('draw', true, 'repetition');
+      scene.debug.setAutoRewards(false);
+      frames(game, 90);
+      scene.debug.openRecord();
+      frames(game, 8);
+    },
+  },
+  {
     name: 'collection-profile', title: '棋缘 · 棋力档案',
     setup(app, game) {
       seedCollection(app);
@@ -372,22 +472,78 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'no-undo-guide-tap', title: '对局 · 点「落子无悔」后的引导（实测）',
+    name: 'no-undo-guide-card', title: '对局 · 第 4 阶首次进入「棋士之约」卡（金印 + 两行正向文案 + 知道了）',
     setup(app, game) {
       app.progress.reset('all');
       for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
       const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(false); // 首见：清掉已读标记
+      scene.debug.setLevel(4);
+      frames(game, 20); // 淡入 0.18s 完成
+    },
+  },
+  {
+    name: 'no-undo-guide-card-close', title: '对局 · 点「知道了」后回到对局（棋盘可下、按钮为锁形「落子无悔」）',
+    setup(app, game) {
+      app.progress.reset('all');
+      for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
+      const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(false);
+      scene.debug.setLevel(4);
+      frames(game, 20);
+      const btn = scene.debug.guideInfo().button;
+      tapAt(game, btn.x + btn.w / 2, btn.y + btn.h / 2); // 点「知道了」
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'no-undo-guide-tap', title: '对局 · 点「落子无悔」后的完整说明面板（非 toast，不改棋局）',
+    setup(app, game) {
+      app.progress.reset('all');
+      for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
+      const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(true); // 已看过首见卡，直接测按钮说明面板
       scene.debug.setLevel(4);
       scene.debug.loadFen(INITIAL_FEN);
       scene.debug.playUserMove(70, 67);
       scene.debug.playUserMove(7, 24);
       frames(game, 4);
-      scene.undo();
+      tapAt(game, 57, 566); // 点锁形「落子无悔」（LAYOUT.actions 第 0 个）
+      frames(game, 16); // 面板淡入完成
+    },
+  },
+  {
+    name: 'no-undo-guide-lock', title: '对局 · 第 4 阶「落子无悔」锁形图标 + 约角标（1-3 阶仍为悔棋）',
+    setup(app, game) {
+      app.progress.reset('all');
+      for (let id = 1; id <= 3; id += 1) app.progress.recordWin(id);
+      const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(true);
+      scene.debug.setLevel(4);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      scene.debug.playUserMove(7, 24);
+      frames(game, 12);
+    },
+  },
+  {
+    name: 'undo-honor-confirm', title: '对局 · 悔棋之约二次确认（确认重开 / 继续对局，1-3 阶悔棋化为重开）',
+    setup(app, game) {
+      app.progress.reset('all');
+      // 先造 clean5（一子定乾坤）：无提示、无悔棋赢下第 5 阶
+      app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
+      const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(true);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(70, 67);
+      frames(game, 4);
+      tapAt(game, 57, 566); // 悔棋 → 弹「落子无悔之约」二次确认
       frames(game, 8);
     },
   },
   {
-    name: 'play-hud-frame', title: '对局 · 已装备头像框时的对局 HUD（头像框缺失证据）',
+    name: 'play-hud-frame', title: '对局 · 装备 frame.gold 后 HUD 玩家头像外圈金色头像框（+ 水墨棋盘/青瓷棋子）',
     setup(app, game) {
       seedAllCosmetics(app);
       try {
@@ -396,6 +552,7 @@ const SCENARIOS = [
         app.progress.equipCosmetic('frame.gold');
       } catch (err) { /* 保持默认 */ }
       const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(true); // 第 6 阶不再弹「棋士之约」，避免盖住 HUD
       scene.debug.setLevel(6);
       scene.debug.loadFen(INITIAL_FEN);
       scene.debug.playUserMove(70, 67);

@@ -12,8 +12,12 @@ const OUT = join(ROOT, 'shots');
 const args = parseArgs(process.argv.slice(2), {
   url: { type: 'string', default: process.env.GAME_URL || 'http://127.0.0.1:5175/' },
   headed: { type: 'boolean', default: false },
+  'skip-upload': { type: 'boolean', default: false },
   help: { type: 'boolean', default: false },
 });
+// LAN 预览服（8000 等非 dev 5175 目标）默认跳过真实上传：POST /api/feedback 会写入玩家数据文件，
+// QA 的摆拍快照不应污染 data/feedback*.jsonl；dev 5175 保持原行为（405 优雅降级算预期）。
+const skipUpload = args['skip-upload'] || !/:5175(?:\/|$)/.test(args.url);
 
 const errors = [];
 const logs = [];
@@ -26,7 +30,8 @@ function withTimeout(promise, ms, label) {
 }
 
 async function main() {
-  if (args.help) { console.log('用法: node tools/browser-verify.mjs [--url http://127.0.0.1:5175/]'); return; }
+  if (args.help) { console.log('用法: node tools/browser-verify.mjs [--url http://127.0.0.1:5175/] [--skip-upload]'); return; }
+  if (skipUpload) console.log('上传通道: 跳过真实上传（预览服/--skip-upload），仅断言 API 存在');
   mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 420, height: 820 }, deviceScaleFactor: 2, hasTouch: false });
@@ -237,7 +242,24 @@ async function main() {
   console.log('挑战下一阶:', JSON.stringify(afterNext));
   await shot('06-level4');
 
-  // ---- v1.4 落子无悔：第 4 阶起悔棋按钮只给正向引导，不回退 ----
+  // ---- v1.5-A 无悔引导：第 4 阶首次进入弹「棋士之约」卡 → 点「知道了」→ 老用户不再弹 ----
+  const guide0 = await page.evaluate(() => window.__GAME__.scene.debug.guideInfo());
+  console.log('无悔引导卡:', JSON.stringify({ open: guide0.open, seen: guide0.seen, button: guide0.button, enabled: guide0.enabled }));
+  if (!guide0.open) errors.push('第 4 阶首次进入未弹「棋士之约」引导卡: ' + JSON.stringify(guide0));
+  if (guide0.open && guide0.button) {
+    await shot('06-level4-guide');
+    await tap(guide0.button.x + guide0.button.w / 2, guide0.button.y + guide0.button.h / 2, 400); // 点「知道了」
+  }
+  const guide1 = await page.evaluate(() => window.__GAME__.scene.debug.guideInfo());
+  if (guide1.open) errors.push('点「知道了」后引导卡未关闭: ' + JSON.stringify(guide1));
+  if (!guide1.seen) errors.push('点「知道了」后未记入本地存档（seen=false）: ' + JSON.stringify(guide1));
+  const guide2 = await page.evaluate(() => {
+    window.__GAME__.scene.debug.setLevel(4); // 再次进入第 4 阶
+    return window.__GAME__.scene.debug.guideInfo();
+  });
+  if (guide2.open) errors.push('看过一次后再次进入第 4 阶不应再弹引导卡: ' + JSON.stringify(guide2));
+
+  // ---- v1.4 落子无悔 + v1.5-A 说明面板：第 4 阶按钮为锁形「落子无悔」，点击打开完整说明（非 toast），不回退 ----
   const noUndoInfo = await page.evaluate(() => {
     const scene = window.__GAME__.scene;
     return { rules: scene.debug.rulesInfo(), before: scene.debug.status() };
@@ -246,10 +268,20 @@ async function main() {
   if (!noUndoInfo.rules || noUndoInfo.rules.noUndo !== true || noUndoInfo.rules.noUndoFromLevel !== 4) {
     errors.push('第 4 阶应为落子无悔: ' + JSON.stringify(noUndoInfo.rules));
   }
-  await tap(57, 566, 500); // 点「落子无悔」
+  await tap(57, 566, 450); // 点锁形「落子无悔」（LAYOUT.actions 第 0 个）
+  const helpState = await page.evaluate(() => ({
+    guide: window.__GAME__.scene.debug.guideInfo(),
+    moveCount: window.__GAME__.scene.debug.status().moveCount,
+  }));
+  console.log('落子无悔说明面板:', JSON.stringify({ helpOpen: helpState.guide.helpOpen, moveCount: helpState.moveCount }));
+  if (!helpState.guide.helpOpen) errors.push('点「落子无悔」未打开完整说明面板（helpOpen=false）: ' + JSON.stringify(helpState.guide));
+  if (helpState.moveCount !== noUndoInfo.before.moveCount) errors.push('第 4 阶悔棋/说明面板不应回退棋局: ' + JSON.stringify(helpState));
+  await shot('06b-no-undo-help');
+  await tap(180, 500, 300); // 点任意处关闭说明面板
+  const helpClosed = await page.evaluate(() => window.__GAME__.scene.debug.guideInfo().helpOpen);
+  if (helpClosed) errors.push('点任意处未关闭落子无悔说明面板');
   const afterNoUndo = await page.evaluate(() => window.__GAME__.scene.debug.status());
   console.log('落子无悔点击后手数:', afterNoUndo.moveCount, '（点击前 ' + noUndoInfo.before.moveCount + '）');
-  if (afterNoUndo.moveCount !== noUndoInfo.before.moveCount) errors.push('第 4 阶悔棋不应回退: ' + JSON.stringify(afterNoUndo));
   await shot('06b-no-undo');
 
   // ---- v1.4 军师点拨：提示走最强第 10 阶，返回教学 lesson 并展示底部面板 ----
@@ -294,13 +326,19 @@ async function main() {
   if (suggestion.suggestLevel !== 3) errors.push('连败后换低一阶建议异常: ' + JSON.stringify(suggestion));
   await shot('07b-result-suggest');
 
-  // ---- v1.3 数据通道：浏览器内 app.uploadFeedback 存在，且开发服务器上优雅失败（真链路由 npm run verify 的 LAN 自检覆盖） ----
-  allowFeedback405 = true;
-  const upload = await page.evaluate(() => window.__APP__.uploadFeedback());
-  await page.waitForTimeout(300);
-  allowFeedback405 = false;
-  console.log('上传通道（dev 应优雅失败）:', JSON.stringify(upload));
-  if (!upload || typeof upload !== 'object' || typeof upload.ok !== 'boolean') errors.push('app.uploadFeedback 返回面异常: ' + JSON.stringify(upload));
+  // ---- v1.3 数据通道：浏览器内 app.uploadFeedback 存在；dev 上应优雅失败，预览服上跳过真实上传（不写玩家数据文件） ----
+  if (skipUpload) {
+    const uploadApi = await page.evaluate(() => typeof window.__APP__.uploadFeedback === 'function');
+    console.log('上传通道: 预览/跳传模式，仅断言 app.uploadFeedback 存在 =', uploadApi);
+    if (!uploadApi) errors.push('app.uploadFeedback 不存在');
+  } else {
+    allowFeedback405 = true;
+    const upload = await page.evaluate(() => window.__APP__.uploadFeedback());
+    await page.waitForTimeout(300);
+    allowFeedback405 = false;
+    console.log('上传通道（dev 应优雅失败）:', JSON.stringify(upload));
+    if (!upload || typeof upload !== 'object' || typeof upload.ok !== 'boolean') errors.push('app.uploadFeedback 返回面异常: ' + JSON.stringify(upload));
+  }
 
   // 棋缘页：档案 / 收藏 / 棋士录 / 荣誉 四个 Tab 在真浏览器里可渲染
   await page.evaluate(() => window.__APP__.openCollection('profile'));
@@ -333,6 +371,135 @@ async function main() {
   await page.evaluate(() => {
     try { window.__APP__.progress.equipCosmetic('board.ink'); window.__APP__.progress.equipCosmetic('piece.ivory'); } catch (err) {}
   });
+
+  // ===========================================================================
+  // v1.5-A 批次 A：对局 HUD 头像框 / 悔棋之约二次确认 / 和棋原因 + 本局棋谱 / moves 导出
+  // ===========================================================================
+  const INITIAL_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+
+  // (1) 对局 HUD：解锁 6 阶并装备 frame.gold，头像外圈绘制金色头像框；无被将军小胶囊、手风不重复、时钟完整
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    for (let id = 1; id <= 6; id += 1) app.progress.recordWin(id);
+    app.progress.equipCosmetic('board.ink');
+    app.progress.equipCosmetic('piece.porcelain');
+    app.progress.equipCosmetic('frame.gold');
+    app.startMatch(6);
+  });
+  await page.waitForTimeout(800);
+  const hud = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setAutoAi(false);
+    scene.debug.setGuideSeen(true);
+    scene.debug.setLevel(6);
+    scene.debug.loadFen(fen);
+    scene.debug.setProfile({ mood: { key: 'good', label: '手风正顺', qi: 60, quote: '' } });
+    return scene.debug.hudInfo();
+  }, INITIAL_FEN);
+  console.log('v1.5-A 对局 HUD:', JSON.stringify({ playerFrame: hud.playerFrame, checkChip: hud.checkChip, subParts: hud.subParts, clock: [hud.clockRed, hud.clockBlack] }));
+  if (hud.playerFrame !== 'frame.gold') errors.push('对局 HUD 未使用已装备头像框 frame.gold: ' + JSON.stringify(hud));
+  if (hud.checkChip !== false) errors.push('被将军小胶囊应移除（hudInfo.checkChip=false）: ' + JSON.stringify(hud));
+  if (hud.subParts.join('·').includes('手风手风')) errors.push('手风文案重复拼接: ' + JSON.stringify(hud.subParts));
+  if (!/^\d{2}:\d{2}$/.test(hud.clockRed) || !/^\d{2}:\d{2}$/.test(hud.clockBlack)) errors.push('HUD 时钟不完整: ' + JSON.stringify(hud));
+  await shot('09-hud-frame');
+
+  // (2) 悔棋之约二次确认：继续对局 → 棋局与 restarts 都不变；确认重开 → 手数归零且 restarts+1
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' }); // clean5 = 一子定乾坤
+    app.startMatch(3);
+  });
+  await page.waitForTimeout(700);
+  const honorBase = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setAutoAi(false);
+    scene.debug.setGuideSeen(true);
+    scene.debug.loadFen(fen);
+    scene.debug.playUserMove(70, 67);
+    return { honor: scene.debug.honorInfo(), moveCount: scene.debug.status().moveCount };
+  }, INITIAL_FEN);
+  console.log('悔棋之约基线:', JSON.stringify(honorBase));
+  if (honorBase.honor.active !== true) errors.push('达成 clean5 后悔棋之约应生效: ' + JSON.stringify(honorBase.honor));
+  await tap(57, 566, 400); // 点悔棋 → 应弹「落子无悔之约」二次确认
+  const honorConfirm = await page.evaluate(() => ({ honor: window.__GAME__.scene.debug.honorInfo(), moveCount: window.__GAME__.scene.debug.status().moveCount }));
+  console.log('悔棋之约二次确认:', JSON.stringify({ confirmType: honorConfirm.honor.confirmType, moveCount: honorConfirm.moveCount }));
+  if (honorConfirm.honor.confirmType !== 'restart') errors.push('点悔棋应弹「落子无悔之约」二次确认: ' + JSON.stringify(honorConfirm.honor));
+  if (honorConfirm.moveCount !== honorBase.moveCount) errors.push('二次确认弹出时不应改变手数');
+  await shot('09b-honor-confirm');
+  await tap(246, 420, 400); // 点「继续对局」
+  const honorKeep = await page.evaluate(() => ({
+    confirmType: window.__GAME__.scene.debug.honorInfo().confirmType,
+    moveCount: window.__GAME__.scene.debug.status().moveCount,
+    restarts: window.__APP__.progress.stats.restarts,
+  }));
+  console.log('继续对局:', JSON.stringify(honorKeep));
+  if (honorKeep.confirmType) errors.push('点「继续对局」后确认框未关闭: ' + JSON.stringify(honorKeep));
+  if (honorKeep.moveCount !== honorBase.moveCount) errors.push('点「继续对局」不应改变手数: ' + JSON.stringify(honorKeep));
+  if (honorKeep.restarts !== honorBase.honor.restarts) errors.push('未确认重开不应记录 restarts: ' + JSON.stringify(honorKeep));
+  await tap(57, 566, 300); // 再次点悔棋
+  await tap(114, 420, 500); // 点「确认重开」
+  const honorRestart = await page.evaluate(() => ({ moveCount: window.__GAME__.scene.debug.status().moveCount, restarts: window.__APP__.progress.stats.restarts, levelId: window.__GAME__.scene.debug.status().levelId }));
+  console.log('确认重开:', JSON.stringify(honorRestart));
+  if (honorRestart.moveCount !== 0) errors.push('确认重开后手数应归零: ' + JSON.stringify(honorRestart));
+  if (honorRestart.levelId !== 3) errors.push('确认重开后应仍停在第 3 阶: ' + JSON.stringify(honorRestart));
+  if (honorRestart.restarts !== honorBase.honor.restarts + 1) errors.push('确认重开后 restarts 应 +1: ' + JSON.stringify(honorRestart));
+
+  // (3) 和棋原因 +「本局棋谱」：三次重复局面 / 自然限着已满都要写明原因，棋谱入口可开可关
+  await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setLevel(3);
+    scene.debug.loadFen(fen);
+    scene.debug.playUserMove(64, 67);
+    scene.debug.playUserMove(1, 20);
+    scene.debug.finish('draw', true, 'repetition');
+    scene.debug.setAutoRewards(false);
+  }, INITIAL_FEN);
+  await page.waitForTimeout(1500); // 结算仪式：按钮 0.9s 后淡入
+  const drawInfo = await page.evaluate(() => window.__GAME__.scene.debug.resultInfo());
+  console.log('和棋结算（三次重复）:', JSON.stringify({ kind: drawInfo.kind, reasonTitle: drawInfo.reasonTitle, reasonText: drawInfo.reasonText, buttons: (drawInfo.buttons || []).map((b) => b.id) }));
+  if (drawInfo.kind !== 'draw') errors.push('和棋结算 kind 应为 draw: ' + JSON.stringify(drawInfo));
+  if (drawInfo.reasonTitle !== '三次重复局面') errors.push('三次重复局面原因文案缺失: ' + JSON.stringify(drawInfo.reasonTitle));
+  const recordBtn = (drawInfo.buttons || []).find((b) => b.id === 'record');
+  if (!recordBtn) errors.push('和棋结算缺少「本局棋谱」按钮: ' + JSON.stringify((drawInfo.buttons || []).map((b) => b.id)));
+  await shot('09c-result-draw-repetition');
+  if (recordBtn) await tap(recordBtn.rect.x + recordBtn.rect.w / 2, recordBtn.rect.y + recordBtn.rect.h / 2, 400);
+  const recordInfo = await page.evaluate(() => window.__GAME__.scene.debug.recordInfo());
+  console.log('本局棋谱:', JSON.stringify({ open: recordInfo.open, total: recordInfo.total, pages: recordInfo.pages, front: recordInfo.front }));
+  if (!recordInfo.open) errors.push('点「本局棋谱」未打开棋谱面板: ' + JSON.stringify(recordInfo));
+  if (recordInfo.total < 2) errors.push('棋谱面板应含逐手记录: ' + JSON.stringify(recordInfo));
+  await shot('09d-record-panel');
+  if (recordInfo.close) await tap(recordInfo.close.x + recordInfo.close.w / 2, recordInfo.close.y + recordInfo.close.h / 2, 300);
+  const recordClosed = await page.evaluate(() => window.__GAME__.scene.debug.recordInfo().open);
+  if (recordClosed) errors.push('点「收起棋谱」未关闭棋谱面板');
+  const move50 = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setLevel(3);
+    scene.debug.loadFen(fen);
+    scene.debug.playUserMove(64, 67);
+    scene.debug.finish('draw', true, 'move50');
+    scene.debug.setAutoRewards(false);
+    return scene.debug.resultInfo();
+  }, INITIAL_FEN);
+  console.log('和棋结算（自然限着）:', JSON.stringify({ kind: move50.kind, reasonTitle: move50.reasonTitle }));
+  if (move50.reasonTitle !== '自然限着已满') errors.push('自然限着原因文案缺失: ' + JSON.stringify(move50.reasonTitle));
+
+  // (4) 导出含 moves：走 2 手后结算，导出数据最近一局应带中文逐手棋谱
+  const exported = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setLevel(3);
+    scene.debug.loadFen(fen);
+    scene.debug.playUserMove(64, 67);
+    scene.debug.playUserMove(1, 20);
+    scene.debug.finish('win', true);
+    const data = window.__APP__.progress.exportData();
+    const last = data.matchHistory[data.matchHistory.length - 1] || {};
+    return { moves: last.moves, kind: last.kind, reason: last.reason };
+  }, INITIAL_FEN);
+  console.log('导出最近一局 moves:', JSON.stringify(exported));
+  if (!Array.isArray(exported.moves) || exported.moves.length !== 2) errors.push('导出数据最近一局 moves 长度应为 2: ' + JSON.stringify(exported));
+  else if (!exported.moves.some((m) => /[炮马兵车相仕帅]/.test(String(m)))) errors.push('导出 moves 应为中文记谱: ' + JSON.stringify(exported.moves));
 
   const workerOk = await page.evaluate(() => !!(window.__APP__ && window.__APP__.ai && window.__APP__.ai.isWorker));
   if (winState.unlocked !== 4) errors.push('解锁异常：期望 4，实际 ' + winState.unlocked);
