@@ -177,8 +177,13 @@ async function main() {
   // 并把前置两局的未读标为已看，保证「本局收获」只统计本局、看完后未读归零。
   await page.evaluate(() => {
     const p = window.__APP__.progress;
-    p.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, day: '2026-12-03' });
-    p.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, day: '2026-12-03' });
+    // v1.7-C：先通关 1、2 阶，并把第 3 阶打到 III 段（两次快棋胜 300 分）；
+    // 本局胜利 = 「在 III 段击败」→ 通关第 3 阶并解锁第 4 阶。
+    p.recordWin(1);
+    p.recordWin(2);
+    // 标准档两次胜 ≈ 235 分（III 段未满 300），本局标准胜再 +60 左右 → 通关且本局有正积分
+    p.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, day: '2026-12-03', timeControl: 'standard' });
+    p.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, day: '2026-12-03', timeControl: 'standard' });
     p.markAllSeen();
   });
   await page.evaluate(() => window.__GAME__.scene.debug.finish('win'));
@@ -194,11 +199,17 @@ async function main() {
       titleUp: info.titleUp,
       ratingDelta: info.ratingDelta,
       review: info.review,
+      points: info.points,
+      segment: info.segment,
+      timeControl: info.timeControl,
       buttons: info.buttons,
       feedbackChips: info.feedbackChips,
     };
   });
-  console.log('胜利结算:', JSON.stringify({ kind: winState.kind, unlocked: winState.unlocked, ach: winState.achievements, titleUp: winState.titleUp, ratingDelta: winState.ratingDelta, review: winState.review && winState.review.label }), '（战前 unlock=' + beforeUnlock + '）');
+  console.log('胜利结算:', JSON.stringify({ kind: winState.kind, unlocked: winState.unlocked, ach: winState.achievements, titleUp: winState.titleUp, ratingDelta: winState.ratingDelta, points: winState.points, segment: winState.segment }), '（战前 unlock=' + beforeUnlock + '）');
+  if (!winState.points || !(winState.points.gained > 0)) errors.push('v1.7-C 结算缺少段位积分信息: ' + JSON.stringify(winState.points));
+  if (!winState.points || winState.points.clearedNow !== true) errors.push('v1.7-C III 段击败应触发通关: ' + JSON.stringify(winState.points));
+  if (winState.points && winState.points.segmentAfter !== 3) errors.push('v1.7-C 通关时应在 III 段: ' + JSON.stringify(winState.points));
   await shot('05-result-win');
 
   // 难度票：点「刚好」，应写入 progress.feedbackStats 与对局历史
@@ -875,6 +886,175 @@ async function main() {
   await shot('10-result-rewards-next');
   await page.evaluate(() => window.__GAME__.scene.debug.closeRewards());
   console.log('v1.5-B 步骤完成: 军师推演 / 战报大字 / 对局动效 / 特效皮肤 / 收藏特效 / 结算单局 1 件外观');
+
+
+
+  // ---- v1.7-C/B 选关页：三段进度 + 时间档 segmented 控件（真实点击） ----
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.progress.recordWin(1);
+    app.progress.recordWin(2);
+    app.progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, timeControl: 'fast', day: '2026-12-01' });
+    app.settings.setTimeControl('fast');
+    app.go('levels');
+  });
+  await page.waitForTimeout(900);
+  const lvInfo = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    return { levels: dbg.levelsInfo(), tc: dbg.timeControlInfo() };
+  });
+  console.log('选关页段位/时间档:', JSON.stringify({ rows: lvInfo.levels.rows.map((r) => [r.levelId, r.status, r.segment, r.points, r.lockHint || '']), tc: lvInfo.tc.current.id }));
+  if (!lvInfo.levels || lvInfo.levels.rows.length !== 10) errors.push('选关页应暴露 10 阶段位行: ' + JSON.stringify(lvInfo.levels && lvInfo.levels.rows.length));
+  const row3 = lvInfo.levels.rows.find((r) => r.levelId === 3);
+  const row4 = lvInfo.levels.rows.find((r) => r.levelId === 4);
+  if (!row3 || row3.status !== 'challenge' || row3.points <= 100 || row3.points >= 300) errors.push('第 3 阶应为进行中（100<points<300）: ' + JSON.stringify(row3));
+  if (!row4 || row4.status !== 'locked' || !row4.lockHint) errors.push('第 4 阶应锁定并给出解锁条件: ' + JSON.stringify(row4));
+  if (lvInfo.tc.current.id !== 'fast') errors.push('时间档应持久化为快棋: ' + lvInfo.tc.current.id);
+  const longOpt = lvInfo.tc.options.find((o) => o.id === 'long');
+  if (!longOpt || !longOpt.rect || !longOpt.rect.w) errors.push('时间档缺少长考选项热区');
+  else {
+    await tap(longOpt.rect.x + longOpt.rect.w / 2, longOpt.rect.y + longOpt.rect.h / 2, 350);
+    const tcAfter = await page.evaluate(() => ({ stored: window.__APP__.settings.timeControl, scene: window.__GAME__.sceneName, tc: window.__GAME__.scene.debug.timeControlInfo().current.id }));
+    console.log('点选长考:', JSON.stringify(tcAfter));
+    if (tcAfter.stored !== 'long' || tcAfter.tc !== 'long') errors.push('点按时间档未持久化为长考: ' + JSON.stringify(tcAfter));
+    if (tcAfter.scene !== 'levels') errors.push('点时间档不应离开选关页: ' + tcAfter.scene);
+  }
+  const row3Tap = lvInfo.levels.rows.find((r) => r.levelId === 3);
+  await tap(row3Tap.rect.x + row3Tap.rect.w / 2, row3Tap.rect.y + row3Tap.rect.h / 2, 900);
+  const lvStart = await page.evaluate(() => ({ scene: window.__GAME__.sceneName, level: window.__APP__.match && window.__APP__.match.levelId, tc: window.__APP__.match && window.__APP__.match.timeControl }));
+  console.log('点棋阶行开局:', JSON.stringify(lvStart));
+  if (lvStart.scene !== 'play' || lvStart.level !== 3 || lvStart.tc !== 'long') errors.push('点第 3 阶应用当前时间档开局失败: ' + JSON.stringify(lvStart));
+  await shot('11-levels-segments');
+  await page.evaluate(() => { window.__APP__.settings.setTimeControl('standard'); });
+
+  // ---- v1.7-B 时间档：快棋 5+3 → 走子加秒 → 超时判负 → 记录 timeControl ----
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.settings.setTimeControl('fast');
+    app.startMatch(2);
+  });
+  await page.waitForTimeout(900);
+  const tInfo = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setAutoAi(false);
+    dbg.setAnimating(false);
+    dbg.loadFen('rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1');
+    return { ti: dbg.timeInfo(), hud: dbg.hudInfo() };
+  });
+  console.log('时间档（快棋）:', JSON.stringify({ control: tInfo.ti.control, clockRed: tInfo.hud.clockRed, timeControl: tInfo.hud.timeControl }));
+  if (!tInfo.ti || !tInfo.ti.control || tInfo.ti.control.id !== 'fast') errors.push('快棋时间档未生效: ' + JSON.stringify(tInfo.ti && tInfo.ti.control));
+  if (tInfo.ti.control.main !== 300 || tInfo.ti.control.inc !== 3) errors.push('快棋参数应为 300+3: ' + JSON.stringify(tInfo.ti.control));
+  if (!/^0[45]:\d{2}$/.test(tInfo.hud.clockRed)) errors.push('快棋 HUD 时钟应为 05:xx/04:xx: ' + tInfo.hud.clockRed);
+  if (tInfo.ti.red.main < 295 || tInfo.ti.red.main > 300) errors.push('快棋初始剩余时间应≈300s: ' + tInfo.ti.red.main);
+  const tAdd = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setClock(300, 300);
+    dbg.playUserMove(64, 67);
+    const afterRed = dbg.timeInfo();
+    dbg.playUserMove(1, 20); // 黑方走一步，让红方行棋（随后扣红方时间触发超时）
+    return { red: afterRed.red.main, inc: afterRed.red.inc, turn: afterRed.active };
+  });
+  console.log('走子加秒:', JSON.stringify({ red: tAdd.red, inc: tAdd.inc, turn: tAdd.turn }));
+  if (tAdd.red !== 303) errors.push('快棋走子后应加 3 秒（期望 303）: ' + tAdd.red);
+  await page.evaluate(() => { window.__GAME__.scene.debug.setClock(0.01, 100); });
+  await page.waitForFunction(() => window.__GAME__.scene.debug.resultInfo().reason === 'timeout', { timeout: 4000 }).catch(() => errors.push('时间耗尽后未触发超时结算'));
+  const tTimeout = await page.evaluate(() => ({ info: window.__GAME__.scene.debug.resultInfo(), last: window.__APP__.progress.matchHistory.slice(-1)[0] }));
+  console.log('超时结算:', JSON.stringify({ kind: tTimeout.info.kind, reason: tTimeout.info.reason, tc: tTimeout.last && tTimeout.last.tc }));
+  if (tTimeout.info.kind !== 'lose' || tTimeout.info.reason !== 'timeout') errors.push('超时判负异常: ' + JSON.stringify(tTimeout.info));
+  if (!tTimeout.last || tTimeout.last.tc !== 'fast') errors.push('对局历史未记录 timeControl: ' + JSON.stringify(tTimeout.last));
+  await shot('11-time-timeout');
+  await page.evaluate(() => { window.__APP__.settings.setTimeControl('standard'); });
+
+  // ---- v1.7-C 段位积分：快棋 3 胜通关第 3 阶；标准/长考倍率与不降段（单元已覆盖，这里验证真实存档链路） ----
+  const segRes = await page.evaluate(() => {
+    const p = window.__APP__.progress;
+    p.reset('all');
+    const wins = [];
+    for (let i = 0; i < 3; i += 1) {
+      const r = p.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, day: '2026-12-05', timeControl: 'fast' });
+      wins.push({ gained: r.points.gained, segBefore: r.points.segmentBefore, segAfter: r.points.segmentAfter, cleared: r.levelCleared });
+    }
+    const beforeLose = p.levelPoints(3);
+    p.recordMatch({ levelId: 3, kind: 'lose', plies: 30, seconds: 60, day: '2026-12-05', timeControl: 'standard' });
+    return {
+      wins,
+      unlocked: p.unlocked,
+      points: p.levelPoints(3),
+      segment: p.segment(3),
+      cleared: p.isCleared(3),
+      beforeLose,
+      afterLose: p.levelPoints(3),
+      history: p.matchHistory.slice(-2).map((m) => ({ tc: m.tc, pts: m.pts })),
+    };
+  });
+  console.log('段位积分（快棋 ×3）:', JSON.stringify(segRes));
+  if (segRes.unlocked !== 4 || segRes.cleared !== true) errors.push('快棋 3 胜应通关第 3 阶并解锁第 4 阶: ' + JSON.stringify(segRes));
+  if (segRes.wins.slice(0, 2).some((w) => !(w.gained > 100))) errors.push('快棋前两胜单局积分应 >100（倍率 1.3）: ' + JSON.stringify(segRes.wins));
+  if (segRes.wins.some((w) => w.gained < 0)) errors.push('胜局积分不应为负: ' + JSON.stringify(segRes.wins));
+  if (segRes.afterLose >= segRes.beforeLose) errors.push('失败应扣 20 分进度: ' + JSON.stringify(segRes));
+  if (!segRes.history.every((m) => m.tc)) errors.push('对局历史应记录时间档: ' + JSON.stringify(segRes.history));
+
+  // ---- v1.7-A 战败复盘：真实点击入口 → 下一步 → 胜负手 chip → 军师指点（worker）→ 关闭 ----
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.progress.reset('all');
+    app.settings.setTimeControl('standard');
+    app.startMatch(3);
+  });
+  await page.waitForTimeout(900);
+  const rvBase = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setAutoAi(false);
+    dbg.setAnimating(false);
+    const seq = [[85, 76], [19, 82], [64, 67], [1, 20], [88, 69], [0, 1], [89, 88], [33, 42]];
+    for (const [from, to] of seq) dbg.playUserMove(from, to);
+    dbg.finish('lose', true, 'checkmate');
+    dbg.setAutoRewards(false);
+    return dbg.reviewInfo();
+  });
+  console.log('复盘入口:', JSON.stringify({ total: rvBase.total, open: rvBase.open, moments: rvBase.keyMoments.map((m) => m.kind + '@' + m.ply) }));
+  if (rvBase.total !== 8) errors.push('复盘总手数应为 8: ' + rvBase.total);
+  if (!rvBase.keyMoments.some((m) => m.kind === 'blunder')) errors.push('复盘应识别第 1 手为败着: ' + JSON.stringify(rvBase.keyMoments));
+  await page.waitForTimeout(900);
+  await tap(rvBase.entryRect.x + rvBase.entryRect.w / 2, rvBase.entryRect.y + rvBase.entryRect.h / 2, 500);
+  const rvOpen = await page.evaluate(() => window.__GAME__.scene.debug.reviewInfo());
+  console.log('复盘打开:', JSON.stringify({ open: rvOpen.open, step: rvOpen.step, total: rvOpen.total }));
+  if (!rvOpen.open || rvOpen.step !== 0) errors.push('点「复盘本局」未打开复盘: ' + JSON.stringify({ open: rvOpen.open, step: rvOpen.step }));
+  await shot('12-review-open');
+  await tap(rvOpen.buttons.next.x + rvOpen.buttons.next.w / 2, rvOpen.buttons.next.y + rvOpen.buttons.next.h / 2, 350);
+  const rvNext = await page.evaluate(() => window.__GAME__.scene.debug.reviewInfo());
+  if (rvNext.step !== 1) errors.push('复盘「下一步」未推进到第 1 手: ' + rvNext.step);
+  const blunderChip = rvNext.buttons.chips.find((c) => c.kind === 'blunder');
+  if (!blunderChip) errors.push('复盘缺少败着 chip');
+  else {
+    await tap(blunderChip.x + blunderChip.w / 2, blunderChip.y + blunderChip.h / 2, 350);
+    const rvJump = await page.evaluate(() => window.__GAME__.scene.debug.reviewInfo());
+    console.log('跳转胜负手:', JSON.stringify({ step: rvJump.step, notation: rvJump.notation }));
+    if (rvJump.step !== blunderChip.ply) errors.push('点胜负手 chip 未跳转: ' + JSON.stringify({ want: blunderChip.ply, got: rvJump.step }));
+    // 军师指点（真实 worker，等待 hint 出现或失败收起）
+    const hintBtn = rvJump.buttons.hint;
+    if (!hintBtn) errors.push('玩家手复盘缺少「军师指点」按钮');
+    else {
+      await tap(hintBtn.x + hintBtn.w / 2, hintBtn.y + hintBtn.h / 2, 300);
+      await page.waitForFunction(() => {
+        const r = window.__GAME__.scene.debug.reviewInfo();
+        return (r.hint && r.hint.from !== undefined) || r.hintLoading === false;
+      }, { timeout: 12000 }).catch(() => errors.push('复盘军师指点 12s 内未返回'));
+      await page.waitForTimeout(200);
+      const rvHint = await page.evaluate(() => window.__GAME__.scene.debug.reviewInfo());
+      console.log('复盘军师指点:', JSON.stringify({ hint: rvHint.hint, loading: rvHint.hintLoading }));
+      await shot('12-review-hint');
+    }
+  }
+  const rvForClose = await page.evaluate(() => window.__GAME__.scene.debug.reviewInfo());
+  const closeRect = rvForClose.buttons && rvForClose.buttons.close;
+  if (closeRect) await tap(closeRect.x + closeRect.w / 2, closeRect.y + closeRect.h / 2, 350);
+  const rvClosed = await page.evaluate(() => ({ open: window.__GAME__.scene.debug.reviewInfo().open, kind: window.__GAME__.scene.debug.resultInfo().kind, unlocked: window.__APP__.progress.unlocked }));
+  console.log('复盘关闭:', JSON.stringify(rvClosed));
+  if (rvClosed.open) errors.push('点「关闭」后复盘未关闭');
+  if (rvClosed.kind !== 'lose') errors.push('复盘不应改变结算结果: ' + rvClosed.kind);
 
   const workerOk = await page.evaluate(() => !!(window.__APP__ && window.__APP__.ai && window.__APP__.ai.isWorker));
   if (winState.unlocked !== 4) errors.push('解锁异常：期望 4，实际 ' + winState.unlocked);

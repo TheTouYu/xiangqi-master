@@ -21,6 +21,21 @@ const CHECK_GIVE_FEN = '4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1';
 const CAPTURE_FEN = '3k5/9/9/9/9/R3n4/9/9/9/4K4 w - - 0 1';
 // game-checkmate：黑方被将死（红双车错），结算大卡应显示「将死对手，拿下本局」
 const MATE_FEN = '4k4/3RR4/5R3/9/9/9/9/9/9/4K4 b - - 0 1';
+// v1.7-A 战败复盘固定棋谱（8 手合法着法，ui-dev fixture）：第 1 手为败着（delta 414），第 8 手 mate
+const REVIEW_MOVES = [[85, 76], [19, 82], [64, 67], [1, 20], [88, 69], [0, 1], [89, 88], [33, 42]];
+function playReviewFixture(app, game) {
+  app.progress.reset('all');
+  const scene = freshPlay(app, game);
+  scene.debug.setLevel(3);
+  scene.debug.loadFen(INITIAL_FEN);
+  for (const [from, to] of REVIEW_MOVES) {
+    if (!scene.debug.playUserMove(from, to)) console.warn('review fixture move rejected', from, to);
+  }
+  scene.debug.finish('lose', true, 'checkmate');
+  scene.debug.setAutoRewards(false);
+  frames(game, 100);
+  return scene;
+}
 
 /** v1.4 军师点拨确定性样例（与 src/ai/coach.js 的 Lesson 形状一致；v1.5-B 增加 3 步推演 steps）。 */
 const COACH_LESSON = {
@@ -858,6 +873,143 @@ const SCENARIOS = [
       frames(game, 90);
       scene.debug.openRewards();
       frames(game, 26);
+    },
+  },
+  // =========================================================================
+  // v1.7-B/C/D（批次 C + 复盘）：时间档 / 段位积分 / 战败复盘
+  // =========================================================================
+  {
+    name: 'time-fast', title: '对局 · 快棋 5 分 + 每步 3 秒（HUD 双方独立时钟）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('fast');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'time-standard', title: '对局 · 标准 15 分 + 每步 5 秒',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('standard');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'time-long', title: '对局 · 长考 30 分 + 每步 10 秒',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('long');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'time-low', title: '对局 · 低时间告警（≤10 秒红字放大 + 呼吸）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('fast');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setClock(8, 245);
+      frames(game, 20);
+    },
+  },
+  {
+    name: 'result-timeout', title: '结算 · 超时判负（时间用尽 · 本局判负）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.finish('lose', true, 'timeout');
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
+    },
+  },
+  {
+    name: 'result-points', title: '结算 · 段位积分（左棋力/右段位进度 + 本局得分）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true, 'checkmate');
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
+    },
+  },
+  {
+    name: 'result-clear', title: '结算 · 通关并解锁下一阶（III 段打满 300）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.progress.recordWin(1);
+      app.progress.recordWin(2);
+      app.progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, undo: 0, hint: 0, day: '2026-12-04', timeControl: 'fast' });
+      app.progress.recordMatch({ levelId: 3, kind: 'win', plies: 20, seconds: 60, undo: 0, hint: 0, day: '2026-12-04', timeControl: 'fast' });
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(MATE_FEN);
+      scene.debug.finish('win', true, 'checkmate');
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
+    },
+  },
+  {
+    name: 'levels-segments', title: '选关 · 每阶三段进度与时间档倍率（v1.7-C）',
+    setup(app, game) {
+      // ui-dev 建议 seed：1、2 阶已通关（III/300），3 阶 II/155 进行中，4 阶锁定；当前时间档=快棋
+      app.progress.reset('all');
+      app.progress.recordWin(1);
+      app.progress.recordWin(2);
+      app.progress.recordMatch({ levelId: 3, kind: 'win', reason: 'checkmate', plies: 30, seconds: 60, timeControl: 'fast', day: '2026-12-01' });
+      app.settings.setTimeControl('fast');
+      app.go('levels');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'review-open', title: '战败复盘 · 打开复盘（初始局面 + 评估曲线 + 棋谱 + 胜负手）',
+    setup(app, game) {
+      const scene = playReviewFixture(app, game);
+      scene.debug.openReview();
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'review-step', title: '战败复盘 · 逐步回放第 2 手（当前步竖线/棋谱高亮/最后一步金框）',
+    setup(app, game) {
+      const scene = playReviewFixture(app, game);
+      scene.debug.openReview();
+      scene.debug.setReviewStep(2);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'review-key-moment', title: '战败复盘 · 胜负手跳转（第 1 手败着 chip 选中）',
+    setup(app, game) {
+      const scene = playReviewFixture(app, game);
+      scene.debug.openReview();
+      scene.debug.setReviewStep(1);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'review-hint', title: '战败复盘 · 军师指点（金色箭头 + 建议着法）',
+    setup(app, game) {
+      const scene = playReviewFixture(app, game);
+      scene.debug.openReview();
+      scene.debug.setReviewStep(3);
+      scene.debug.setReviewHint({ from: 64, to: 67, notation: '炮八平五', text: '炮镇中路，先手在握' });
+      frames(game, 8);
     },
   },
 ];
