@@ -9,7 +9,7 @@
 
 xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线上观察中；下一步批次 B（用户已示意继续，决策点 4/6 按建议默认值先开）
 - 目标：active 4 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 9cb3d71 · 工作区 有未提交改动
+- 交接：branch master · head 3f974f5 · 工作区 干净
 
 ## 2. 目标与下一步
 
@@ -70,7 +70,7 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 
 - 检查：aiBench ok · npm run aibench PASS 32 局面 2032ms · move 变化 0/32（AI 未调参，configVersion 仍 4）；aiCalibrate ok · v1.3 数据保留：PASS 58.9s/120s；v1.5-A 未调参未重跑；aiPlayoff ok · v1.3 数据保留：PASS 30 局 65.0%；v1.5-A 未调参未重跑；bench ok · 无头 canvas dpr2 90 帧 3.98ms（<12ms 门禁；v1.4 并发负载 6-7ms）；browser ok · 生产 8080 v1.5.0 E2E 全绿、零 console 错误：引导卡/说明面板/悔棋之约两分支/和棋原因+棋谱/长将判负/HUD frame.gold/将军提示/导出 moves（--skip-upload 未写玩家数据）；build ok · v1.5.0 已上线 8080（.releases/v-2026-12-04T13-52-05-391）；v1.4.0 未单独发布，并入 v1.5.0；coachHint ok · coach phase 文案修正 + ply 全链路透传（ai-controller/worker/analyzeHint）；中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · 生产真浏览器实测：进度→刷新原样；伪 v1.3 老档 settings.v2+progress.v2 → 自动迁移（进度/棋力/旧开关保留，honor/guide 默认开）；lanFeedback ok · 线上 data/feedback.jsonl 发布前后 feedbackCount=1 未动；8000 预览 data/feedback-preview.jsonl 保留玩家 2 份快照；verify LAN 自检通过；playerFeedback ok · v1.4 预览 11 条反馈：P0 五项 + 流程整改已在 v1.5-A 修复关闭 5 条；剩余 B（T-03/04/05）与 C（T-06/07/08）见 docs/PLAYER-FEEDBACK §9.4；release ok · 2026-12-04 21:52 发布 v1.5.0：npm run deploy --keep=8 原子切换（零窗口、未重启 8080），生产浏览器 E2E 复验，旧版 settings.v2/progress.v2 自动迁移；snapshot ok · 40 场景 + contact.png（v1.5-A：新增 11 场景，单场景与 all 逐字节一致；meta.git cf2e82b）；test ok · 147/147（rules 30 · ai 29 · app 48 · growth-view 9 · ui 11 · coach 20；含 v1.5-A P0 修复/审计修复/长将回归）；uiSkins ok · test/ui.test.js 11 项：8 棋盘/8 棋子/6 头像框 id 对齐 + WCAG 对比度门禁 + 迷你头像框 26/30px 降级 + 设置四开关布局；v15Plan ok · 批次 A 已交付并发布 v1.5.0；批次 B/C 待开工，需先确认决策点 4/6（B）与 2/3/5（C）；verify ok · npm run verify PASS（v1.5.0）：81 检查 0 失败（文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）
 - 快照：40 个 · shots/contact.png
-- 健康数据 gitHead：9cb3d71（与当前 HEAD 一致）
+- 健康数据 gitHead：9cb3d71（当前 HEAD 3f974f5，已过期：重新验证并更新 health.json）
 
 ## 7. 仓库地图
 
@@ -99,9 +99,9 @@ xiangqi-master v1.5.0（game）· v1.5.0（批次 A）已发布上线 8080；线
 
 ## 9. 交接元数据
 
-- git：branch master · head 9cb3d71 · dirty true
+- git：branch master · head 3f974f5 · dirty false
 - versions：xiangqi-master 1.5.0 · node 24
 - toolkit：game-forge 0.6.0
-- generatedAt：2026-12-04T22:14:22+08:00
-- stats：lines 107 · tokenEstimate 3625
+- generatedAt：2026-12-04T22:15:45+08:00
+- stats：lines 107 · tokenEstimate 3635
 

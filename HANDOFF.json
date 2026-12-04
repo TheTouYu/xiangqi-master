@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-04T22:14:22+08:00",
+  "generatedAt": "2026-12-04T22:15:45+08:00",
   "git": {
-    "head": "9cb3d71",
+    "head": "3f974f5",
     "branch": "master",
-    "dirty": true,
+    "dirty": false,
     "lastCommits": [
+      "3f974f5 chore(handoff): v1.5.0 发布交接包（retro R-20261204-04 / health / 任务关闭 / 批次 B 默认值决策）",
       "9cb3d71 chore(release): v1.5.0 发布 8080（原子切换 + 生产 E2E + 存档刷新/老档迁移实测）",
       "252e270 chore(handoff): v1.5-A 终验交接包（head 同步）",
       "264c6ba chore(v1.5-a): 收尾——retro R-20261204-03 + 关闭已解决债务 + state/handoff 同步（终验全绿待发布确认）",
-      "cf2e82b fix(v1.5-a): 审计修复——被将提示优先级/高亮红边/文案区分、开局提示按悔棋之约状态、锁形图标留白、看棋谱冻结收获浮层、快照场景确定性重置",
-      "04e0cae chore(v1.5-a): 关闭 5 条已修反馈（无悔引导/对局头像框/悔棋之约/和棋原因/moves 与体验门禁）"
+      "cf2e82b fix(v1.5-a): 审计修复——被将提示优先级/高亮红边/文案区分、开局提示按悔棋之约状态、锁形图标留白、看棋谱冻结收获浮层、快照场景确定性重置"
     ]
   },
   "phase": "v1.5.0（批次 A）已发布上线 8080；线上观察中；下一步批次 B（用户已示意继续，决策点 4/6 按建议默认值先开）",
@@ -460,6 +460,6 @@
   ],
   "stats": {
     "lines": 107,
-    "tokenEstimate": 3625
+    "tokenEstimate": 3635
   }
 }
