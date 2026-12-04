@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 真浏览器验收（开发期依赖 playwright，需先 npm i -D playwright && npx playwright install chromium）：
-//   npm run dev（另开）后：node tools/browser-verify.mjs [--url http://127.0.0.1:5175/] [--wait-deps]
+//   npm run dev（另开）后：node tools/browser-verify.mjs [--url http://127.0.0.1:5175/]
+//   LAN 预览服：node tools/browser-verify.mjs --url http://127.0.0.1:8000/ --skip-upload（不写玩家 data）
 // 验证：页面无脚本错误、菜单/选关/对局可点、Worker AI 回着、悔棋、截图。
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -404,6 +405,22 @@ async function main() {
   if (!/^\d{2}:\d{2}$/.test(hud.clockRed) || !/^\d{2}:\d{2}$/.test(hud.clockBlack)) errors.push('HUD 时钟不完整: ' + JSON.stringify(hud));
   await shot('09-hud-frame');
 
+  // (1b) 将军提示链路（v1.5-A givesCheck 修复后）：我方给将 → toast「将军！」+ 被将方 inCheck + 棋谱「!」
+  const CHECK_GIVE_FEN = '4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1';
+  const checkGive = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setGuideSeen(true);
+    scene.debug.setLevel(3);
+    scene.debug.loadFen(fen);
+    const ok = scene.debug.playUserMove(45, 49); // 红车 a5 → e5 将军
+    return { ok, toast: scene.debug.toastInfo(), status: scene.debug.status() };
+  }, CHECK_GIVE_FEN);
+  console.log('将军提示:', JSON.stringify({ ok: checkGive.ok, toast: checkGive.toast.text, inCheck: checkGive.status.inCheck, turn: checkGive.status.turn }));
+  if (!checkGive.ok) errors.push('构造将军落子失败');
+  if (checkGive.toast.text !== '将军！') errors.push('我方将军对方未出现「将军！」提示: ' + JSON.stringify(checkGive.toast));
+  if (checkGive.status.inCheck !== true) errors.push('将军走后应处于被将状态（inCheck=true）: ' + JSON.stringify(checkGive.status));
+  await shot('09b-check-give');
+
   // (2) 悔棋之约二次确认：继续对局 → 棋局与 restarts 都不变；确认重开 → 手数归零且 restarts+1
   await page.evaluate(() => {
     const app = window.__APP__;
@@ -427,7 +444,7 @@ async function main() {
   console.log('悔棋之约二次确认:', JSON.stringify({ confirmType: honorConfirm.honor.confirmType, moveCount: honorConfirm.moveCount }));
   if (honorConfirm.honor.confirmType !== 'restart') errors.push('点悔棋应弹「落子无悔之约」二次确认: ' + JSON.stringify(honorConfirm.honor));
   if (honorConfirm.moveCount !== honorBase.moveCount) errors.push('二次确认弹出时不应改变手数');
-  await shot('09b-honor-confirm');
+  await shot('09c-honor-confirm');
   await tap(246, 420, 400); // 点「继续对局」
   const honorKeep = await page.evaluate(() => ({
     confirmType: window.__GAME__.scene.debug.honorInfo().confirmType,
@@ -463,13 +480,13 @@ async function main() {
   if (drawInfo.reasonTitle !== '三次重复局面') errors.push('三次重复局面原因文案缺失: ' + JSON.stringify(drawInfo.reasonTitle));
   const recordBtn = (drawInfo.buttons || []).find((b) => b.id === 'record');
   if (!recordBtn) errors.push('和棋结算缺少「本局棋谱」按钮: ' + JSON.stringify((drawInfo.buttons || []).map((b) => b.id)));
-  await shot('09c-result-draw-repetition');
+  await shot('09d-result-draw-repetition');
   if (recordBtn) await tap(recordBtn.rect.x + recordBtn.rect.w / 2, recordBtn.rect.y + recordBtn.rect.h / 2, 400);
   const recordInfo = await page.evaluate(() => window.__GAME__.scene.debug.recordInfo());
   console.log('本局棋谱:', JSON.stringify({ open: recordInfo.open, total: recordInfo.total, pages: recordInfo.pages, front: recordInfo.front }));
   if (!recordInfo.open) errors.push('点「本局棋谱」未打开棋谱面板: ' + JSON.stringify(recordInfo));
   if (recordInfo.total < 2) errors.push('棋谱面板应含逐手记录: ' + JSON.stringify(recordInfo));
-  await shot('09d-record-panel');
+  await shot('09e-record-panel');
   if (recordInfo.close) await tap(recordInfo.close.x + recordInfo.close.w / 2, recordInfo.close.y + recordInfo.close.h / 2, 300);
   const recordClosed = await page.evaluate(() => window.__GAME__.scene.debug.recordInfo().open);
   if (recordClosed) errors.push('点「收起棋谱」未关闭棋谱面板');
@@ -484,6 +501,21 @@ async function main() {
   }, INITIAL_FEN);
   console.log('和棋结算（自然限着）:', JSON.stringify({ kind: move50.kind, reasonTitle: move50.reasonTitle }));
   if (move50.reasonTitle !== '自然限着已满') errors.push('自然限着原因文案缺失: ' + JSON.stringify(move50.reasonTitle));
+
+  // (3b) 长将判负：真实长将 9 手触发，结算大字「长将判负」，负局按钮不应有「本局棋谱」
+  const longcheck = await page.evaluate((fen) => {
+    const scene = window.__GAME__.scene;
+    scene.debug.setLevel(3);
+    scene.debug.loadFen(fen);
+    const seq = [[45, 49], [4, 5], [49, 50], [5, 4], [50, 49], [4, 5], [49, 50], [5, 4], [50, 49]];
+    for (const [from, to] of seq) scene.debug.playUserMove(from, to);
+    const info = scene.debug.resultInfo();
+    return { kind: info.kind, reason: info.reason, reasonTitle: info.reasonTitle, reasonText: info.reasonText, buttons: (info.buttons || []).map((b) => b.id) };
+  }, CHECK_GIVE_FEN);
+  console.log('长将判负:', JSON.stringify(longcheck));
+  if (longcheck.reason !== 'longcheck' || longcheck.kind !== 'lose') errors.push('长将判负结算异常: ' + JSON.stringify(longcheck));
+  if (longcheck.reasonTitle !== '长将判负') errors.push('长将判负原因文案缺失: ' + JSON.stringify(longcheck.reasonTitle));
+  if ((longcheck.buttons || []).includes('record')) errors.push('长将判负（负局）不应出现「本局棋谱」按钮: ' + JSON.stringify(longcheck.buttons));
 
   // (4) 导出含 moves：走 2 手后结算，导出数据最近一局应带中文逐手棋谱
   const exported = await page.evaluate((fen) => {

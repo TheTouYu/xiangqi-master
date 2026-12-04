@@ -367,6 +367,22 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'result-longcheck', title: '结算 · 长将判负（真实长将 9 手触发：大字「长将判负」+ 规则说明；负局无棋谱入口）',
+    setup(app, game) {
+      app.progress.reset('all');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen('4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1');
+      // 红车 e/f 线连续将军 9 手（3 次重复）→ 长将判负：真实对局链路触发 finishGame('lose','longcheck')
+      const seq = [[45, 49], [4, 5], [49, 50], [5, 4], [50, 49], [4, 5], [49, 50], [5, 4], [50, 49]];
+      for (const [from, to] of seq) {
+        if (!scene.debug.playUserMove(from, to)) console.warn('longcheck move rejected', from, to);
+      }
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
+    },
+  },
+  {
     name: 'record-panel', title: '对局 · 本局棋谱面板（和棋结算逐手复盘，4 列 × 16 行翻页）',
     setup(app, game) {
       app.progress.reset('all');
