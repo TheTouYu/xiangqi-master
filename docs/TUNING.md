@@ -145,3 +145,39 @@
 - 本机是手机 proot（8 核但共享进程组、无沙箱）：连续高强度自对弈后会热限速（实测 1.8GHz→0.94GHz、nps 365k→60-130k），
   calibrate 的墙钟总时限与 L10 depth 断言对机器状态敏感。calibrate 墙钟门禁已按平台容差放宽到 120s（Lead 写域），
   终验由 Lead 串行执行（npm test → aibench → playoff → calibrate），最终数字以 Lead 终验为准。
+### v1.7-A 引擎修复（2026-12-05，无参数变更，configVersion 仍 4）
+
+**触发**：玩家上传真实对局（data/feedback.jsonl 第 2 行）暴露两处 AI 引擎缺陷（feedback F-20261205-01/02）：
+1) **第 10 阶「棋圣」光速被击败**（23 手被将死）：搜索根着法排序 bug 导致 L10 近乎随机走子。
+2) **L9 占优时走成长将判负**：搜索把长将重复一律当和棋 0，线上对局 reason=longcheck。
+
+**根因 1（src/ai/search.js）**：L10 的 `noise=0` 使 `exactRoot=false`；`rootIteration` 对 i>0 根着法只做 null-window，
+fail-low 返回的是上界且大量恰好等于根 alpha；旧 `results.sort((a,b)=>b.score-a.score || a.move-b.move)`
+用 move 编码打破并列，把只拿到上界的着法排到 PV 前；下一深度它被当首着全窗搜索而 fail-low，逐层污染根顺序，
+最终在并列上界里按编码选坏着。复现：红 1. 炮八平五 后 L10 黑走「炮2退1」(19→10, depth 7, nodes 518144)，
+与上传对局每一手黑棋精确一致。**修复**：根着法排序改为仅按 score 降序（V8 稳定排序保留上一深度顺序，PV 恒在并列组首位）。
+修复后同 nodeLimit=518144：1→20「马2进3」(-1)，与 exactRoot=true 最优一致；8 局面等深对拍修前 5/8 污染、修后 8/8 一致。
+
+**根因 2（src/ai/search.js）**：搜索路径重复检测一律返回 0（和棋），但 rules.detectDraw 规定「本轮循环内一方每步将军」→ 该方判负。
+**修复**：路径记录 pathCheck[j]（产生 path[j] 的着法是否将军）；重复命中时按 detectDraw 同语义：单方全将军 → 该方判负 ±(MATE-ply)，
+双方全将军/都不将军 → 0 和棋。线上 L9 局面（车1退1 前）：该着修前 score 0（送和），修后 -99/-200，引擎不再主动循环。
+
+**门禁实测（串行，手机 proot 热限速已冷却）**：
+- `npm test`：199/199 全绿（test/ai.test.js 39/39；新增根排序回归矩阵、长将重复对照、段位细分）。
+- `node tools/aibench.mjs`：PASS；move 变化 2/32（均为同分并列着法 p06/p31，仅稳定排序顺序；depth/nodes 无回归），基线已按冷却态重建。
+- `npm run calibrate`：PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67%、L6→L7 1-2、L7→L8 2-4（小样本观察）。
+- `npm run playoff`：PASS 20 局，新 13 / 旧 4 / 和 3 → 得分率 72.5%、决出胜率 76.5%；分阶 L6 75% / L7 63% / L8 88% / L9 38% / L10 100%。
+- 相邻阶确定性自对弈（persona.seed → deterministic；nodeLimit=timeMs*180；6 局轮流先后手）：L10 vs L9 5-0-1 / 6-0-0（无反转）；
+  L9 vs L8 随机开局 2-3-1（开局失衡放大）、均势开局 4-2（无系统性反转）。L8/L9 参数未动。
+- 重放上传 L10 两局：首手均由炮2退1 → 马2进3；后续不再等于旧随机着法（多数局面给出不同且分值更合理的着法）。
+
+**结论**：修复的是引擎缺陷而非调参，故不 bump configVersion；对外强度口径按「L10 修复后回到设计强度、L9 不再主动长将送负」。
+
+### v1.7-C 段位细分（2026-12-05，不改 LEVELS 参数，configVersion 仍 4）
+
+- 新增 constants（src/ai/levels.js）：`SEGMENT_RATING_OFFSET=[0,20,40]`、`SEGMENT_TIME_MULT=[0.92,1.0,1.08]`、
+  `SEGMENT_BLUNDER_MULT=[1.15,1.0,0.85]`、`SEGMENT_NOISE_MULT=[1.1,1.0,0.9]`、`SEGMENT_TIME_MS_MAX=3400`。
+- `persona.buildProfile(level,{segment})` / `strengthIndex(level,{segment})` 支持 I/II/III 三段：段位偏移在今日手风参数之后叠加，
+  最终仍由 clampRating 夹进本阶 band 且 < 下一阶下界（L1-L3 learn=null 也支持段位偏移）；L10 III 段最坏 2900×1.15×1.08=3601ms → 夹 3400ms，守住 <3500ms 门禁。
+- 强度索引样例（2026-12-03/local）：L1 1285/1305/1320、L4 1700/1720/1730、L10 2455/2475/2495；同阶 I≤II≤III 且 III<下一阶 I（24 种手风组合测试覆盖）。
+- 不改 LEVELS 的 depth/timeMs/blunder/noise/rating/band 基线，因此不 bump `LEVELS_CONFIG_VERSION`。

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-02",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T00:40:46+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "上传的对局比较轻松就完成了全部十个等级，但是每个等级的ai挑战通过的时间不合理，ai水平存在一定问题",
+  "summary": "AI 十阶难度曲线不稳：上传对局 L8 6负、L9/L10 光速通过（含 L9 长将判负），各阶挑战通过时间不合理",
+  "tags": [
+    "ai",
+    "balance"
+  ],
+  "severity": "high",
+  "status": "open",
+  "relatedTasks": [
+    "T-20261205-01"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "data/feedback.jsonl"
+    }
+  ],
+  "fingerprint": "ai十阶难度曲线不稳上传对局l86负l9/l10光速通过含l9长将判负各阶挑战通过时间不合理#ai"
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261205-02",
+  "title": "【P1】v1.7 战败复盘：结果页复盘入口 + 逐步回放 + 胜负手/军师指点",
+  "role": "lead",
+  "goal": "战败（含和棋/胜利）后可从结算页进入复盘：棋盘逐步回放、棋谱列表、红方视角评估曲线、胜负手标记、关键手军师指点；纯本地确定性、不新增搜索依赖（军师指点按需 worker）。",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/game/review.js",
+    "src/scenes/play.js",
+    "src/render/review-panel.js",
+    "tools/snapshot.mjs",
+    "test/app.test.js",
+    "test/ui.test.js",
+    "docs/CONTRACT.md"
+  ],
+  "acceptance": [
+    "buildReview 单测（评估曲线/胜负手排序）；复盘交互（上一步/下一步/跳胜负手/军师指点/关闭）；永久快照场景；浏览器 E2E；战败后入口可见"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261205-03"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-05T00:40:56+08:00",
+  "updatedAt": "2026-12-05T00:40:56+08:00",
+  "result": null
+}

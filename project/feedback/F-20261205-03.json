@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-03",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T00:40:46+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "战败后复盘功能",
+  "summary": "新需求：战败后复盘功能（逐步回放/胜负手标记/军师指点）",
+  "tags": [
+    "ux"
+  ],
+  "severity": "med",
+  "status": "open",
+  "relatedTasks": [
+    "T-20261205-02"
+  ],
+  "relatedRetros": [],
+  "evidence": [],
+  "fingerprint": "新需求战败后复盘功能逐步回放/胜负手标记/军师指点#ux"
+}

@@ -88,11 +88,20 @@
        浏览器 E2E 覆盖战报/推演/动效/特效/单局 1 件、aibench 0/32、`npm run verify` 全绿（契约 §16.7）。
     5) 未发布：8080 仍 v1.5.0；v1.6.0 构建 8000 预览待用户复核后 `npm run deploy`；批次 C 待决策点 2/3/5。
 
+11. **v1.7 已实施（v1.7.0 候选，待用户确认发布）**：
+    1) **AI 修复**：L10 根着法排序稳定化（fail-low 上界 + move 编码 tie-break 污染 PV 的 P0 bug，玩家 23 手被将死）；
+       搜索长将重复按 `rules.detectDraw` 判长将方负（L9 送负）；aibench 2/32 同分、calibrate/playoff PASS，L8/L9 参数未动。
+    2) **战败复盘**：结算「复盘本局」入口 + 22px 复盘棋盘 + 红方评估曲线 + 棋谱列表 + 胜负手 chips + 军师指点（worker 第 10 阶）；
+       `src/game/review.js` 纯函数、只读（契约 §17）。
+    3) **批次 C**：时间档 3 档（5+3/15+5/30+10，双方时间池/加秒/超时判负，契约 §18）；段位积分 progress v3
+       （每阶 I/II/III 三段 × 100 分、时间倍率、失败不降段、III 段打满解锁，契约 §19）；AI 子段强度夹在本阶 band 内。
+    4) **横屏 T-08 顺延**下个会话第一任务（竖屏基线不变，契约 §20 草案保留）。
+    5) 验收：199 测试 / 65 永久快照 / 浏览器 E2E 全绿 / verify 全绿；8080 仍 v1.6.0，发布需用户确认。
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 164 项，全绿（rules/ai/app/growth-view/ui/coach）
-node tools/snapshot.mjs --scenario all --dpr 2 # 53 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
+npm test                                      # 当前 199 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review）
+node tools/snapshot.mjs --scenario all --dpr 2 # 65 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
@@ -136,7 +145,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.6.0（批次 B）8000 预览复核 → 发布确认；随后开批次 C（先确认决策点 2/3/5）」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.7.0 发布确认（恢复 8080 服务/预览复核）→ T-08 横屏适配（批次 C 收尾）→ L6-L10 再校准（需 ≥20 局真实认真局）」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-01",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T00:40:45+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "最后一个级别的ai有重大bug，光速被击败",
+  "summary": "第10阶棋圣 AI 重大 bug：玩家 23 手光速被将死（根着法排序 bug 导致近乎随机走子）",
+  "tags": [
+    "ai"
+  ],
+  "severity": "high",
+  "status": "open",
+  "relatedTasks": [
+    "T-20261205-01"
+  ],
+  "relatedRetros": [],
+  "evidence": [
+    {
+      "path": "data/feedback.jsonl"
+    }
+  ],
+  "fingerprint": "第10阶棋圣ai重大bug玩家23手光速被将死根着法排序bug导致近乎随机走子#ai"
+}

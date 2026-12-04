@@ -3,6 +3,7 @@
 - 生效：v1.5 起（T-20261204-09）；关联 `docs/PLAYER-FEEDBACK-2026-12-04.md` §4 流程复盘、`AGENTS.md` §4。
 - v1.5-A 落地 40 个永久快照场景；v1.5-B（T-20261204-03/04/05）新增 13 个场景（战报 7 + 军师推演 3 + 收藏/结算/下一件 3），共 53 个。
   原标注「批次 B T-04 待做」的播报/特效项已在 v1.5-B 升级并回填本表。
+- v1.7 新增 12 个场景（时间档 5 + 段位/结算 3 + 战败复盘 4），共 65 个；时间档/子段/复盘均由 Lead 在 T-20261205-02 与批次 C 落地，快照与 E2E 断言回填本表。
 - 目的：**玩家可感知的瞬时状态必须有永久快照场景 + 汇报贴图**。
   逻辑测试/浏览器 E2E 全绿 ≠ 玩家看得见、看得懂；没有截图证据的功能视为未验收。
 - 场景名 = `tools/snapshot.mjs --scenario <name>` 的 `name`，也是截图文件名 `shots/<name>.png`。场景名冻结，不改名。
@@ -18,7 +19,7 @@
 | 和棋（三次重复） | `result-draw-repetition` + `battle-draw` | **v1.5-B**：真实和棋时先播报战报「和棋」+ 原因小字（三次重复局面/自然限着已满）；结算大字原因 + 规则说明 + 「本局棋谱」入口 | `shots/result-draw-repetition.png` / `shots/battle-draw.png` | 场景存在；battle 播报和棋原因单测；棋谱面板/导出 moves 断言 |
 | 和棋（自然限着） | `result-draw-move50` | 结算大字原因「自然限着已满」+ 「本局棋谱」入口 | `shots/result-draw-move50.png` | 同上；构造 60 回合局面单测 |
 | 长将判负 | `result-longcheck` | 负局结算大字「长将判负」+ 规则说明；长将为负局，无「本局棋谱」按钮（棋谱入口仅和棋） | `shots/result-longcheck.png` | 实战长将回归测试（3 次重复 + historyChecks）；结算尾行不与难度票标题重叠 |
-| 超时（预留视觉） | `battle-timeout` | 战报大字「超时」+「时间用尽 · 本局判负」（时间档系统批次 C 接入真实判负，本场景为视觉预留与模板门禁） | `shots/battle-timeout.png` | 场景存在；battleTemplate('timeout') 非空单测 |
+| 超时（真实判负，v1.7） | `battle-timeout` + `result-timeout` | v1.7-B 起时间档真实接入：某方时间池耗尽 → 立即结算「超时判负」；战报大字「超时」+ 时间用尽说明；结算卡原因行同步 | `shots/battle-timeout.png` / `shots/result-timeout.png` | 场景存在；tickClock 耗尽触发 finishGame('timeout') 单测；E2E 真实触发超时 |
 | 减弱动态效果 | `battle-mate-reduced` | 设置「对局动效」关闭后：战报大字只做淡入、无屏幕抖动、粒子减量；battleInfo().shake = {0,0,0} | `shots/battle-mate-reduced.png` | 场景存在；reduced 时 shake 恒 0 单测（test/ui.test.js） |
 | 军师推演 · ① | `forecast-step1` | 棋盘上我方第 1 步：金色实线粗箭头 + 起点环 + 终点准星 + 序号①；底部面板只剩结论/棋理/重播/收起 | `shots/forecast-step1.png` | 场景存在；forecastInfo().reveal=1 / steps=3 单测 |
 | 军师推演 · ② | `forecast-step2` | 第 2 步对方应手：冷银蓝虚线 + 序号②（前 2 步点亮） | `shots/forecast-step2.png` | 场景存在；步数与侧别单测 |
@@ -33,6 +34,18 @@
 | 装备态 · 收藏（皮肤+头像框） | `collection-skins-frames` | 收藏页棋盘/棋子/头像框三分类完整；已装备项有「已装备 · 对局可见」标注 | `shots/collection-skins-frames.png` | 场景存在；收藏数据渲染单测 |
 | 装备态 · 主菜单印章 | `menu-frame` | 主菜单印章外圈按已装备头像框绘制 | `shots/menu-frame.png` | 场景存在；菜单使用 `equipped.frame` 单测 |
 | 装备态 · 棋力档案印章 | `collection-profile-frame` | 棋力档案称号卡印章外圈按已装备头像框绘制 | `shots/collection-profile-frame.png` | 场景存在；档案使用 `equipped.frame` 单测 |
+
+| 时间档 · 快棋 | `time-fast` | HUD 底部副标题「快棋 5+3」；双方卡右侧倒计时 05:00 + 「+3s」小字；当前行棋方高亮 | `shots/time-fast.png` | 场景存在；timeInfo().control.main=300/inc=3 单测 |
+| 时间档 · 标准 | `time-standard` | 15+5；HUD 双方 15:00 + 「+5s」 | `shots/time-standard.png` | 同上（900/5） |
+| 时间档 · 长考 | `time-long` | 30+10；HUD 双方 30:00 + 「+10s」 | `shots/time-long.png` | 同上（1800/10） |
+| 低时间告警 | `time-low` | 当前行棋方 ≤30s 橙色呼吸、≤10s 红色放大；不遮挡对方时钟/棋手名 | `shots/time-low.png` | 场景存在；setClock + hudInfo().clockLow 单测 |
+| 段位积分 · 结算 | `result-points` | 结算卡「段位 II 56/100 · +156」行（左棋力/右段位）；段位推进/通关横幅优先级正确 | `shots/result-points.png` | 场景存在；resultInfo().points 单测（before/after/gained/segment） |
+| 段位通关 · 解锁下一阶 | `result-clear` | 横幅优先展示「通关 · 解锁第 N 阶 · 棋士名」；挑战下一阶按钮出现 | `shots/result-clear.png` | 场景存在；clear3 解锁路径单测 + E2E |
+| 选关页 · 三段进度 | `levels-segments` | 每阶 3 小段进度条 + 当前段 I/II/III + points/300；时间档倍率提示（快 ×1.3 / 标 ×1.0 / 长 ×0.75）；锁定阶显示解锁条件 | `shots/levels-segments.png` | 场景存在；segmentInfo/segment 单测 |
+| 战败复盘 · 打开 | `review-open` | 深色木纹面板：标题「复盘 · 第 N 阶 · 棋士」+ 结果副标题；22px 复盘棋盘；红方视角评估曲线；棋谱列表；胜负手 chips；上一步/下一步/关闭 | `shots/review-open.png` | 场景存在；buildReview 曲线/胜负手单测；play.debug.reviewInfo |
+| 战败复盘 · 逐步回放 | `review-step` | 当前步棋谱行金底高亮 + 棋盘最后一步金框/起点环 + 曲线当前步竖线 | `shots/review-step.png` | 同上；setReviewStep 边界单测 |
+| 战败复盘 · 胜负手 | `review-key-moment` | 「第 1 手 · 败着」chip 选中暖红底；点 chip 跳到对应 ply | `shots/review-key-moment.png` | 同上；E2E 真实点 chip 跳转 |
+| 战败复盘 · 军师指点 | `review-hint` | 玩家手显示「军师指点」按钮；worker 返回后棋盘金色箭头 + 建议着法文案；loading 显示「军师推演中…」 | `shots/review-hint.png` | 同上；E2E 真实 worker 返回 hint |
 
 ## 2. 流程规则（必须执行）
 
@@ -62,6 +75,11 @@ npm run feedback-report                        # 或 --file data/feedback-previe
 node tools/snapshot.mjs --scenario battle-check-give,battle-check-take,battle-capture,battle-mate,battle-draw,battle-timeout,battle-mate-reduced --dpr 2
 node tools/snapshot.mjs --scenario forecast-step1,forecast-step2,forecast-step3 --dpr 2
 node tools/snapshot.mjs --scenario collection-effects,collection-next-cosmetic,result-unlock-next --dpr 2
+
+# v1.7 批次 C + 战败复盘
+node tools/snapshot.mjs --scenario time-fast,time-standard,time-long,time-low,result-timeout --dpr 2
+node tools/snapshot.mjs --scenario result-points,result-clear,levels-segments --dpr 2
+node tools/snapshot.mjs --scenario review-open,review-step,review-key-moment,review-hint --dpr 2
 ```
 
 - 截图统一落 `shots/`；缺图 = 未验收。

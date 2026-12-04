@@ -732,3 +732,243 @@ export function drawForecastLayer(ctx, opts = {}) -> { title, drawn: number } | 
 - 真浏览器 E2E：提示 → 推演层 3 步 → 重播 → 收起；将军/被将战报大字；设置关动效后 `battleInfo().reduced === true` 且 shake 为 0；
   收藏装备特效后 `effectInfo().applied` 变化；零 console 错误。
 - `docs/EXPERIENCE-ACCEPTANCE.md` 更新对应行（播报/推演/特效皮肤），`npm run verify` 全绿。
+---
+
+## 17. v1.7-A 增量契约：战败复盘（复盘子系统，向后兼容）
+
+> 主题：玩家对局结束后（尤其战败）可进入「复盘」：棋盘逐步回放、棋谱列表、红方视角评估曲线、胜负手标记、当前手军师指点。
+> 红线：复盘只读本局已产生的数据 + 公开评估函数，不改变对局、AI 强度、解锁与可见信息量；不联网、不读 DOM/存储。
+> 本节为增量接口，§1-§16 不变。
+
+### 17.1 纯函数 src/game/review.js（Lead）
+
+```js
+export const REVIEW_KEY_MOMENT_MIN_DELTA = 120; // 厘兵
+export const REVIEW_MAX_KEY_MOMENTS = 3;
+export const REVIEW_MAX_PLIES = 400;
+export function buildReview(input) -> ReviewModel | null
+// input: {
+//   moves: [{ side: 'red'|'black', from: number, to: number, notation: string, captured: number, check: boolean }],
+//   result?: { kind: 'win'|'lose'|'draw', reason: string },
+//   levelId?: number, levelName?: string, timeControl?: string,
+// }
+// ReviewModel: {
+//   plies: [{ index, side, from, to, notation, captured, check, eval }],
+//   curve: number[],                 // 红方视角厘兵；长度 = plies.length + 1（含初始局面）
+//   keyMoments: [{ ply, side, notation, kind: 'blunder'|'miss'|'mate', delta, label }],
+//   summary: { finalEval, worstPly, blunderCount },
+//   meta: { levelId, levelName, timeControl, result },
+// }
+```
+
+- 重放：从 `rules.createPosition()` 起逐步 `applyMove`；任一步非法 → 返回 null（不编造），超过 400 手返回 null。
+- 评估：每步后用 `ai/index.js` 公开的 `evaluate(pos)`（行棋方视角）换算红方视角 `evalRed = evaluate(pos) * (pos.turn === 'red' ? 1 : -1)`，四舍五入并夹在 ±2000；`curve[0]` 为初始局面。
+- keyMoments：对红方（玩家）每一步算 `delta = curve[i-1] - curve[i]`（正 = 玩家让红方变差）；过滤 delta ≥ 120，按 delta 降序取前 3，再按 ply 升序输出；`delta >= 400` → blunder，否则 miss；label = `第 N 手 · 败着` / `第 N 手 · 失着`；若终局玩家被将死/困毙，追加/替换最后一手为 kind='mate'（每项唯一 ply，最多 3 项）。
+- 纯函数、确定性、无 Math.random、无 DOM/存储；异常输入不抛。
+
+### 17.2 渲染 src/render/review-panel.js（ui-dev，新文件）
+
+冻结导出：
+
+```js
+export const REVIEW_PANEL = Object.freeze({ x: 16, y: 44, w: 328, h: 552 });
+export function reviewLayout() -> { panel, board: {x,y,cell}, curve: {x,y,w,h}, buttons: {prev,next,close,hint}, moveList: {x,y,w,rows}, chipsY }
+export function reviewButtonRects(model) -> { prev, next, close, hint }   // hint 仅当当前步是玩家手
+export function drawReviewPanel(ctx, model) -> { panel, board, curve, buttons, hint } | null
+```
+
+- model：`{ view, review, step, pos, lastMove, hint, hintLoading, reduced, title, subtitle }`；`step` ∈ 0..plies.length（0=初始局面）；`pos` 为 step 后局面；`hint` = `{ from, to, notation, text } | null`。
+- 视觉：深色木质面板 + 金色描边；顶部 `复盘 · 第 N 阶 · 棋士名` + 结果副标题（如 `负 · 将死 · 23 手`）；
+  棋盘 22px 格（198×220）用 `render/board.js` + `render/pieces.js` 现有绘制（不改 frame.js），最后一步金框 + 起点环；hint 金色箭头 + 准星；
+  评估曲线高 34px：中轴 + 红方视角曲线（红优金 / 红劣青）+ 当前步竖线 + 胜负手红点；
+  棋谱列表显示当前步附近（±3 手）并对当前步高亮；胜负手 chips 横向最多 3 个（如 `第 23 手 · 败着`），选中高亮；
+  底部按钮：`‹ 上一步` / `下一步 ›` / `军师指点`（仅玩家手，loading 时 `军师推演中…`）/ `关闭`；
+  360×640 不溢出；纯函数拿不到 canvas 时不抛。
+
+### 17.3 play.js 入口与状态（Lead）
+
+- 结算面板内新增「复盘本局」入口胶囊（所有结果可复盘；`REVIEW_ENTRY = { x: 236, y: 116, w: 92, h: 28 }`，绘制在结算卡内右上角，不占用现有底部按钮）。
+- 状态：`reviewOpen` / `reviewStep` / `reviewHint` / `reviewHintLoading` / `reviewModel` / `reviewMoves`；打开时冻结 `reviewMoves = moveLog.map(...)`，惰性 `buildReview` 一次并缓存；关闭清空。
+- 交互：上一步/下一步；点胜负手 chip 跳到该 ply；点军师指点先查缓存，未命中调 `app.ai.coach(posBefore, { keys: keysUntil(ply-1), ply: ply-1 })`（worker，最多一次/手，失败显示「军师暂未看透这手」不阻塞）；复盘不改变对局/进度/存档。
+- `play.debug` 增量（快照/E2E 确定性）：
+  ```js
+  reviewInfo() -> { open, step, total, keyMoments:[{ply,kind,label,delta}], curve:[...], notation,
+                    hint:{from,to,notation,text}|null, hintLoading, entryRect, buttons:{prev,next,close,hint} }
+  openReview() / closeReview() / setReviewStep(n) / reviewJump(ply) / setReviewHint(hint|null)
+  ```
+- 复盘只读红线：不改变 `result`、进度、解锁、存档；关闭后状态归零。
+
+### 17.4 复盘验收
+
+- `npm test`：buildReview 单测（合法/非法输入、curve 长度与首值、胜负手阈值/排序/去重、确定性）；play 集成（入口、步进边界、跳转、关闭、setReviewHint 摆拍）。
+- 永久快照（名称冻结）：`review-open`（负局初始复盘）、`review-step`（第 3 手 + 曲�线）、`review-key-moment`（败着手 + chip 高亮）、`review-hint`（注入 lesson 箭头与文案）。
+- 真浏览器 E2E：负局结算 → 复盘 → 上一步/下一步 → 跳胜负手 → 军师指点（等待 worker）→ 关闭；零 console 错误。
+
+---
+
+## 18. v1.7-B 增量契约：标准时间限制 3 档（向后兼容）
+
+> 主题：对 AI 对局支持 3 档标准时间控制 + 双方独立时间池 + 走子加秒 + 超时判负；HUD 双方时钟。
+> 决策默认值（按 docs/PLAYER-FEEDBACK-2026-12-04.md §6 建议）：5+3 / 15+5 / 30+10；旧档默认「标准」。
+
+### 18.1 src/config.js（Lead）
+
+```js
+export const TIME_CONTROLS = Object.freeze([
+  { id: 'fast', name: '快棋', short: '快', main: 300, inc: 3 },
+  { id: 'standard', name: '标准', short: '标', main: 900, inc: 5 },
+  { id: 'long', name: '长考', short: '长', main: 1800, inc: 10 },
+]);
+export const DEFAULT_TIME_CONTROL = 'standard';
+export function timeControlById(id) -> control   // 非法回退 standard
+```
+
+### 18.2 设置 v4（src/game/settings.js，Lead）
+
+- KEY 升 `settings.v4`，迁移 v3/v2/v1；新增 `timeControl`（默认 'standard'，sanitize 回退）；`getter timeControl`、`setTimeControl(id) -> id`。
+- 其它字段与默认值不变。
+
+### 18.3 play.js 时间池（Lead）
+
+- 对局状态：`clock = { red: { main, inc, initial }, black: { main, inc, initial } }`，由 `timeControlById(app.match && app.match.timeControl || settings.timeControl)` 初始化（`app.startMatch(levelId, { timeControl })` 可覆盖）。
+- 倒计时：仅在「轮到该方且非 confirm/over」时按 dt 扣该方 main；AI 思考期间扣黑方；`main <= 0` → `finishGame(该方红?lose:win, 'timeout')`。
+- 加秒：每步合法走子后 `mover.main += inc`（次数可超初始，正常规则）。
+- 记录：`recordMatch({ timeControl, seconds: 双方已用主时间之和, tcPlan: {main, inc} })`；matchHistory 每项新增 `tc`（'fast'|'standard'|'long'）与 `s` 不变。
+- 结算：`RESULT_REASONS.timeout = { title: '超时判负', text: '时间用尽 · 本局判负' }`；战报 kind 'timeout' 复用。
+- HUD：双方各自时钟（`mm:ss`），当前行棋方高亮 + 低时间（≤30s）红字呼吸、≤10s 数字放大；+inc 小字。
+- 规则：复盘/悔棋不返还时间；重开重置时间池；切后台浏览器 rAF 暂停 → 时间自然暂停（不做额外暂停 UI）。
+- 关卡选择页（ui-dev）：顶部 3 档切换（快棋/标准/长考，当前档高亮并显示 `5分+3秒` 等），点击后 `app.startMatch(levelId)` 使用所选档；设置页可选默认档。
+- `play.debug` 增量：`timeInfo() -> { control:{id,name,main,inc}, red:{main,inc}, black:{main,inc}, active, lowSide }`；`setClock(redMain, blackMain)`；`setTimeControl(id)`。
+
+### 18.4 验收
+
+- 单测：档位映射/默认值/旧档迁移；加秒、超时判负、秒数记录；`timeControl` 持久化。
+- 永久快照：`time-fast` / `time-standard` / `time-long`（HUD 三档）、`time-low`（低时间告警）、`result-timeout`。
+- 浏览器 E2E：选快棋 → 开局 → `setClock(1, 999)` 后等超时 → 结算超时判负；刷新后设置仍为所选档。
+
+---
+
+## 19. v1.7-C 增量契约：AI 挡位细分 + 段位积分（progress v3，向后兼容）
+
+> 主题：每阶拆 3 段（I/II/III），胜利按时间档倍率得分，推进段位；快棋升得快、长考慢；失败扣进度不降段；解锁下一阶 = 本阶 III 段打满并在 III 段击败。
+> 子段强度在本阶硬评分带内（沿用 §13 硬边界），不越阶、不动态放水。
+
+### 19.1 数据 progress v3（src/game/progress.js，Lead）
+
+- SCHEMA 升 3；新增 `levelPoints: number[11]`（0..300，索引 1..10）与 `levelCleared: { [id]: true }`；旧档迁移：`wins[id] > 0` → points=300 & cleared=true，否则 points=0；`unlocked` 保留。
+- API 增量：
+  ```js
+  levelPoints(id) -> number          // 0..300
+  segment(id) -> 1|2|3               // floor(points/100)+1，300 仍为 3
+  segmentInfo(id) -> { points, segment, segPoints, cleared, nextAt }
+  clearedCount()                      // 改为基于 levelCleared（迁移后与旧行为一致）
+  ```
+- `recordMatch(record)` 增量字段 `timeControl`：
+  - 时间倍率 `TIME_POINT_MULT = { fast: 1.3, standard: 1.0, long: 0.75 }`；
+  - 对手强度系数 `strengthFactor = clamp(1 + (level.rating - playerRatingBefore) / 1000, 0.8, 1.2)`（playerRatingBefore 用 recordMatch 前的 player.rating）；
+  - 胜：`gain = round(100 * mult * strengthFactor)`（最少 1）；`before = levelPoints`；points = min(300, points + gain)；
+  - 负：`points = max(segStart, points - 20)`（segStart = (segment-1)*100，不降段）；和棋不变；
+  - 解锁：若 `before` 的 segment === 3 且 points 达到 300 → `levelCleared[id]=true`，并按原逻辑解锁 `min(10, id+1)`；
+  - 返回增量：`{ pointsGained, segmentBefore, segmentAfter, levelCleared, unlockedLevel }`（旧字段保留）；
+  - matchHistory 每项新增 `pts`（本局得分，负局为负）与 `tc`。
+- 兼容：`wins/losses/bestMoves/clearedLevels` 等旧字段/API 保留；称号/成就/外观条件中的 clearedCount 语义不变。
+- `buildSnapshot` / `exportData` 增加 `levelPoints` / `levelCleared`（导出兼容）。
+
+### 19.2 AI 子段（src/ai/levels.js / persona.js，ai-dev）
+
+- `buildProfile(level, { segment })` 接受 `segment` ∈ 1|2|3（缺省 1），返回增量：
+  - `ratingOffset` 增加段位偏移 `SEGMENT_RATING_OFFSET = [0, 20, 40]`（先加成长偏移，再 `clampRating` 夹进本阶 band；绝不越过下一阶下界）；
+  - 参数微调（保持本阶 band 内、确定性）：`timeMs` × [0.92, 1.0, 1.08]（L10 III 段仍须 < 3500ms 单步门禁）、`blunder` × [1.15, 1.0, 0.85]、`noise` × [1.1, 1.0, 0.9]；depth 不变；L1-L3 无 learn 也允许段位偏移（ratingOffset 仅展示/强度索引用途，不改新手强度下限）。
+  - `profile.segment` = 归一化后的 1|2|3；`strengthIndex` 断言：同阶 I ≤ II ≤ III，且 III < 下一阶 I。
+- app.aiProfile(levelId, { segment }) 透传；play.js 用 `app.progress.segment(levelId)` 传入。
+
+### 19.3 选关页与结算 UI（ui-dev + Lead）
+
+- 选关页（ui-dev）：每阶显示 3 小段进度条 + 当前段罗马数字 + `points/300`；锁定阶显示「通关第 N 阶解锁」；顶部/底部提示时间档倍率（快 ×1.3 / 标 ×1.0 / 长 ×0.75）。
+- 结算（Lead play.js）：加分行（`+130 分 · 快棋 ×1.3`）、段位推进提示（`晋升 二级棋士 II` / `再赢一局升段`）、解锁下一阶条件提示；`resultInfo()`/`resultExt.points` 暴露。
+- `play.debug` 增量：`pointsInfo() -> { before, after, gained, segment, segmentBefore, cleared, nextAt }`。
+
+### 19.4 验收
+
+- 单测：旧档迁移（已通关→300/cleared、未通关→0）；快棋 130 升段、标准 100 升段、长考 75 需两胜；失败扣 20 不降段；III 段满 300 才解锁下一阶；AI 硬边界不破（test/ai.test.js）。
+- 永久快照：`levels-segments`（选关页三段进度）、`result-points`（结算加分/升段）、`result-unlock`（解锁提示）。
+- 浏览器 E2E：旧档迁移后选关页段位正确；快棋胜一局后段位推进与结算一致。
+
+---
+
+## 20. v1.7-D 增量契约：横屏对局适配（先覆盖对局场景，向后兼容）
+
+> 主题：横屏（innerWidth > innerHeight）时对局场景切 640×360 布局：棋盘居左、右侧信息栏；方向切换自动重排；竖屏 360×640 基线不回归。
+> 本期范围：只做对局场景（含结算弹层）；菜单/选关/收藏维持竖屏（横屏下居中留边，不报错）。
+
+### 20.1 src/config.js 布局工厂（Lead）
+
+```js
+export const VIEW_LANDSCAPE = { width: 640, height: 360 };
+export const BOARD_LANDSCAPE = { x: 18, y: 18, cell: 32, cols: 9, rows: 10, width: 288, height: 320, pieceRadius: 14 };
+export const LAYOUT_LANDSCAPE = {
+  hud:     { x: 330, y: 8,   w: 298, h: 112 },  // 双方棋士卡 + 时钟
+  board:   { x: 10, y: 12,  w: 304, h: 336 },  // 棋盘外框
+  info:    { x: 330, y: 126, w: 298, h: 88 },  // 棋谱
+  actions: { x0: 330, y: 222, h: 36, w: 68, gap: 8 },
+  footer:  { x: 330, y: 334, w: 298, h: 20 },
+};
+export function layoutFor(landscape) -> { landscape, VIEW, BOARD, LAYOUT, squarePoint, pointSquare, actionRect }
+// 竖屏返回值与现有 VIEW/BOARD/LAYOUT 完全一致（像素级基线不变）。
+```
+
+### 20.2 应用与场景（Lead：app.js/play.js；ui-dev：frame.js）
+
+- main.js：`fitCanvas` 按 `app.view` + 方向计算 CSS 尺寸；横屏时 canvas CSS 填满屏幕；方向变化时调用 `app.applyOrientation()`。
+- app.js：`app.applyOrientation()` 根据 `window.innerWidth/innerHeight` 决定对局场景方向：在 play 场景时 `game.resize(640,360)` 并更新 `app.view`；回到其他场景恢复 360×640。`app.view` 仍为当前逻辑视口。
+- play.js：所有绘制/命中改为消费 `playLayout()`（按 `app.view` 返回 layoutFor）；结算/弹层坐标按 640×360 提供横屏版本（同屏不溢出）。frame.js：`createFrameRenderer(game, opts?)` 可选传入 layout（BOARD/LAYOUT），缺省沿用 `config.BOARD`（竖屏零变化）。
+- `play.debug` 增量：`layoutInfo() -> { landscape, view, board:{x,y,cell}, hud:{...}, actions:[rect...] }`。
+
+### 20.3 验收
+
+- 单测：layoutFor(false) 与现有常量逐字段一致；layoutFor(true) 尺寸合法、无重叠；actionRect 横屏 4 按钮不越界。
+- 永久快照：`landscape-play`（640×360 对局开局）、`landscape-play-check`（将军/战报横屏）、`landscape-result`（横屏结算）。
+- 浏览器 E2E：在 640×360 视口打开对局（`?orientation=landscape` 或 Playwright viewport 640×360），棋盘/时钟/按钮可见且点击命中正确；切回竖屏无报错、基线不变。
+
+---
+
+## 21. v1.7 版本
+
+- 版本号 1.7.0；`src/version.js`（若存在）与 build.json 同步；发布仍按 §13.5/部署红线执行。
+
+
+---
+
+## 22. v1.7 实现记录（Lead 集成，回填契约）
+
+### 22.1 战败复盘（§17 实际落地）
+
+- play.js：结算面板右上「复盘本局」入口 `REVIEW_ENTRY = {x:236, y:116, w:92, h:28}`；**有棋谱才显示/可点**（调试空局不显示）；`mode==='over'` 时优先拦截复盘点击。
+- 状态/交互：`reviewOpen/reviewStep/reviewHint/reviewHintLoading/reviewHintCache`；上一步/下一步、胜负手 chip 跳转、军师指点（worker coach，按 ply 缓存）、关闭（面板外点击 / Escape / 关闭按钮）；复盘只读，不改变对局、进度、解锁与存档。
+- `play.debug`（实际）：`reviewInfo()`（open/step/total/modelValid/keyMoments/curve/notation/lastMove/hint/hintLoading/entryRect/panel/buttons）、`openReview()/closeReview()/setReviewStep(n)/reviewJump(ply)/setReviewHint(hint|null)`。
+- `resultInfo()` 增量：`reviewAvailable` / `reviewEntry`。
+- 渲染 model 增量：`game`（复盘棋盘读取已装备外观；缺省默认外观）。
+
+### 22.2 时间档（§18 实际落地）
+
+- `app.startMatch(levelId, { timeControl })`（缺省用 settings.timeControl）；play 以 `app.match.timeControl` 或 settings 初始化；`timeControlById` 非法回退标准。
+- clock：`{ main, inc, initial, used }`；对局进行中只扣当前行棋方（confirm/结算暂停），走子后给走子方加秒；耗尽 → `finishGame(对侧胜,'timeout')`；`result.seconds = 双方 used 之和`；matchHistory 每项 `tc`。
+- `RESULT_REASONS.timeout`；HUD 副标题显示「快棋 5+3」；低时间 ≤30s 橙呼吸、≤10s 红放大；玩家卡内 `+Ns` 小字。
+- `play.debug`：`timeInfo()` / `setClock(redMain, blackMain)` / `setTimeControl(id)`；`hudInfo()` 增量 `clockRedMain/clockBlackMain/clockLow/timeControl/timeControlName/timeMain/timeInc`；`resultInfo()` 增量 `timeControl/timeControlName/clockRed/clockBlack`。
+- settings v4：KEY=`settings.v4`，`timeControl` 默认 `standard`，旧档（v1-v3）自动迁移。
+
+### 22.3 段位积分（§19 实际落地）
+
+- progress v3：KEY=`progress.v3`、SCHEMA=3；新增 `levelPoints[11]`（0..300）与 `levelCleared`；旧档（schema<3）赢过即 300/cleared，`unlocked` 保留。
+- API：`levelPoints(id)` / `segment(id)` / `segmentInfo(id)` / `levelPointsMap()` / `levelClearedMap()`；`recordMatch` 返回增量 `points:{before,after,gained,segmentBefore,segmentAfter,cleared,clearedNow,nextAt,max}` 与 `levelCleared`；matchHistory 每项 `pts`；exportData 增量 `levelPoints/levelCleared`。
+- 得分：`100 × 时间倍率(fast 1.3 / standard 1.0 / long 0.75) × 强度系数`，强度系数 = clamp(1 + (对手 rating - 赛前玩家 rating)/1000, 0.8, 1.2)，至少 1 分、上限 300；负局扣 20 且不低于本段起点（不降段）；和棋不变；**解锁下一阶 = 本局开始前处于 III 段且本局后到达 300**。
+- `recordWin(id)`（测试/造档便捷）：直接通关（300/cleared/解锁下一阶），并补一次成就/外观评估（因为强制通关发生在 recordMatch 评估之后）。
+- 棋士画像（首次击败）仍按 `wins` 判定，与 `cleared` 区分：unseen masters / markAllSeen / 时间线已改；exportData.clearedLevels 仍为通关列表。
+- play：结算卡「棋力…」行右侧显示「段位 X pp/100 · ±分」；通关/升段横幅优先于普通胜场；`debug.pointsInfo()`。
+- 选关页（ui-dev）：`levelsInfo()` / `timeControlInfo()` / `setTimeControl(id)` / `timeBarRect(i)` / `segmentBarRect(levelId,k)`（详见 src/scenes/levels.js）。
+
+### 22.4 横屏（§20）本期未实施（顺延）
+
+- 原因：play.js 为竖屏硬编码布局，完整横屏需要对局场景全量布局参数化 + frame.js 布局注入 + 应用方向切换 + 结算弹层适配；工作量独立且需单独验收。
+- 决策点 5 已定「先对局」；`layoutFor / BOARD_LANDSCAPE / LAYOUT_LANDSCAPE` 尚未落地，竖屏 360×640 基线保持不变。
+- T-08 顺延为下个会话第一任务（见 HANDOFF.md / project/state.json）。
