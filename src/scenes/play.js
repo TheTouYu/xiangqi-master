@@ -411,7 +411,9 @@ export function createPlayScene(game) {
     selected = -1;
     targets = [];
     historyKeys.push(positionKey(pos));
-    const givesCheck = isInCheck(pos, opposite(pos.turn));
+    // v1.5-A 修复：applyMove 后 pos.turn 已是「被将方」，原来的 opposite(pos.turn) 指向走子方，
+    // 合法着法下恒为 false —— 导致将军 toast/音效/棋谱「!」/长将判负（historyChecks）全链路失效。
+    const givesCheck = isInCheck(pos, pos.turn);
     historyChecks.push(givesCheck);
     moveLog.push({ side: moverSide, notation, check: givesCheck, from, to, captured });
     coach = null;
@@ -430,7 +432,7 @@ export function createPlayScene(game) {
     frame.notify(captured ? 'capture' : 'move', { from, to, sq: to, piece: captured || movingPiece });
     app.audio.play(captured ? 'capture' : 'move');
     if (givesCheck) {
-      frame.notify('check', { side: opposite(pos.turn) });
+      frame.notify('check', { side: pos.turn });
       app.audio.play('check');
       say('将军！', 1.4);
     }

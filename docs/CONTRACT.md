@@ -580,3 +580,10 @@ play.debug = {
   `computePhase` 保持 ply 优先、子力兜底。
 - `play.js → ai-controller.coach(pos,{keys,ply}) → worker coach 消息 → analyzeHint(pos,{keys,ply})` 透传 `ply = moveLog.length`。
 - 测试断言：`test/coach.test.js` 覆盖 phase 文案与 ply 透传；不改变难度/搜索参数。
+
+### 15.8 修复记录（v1.5-A 附带）
+
+- **将军/长将接线修复**：commitMove 在 applyMove 后用 isInCheck(pos, opposite(pos.turn)) 判将军，方向错误（合法着法下恒 false），
+  导致 v1.0 起「将军！」提示/音效、棋谱「!」标记、historyChecks → 长将判负全链路失效。已改为 isInCheck(pos, pos.turn)，
+  并把 frame.notify(check, { side: pos.turn }) 指向被将方；新增 test/app.test.js 回归（将军提示/checkSide + 长将判负真实触发）。
+  规则引擎未改（detectDraw 纯函数早已覆盖），只修通对局接线；AI 强度/默认着法不受影响。

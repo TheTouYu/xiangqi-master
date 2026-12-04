@@ -980,3 +980,32 @@ test('v1.5-A 重复局面：第二次出现给提示，第三次判和', async (
   assert.equal(info.kind, 'draw');
   assert.equal(info.reason, 'repetition');
 });
+
+test('v1.5-A 将军接线修复：走子将军触发提示/checkSide，长将判负真正生效', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.match = { levelId: 3 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  // 红车 a5→e5 将军黑将 e10（红帅在 d1，避免将帅照面）
+  scene.debug.loadFen('4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1');
+  assert.equal(scene.debug.playUserMove(45, 49), true, '车九平五应合法');
+  assert.equal(scene.debug.toastInfo().text, '将军！', '走子将军应触发「将军！」提示');
+  assert.equal(scene.debug.model().checkSide, 'black', 'checkSide 应指向被将方');
+  assert.equal(scene.debug.status().inCheck, true, '黑方应被将军');
+
+  // 长将判负：红车在 e/f 两线连续将军，黑将 e10/f10 来回躲，第 3 次重复局面按规则判红负。
+  // 修复前 historyChecks 恒为 false，detectDraw 的长将分支在真实对局中永不触发。
+  scene.debug.loadFen('4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1');
+  const loop = [[45, 49], [4, 5], [49, 50], [5, 4], [50, 49], [4, 5], [49, 50], [5, 4], [50, 49]];
+  let info = null;
+  for (const [from, to] of loop) {
+    assert.equal(scene.debug.playUserMove(from, to), true, '长将循环着法应合法 ' + from + '->' + to);
+    info = scene.debug.resultInfo();
+    if (info.kind) break;
+  }
+  assert.equal(info.kind, 'lose', '长将方判负');
+  assert.equal(info.reason, 'longcheck');
+  assert.equal(info.reasonTitle, '长将判负');
+});
