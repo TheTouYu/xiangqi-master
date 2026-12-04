@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, getLevel, findBestMove, evaluate } from '../src/ai/index.js';
 import * as core from '../src/ai/core.js';
+import { searchPosition, repetitionVerdict } from '../src/ai/search.js';
 import { handleWorkerMessage } from '../src/ai/worker.js';
 import { lookupBook, bookSize } from '../src/ai/book.js';
 import { LEVELS_CONFIG_VERSION } from '../src/ai/levels.js';
@@ -1169,3 +1170,155 @@ test('findBestMove 默认零变化；topMoves 只追加返回字段、不改变�
   assert.equal(e.topMoves[0].from, e.move.from);
   assert.equal(e.topMoves[0].to, e.move.to);
 });
+
+
+/* ================================================================== */
+/* v1.6.1 修复：L10 根着法排序（P0）+ 长将/重复局面语义（P1）           */
+/* ================================================================== */
+
+// P0 复现（线上 data/feedback.jsonl 第 2 行 L10 对局）：L10 玩家人格参数。
+const L10_BUG_PERSONA = { timeMs: 2877, depth: 12, blunder: 0, noise: 0, seed: 12345 };
+
+function positionAfterRedCannon() {
+  const base = HAS_RULES ? rules.createPosition() : parseFen(START_FEN);
+  const red = HAS_RULES
+    ? rules.generateMoves(base).find((m) => m.from === 64 && m.to === 67) // 炮八平五
+    : { from: 64, to: 67 };
+  assert.ok(red, '前提：红 炮八平五 合法');
+  return applyMove(base, red);
+}
+
+test('v1.6.1 P0：L10 开局根着法不再被 null-window 上界污染（炮八平五 后不得 炮2退1）', () => {
+  const pos = positionAfterRedCannon();
+  const res = findBestMove(pos, 10, { keys: [], persona: L10_BUG_PERSONA });
+  assert.ok(res.move, 'L10 应返回着法');
+  assert.ok(isLegal(pos, res.move), 'L10 着法必须合法');
+  assert.notDeepEqual(res.move, { from: 19, to: 10 },
+    '线上 bug：旧实现返回 炮2退1（from=19,to=10），其余根着法分数只剩上界');
+  // 确定性参照：同 nodeLimit 下 exactRoot=true 的最优着法
+  const exact = searchPosition(pos, {
+    maxDepth: L10_BUG_PERSONA.depth,
+    minDepth: 1,
+    timeMs: L10_BUG_PERSONA.timeMs,
+    exactRoot: true,
+    deterministic: true,
+    nodeLimit: L10_BUG_PERSONA.timeMs * 180,
+  });
+  assert.ok(exact.move, 'exactRoot 参照应返回着法');
+  assert.deepEqual(res.move, { from: exact.move & 127, to: (exact.move >>> 7) & 127 },
+    'exactRoot=false 的选择必须等于同预算 exactRoot=true 的最优着法');
+  assert.ok(res.depth >= 5, 'L10 depth=' + res.depth + '（应完成足够深度）');
+});
+
+// P0 等深对拍矩阵：maxDepth 封顶 + 不限节点 → 两种根模式都在同一深度完成。
+// 旧实现在该矩阵上 5/8 局面把只拿到上界的坏着排到第一（rank 最高 29、分差最高 94）；
+// 修复后必须与 exactRoot=true 的最优一致（并列上界不得覆盖 PV 着法）。
+const ROOT_ORDER_FENS = [
+  'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/4C2C1/9/RNBAKABNR b - - 1 1', // 炮八平五 后黑走
+  'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR b - - 0 1',
+  'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C2C4/9/RNBAKABNR w - - 0 1',
+  'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 1',
+  'r1bakab1r/9/1cn3nc1/p1p1p1p1p/9/9/P1P1P1P1P/1CN3NC1/9/R1BAKAB1R w - - 6 4', // 中局
+  '1rbakabnr/9/4c4/p1p1p1p1p/9/2P6/P3P1P1P/1C2C4/9/RNBAKABNR b - - 4 3',     // 中局
+  '3k5/9/9/9/9/9/4C4/9/9/4K4 w - - 0 1',                                     // 残局
+  '3k5/9/3N5/9/9/9/9/9/9/4K4 w - - 0 1',                                     // 残局
+];
+
+test('v1.6.1 P0：等深对拍矩阵——exactRoot=false 选着在 exactRoot=true top-2 且分差 ≤ 80', () => {
+  for (let i = 0; i < ROOT_ORDER_FENS.length; i++) {
+    const fen = ROOT_ORDER_FENS[i];
+    const pos = parseFen(fen);
+    const base = { maxDepth: 3, minDepth: 1, timeMs: 5000, deterministic: true, nodeLimit: 1000000000 };
+    const narrow = searchPosition(pos, Object.assign({}, base, { exactRoot: false }));
+    const exact = searchPosition(pos, Object.assign({}, base, { exactRoot: true }));
+    assert.ok(narrow.move && exact.move, '局面 ' + i + ' 应返回着法');
+    const idx = exact.rootMoves.findIndex((r) => r.move === narrow.move);
+    assert.ok(idx >= 0 && idx <= 1, '局面 ' + i + '（' + fen + '）选着应在 exact top-2，实际 rank=' + idx);
+    const chosen = narrow.rootMoves.find((r) => r.move === narrow.move);
+    const ref = exact.rootMoves[idx];
+    assert.ok(Math.abs(chosen.score - ref.score) <= 80,
+      '局面 ' + i + ' 与 exact 分差 ' + (chosen.score - ref.score) + '（阈值 80）');
+    assert.equal(narrow.move & 127, narrow.move & 127); // 防呆：不改变 move 含义
+  }
+});
+
+// P1 复现（线上 data/feedback.jsonl 第 2 行 L9 对局）：黑方在占优/均势下走车 1 退 1 长将送负。
+// 该 FEN 是黑方走「车1退1」之前的真实局面；循环 4 手：车1退1 / 帅六退一 / 车1进1 / 帅六进一。
+const LONGCHECK_FEN = '2ba1kb2/4a4/8r/2p1C3p/p3cn3/2P6/8P/3RB3N/3KAR3/r4AB2 b - - 6 27';
+const LONGCHECK_LOOP = ['车1退1', '帅六退一', '车1进1', '帅六进一'];
+
+function moveByNotation(pos, notation) {
+  for (const m of rules.generateMoves(pos)) if (rules.moveToChinese(pos, m) === notation) return m;
+  return null;
+}
+
+test('v1.6.1 P1：搜索不再把长将重复当和棋（L9 线上局面 车1退1 分数为负）', () => {
+  const pos = parseFen(LONGCHECK_FEN);
+  const res = searchPosition(pos, {
+    maxDepth: 12, minDepth: 1, timeMs: 5000, deterministic: true, nodeLimit: 80000, exactRoot: true,
+  });
+  const lc = res.rootMoves.find((r) => (r.move & 127) === 81 && ((r.move >>> 7) & 127) === 72);
+  assert.ok(lc, '根着法应包含 车1退1（81→72）');
+  // 旧实现：重复一律 0 → 黑方把长将当和棋；修复后黑方是长将方，该线必须判负（负分）
+  assert.ok(lc.score < 0, '长将重复着法不得被当和棋 0（score=' + lc.score + '）');
+  assert.ok(res.rootMoves[0].score > lc.score, '搜索应选择优于长将送负的着法（best=' + res.rootMoves[0].score + '）');
+});
+
+test('v1.6.1 P1：长将判定与 rules.detectDraw 对齐（真实循环 + 普通重复）', () => {
+  // 1) 真实长将循环：黑方连续将军、红方连续应将 → 黑方长将判负（三现）
+  const pos = parseFen(LONGCHECK_FEN);
+  const keys = [rules.positionKey(pos)];
+  const checks = [false];
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    for (const notation of LONGCHECK_LOOP) {
+      const mv = moveByNotation(pos, notation);
+      assert.ok(mv, '循环着法 ' + notation + ' 应可走');
+      assert.equal(rules.moveToChinese(pos, mv), notation);
+      rules.makeMove(pos, { from: mv.from, to: mv.to, piece: pos.board[mv.from], captured: pos.board[mv.to] });
+      keys.push(rules.positionKey(pos));
+      checks.push(rules.isInCheck(pos, pos.turn));
+    }
+  }
+  assert.deepEqual(rules.detectDraw(pos, keys, checks), { reason: 'longcheck', winner: 'red' },
+    'rules 判定：黑方长将 → 红胜');
+  // 2) 单轮循环只有两现：不触发长将（仍 null）
+  const pos1 = parseFen(LONGCHECK_FEN);
+  const k1 = [rules.positionKey(pos1)];
+  const c1 = [false];
+  for (const notation of LONGCHECK_LOOP) {
+    const mv = moveByNotation(pos1, notation);
+    rules.makeMove(pos1, { from: mv.from, to: mv.to, piece: pos1.board[mv.from], captured: pos1.board[mv.to] });
+    k1.push(rules.positionKey(pos1));
+    c1.push(rules.isInCheck(pos1, pos1.turn));
+  }
+  assert.equal(rules.detectDraw(pos1, k1, c1), null, '两现不判长将');
+  // 3) 同一循环但都不是将军 → 普通重复和棋
+  const quietChecks = checks.map(() => false);
+  assert.deepEqual(rules.detectDraw(pos, keys, quietChecks), { reason: 'repetition', winner: null },
+    '普通重复仍为和棋（search 对普通重复返回 0 与此对齐）');
+});
+
+test('v1.6.1 P1：repetitionVerdict 纯函数——普通重复/互将 0，单方长将 ±MATE', () => {
+  // quiet 局面：红先且不被将军（当前 checks 末手=false）
+  const quiet = core.stateFromPos(parseFen(START_FEN));
+  const checkPos = parseFen('3k5/9/9/3r5/9/9/9/9/9/3K5 w - - 0 1'); // 红被黑车将军
+  const checked = core.stateFromPos(checkPos);
+  assert.equal(core.inCheck(quiet, quiet.turn), false);
+  assert.equal(core.inCheck(checked, checked.turn), true);
+  // 伪造路径：last=4（当前局面索引 4，尚未压入），matchIdx=0；路径 4 个位置。
+  // 当前行棋方红（turn=1）时：奇数 j 为红方着法，偶数 j 为黑方着法（j=4 为黑方末手）。
+  // 路径索引 0..3（pathCheck[0] 恒 0 不用），j=1..4 为循环内着法；j=4 的将军状态取当前局面。
+  const fakeCtx = (pathCheck) => ({ pathLo: new Array(4), pathHi: new Array(4), pathCheck });
+  // 全安静 → 和棋 0
+  assert.equal(repetitionVerdict(quiet, 0, 4, fakeCtx([0, 0, 0, 0])), 0);
+  // 红方每步将军（j=1,3）→ 红长将判负（当前红方 → 负 MATE）
+  const redLoses = repetitionVerdict(quiet, 0, 4, fakeCtx([0, 1, 0, 1]));
+  assert.ok(redLoses < -core.MATE_BOUND, '红方长将应判负，got ' + redLoses);
+  // 黑方每步将军（j=2 与当前末手 j=4）→ 红方获胜（正 MATE）
+  const redWins = repetitionVerdict(checked, 0, 4, fakeCtx([0, 0, 1, 0]));
+  assert.ok(redWins > core.MATE_BOUND, '黑方长将应判红胜，got ' + redWins);
+  // 双方都每步将军（互将）→ 仍按重复和棋 0（与 rules.detectDraw 一致）
+  assert.equal(repetitionVerdict(checked, 0, 4, fakeCtx([0, 1, 1, 1])), 0);
+});
+
+

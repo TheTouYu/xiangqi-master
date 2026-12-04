@@ -137,6 +137,30 @@ function quiesce(st, alpha, beta, ply, qply, ctx) {
   return alpha;
 }
 
+// 搜索路径中的重复局面判定（与 src/rules detectDraw 的长将语义对齐）。
+// 导出仅供 test/ai.test.js 做语义对齐单测；不属于 index.js 公开契约，业务代码不要直接调用。
+// pathCheck[j] = 产生 path 上第 j 个局面的那一手是否将军（j>=1；path[0]=根局面不计）。
+// 规则（rules.detectDraw）：本轮循环内某一方「每步都将军」而另一方不是每步将军 → 该方长将判负；
+// 双方都每步将军（互将）或都不是 → 和棋。搜索内首次重复（两现）即可判定：继续循环就会三现，
+// 此时按长将负/和棋收口；若该方本可脱身，它在循环起点的上一层节点就会改走别的着法（已搜索）。
+export function repetitionVerdict(st, matchIdx, ply, ctx) {
+  const last = ctx.pathLo.length;         // 当前局面在路径中的索引（尚未压入）
+  const currentCheck = inCheck(st, st.turn) ? 1 : 0;
+  const lastMover = -st.turn;              // 产生当前局面的上一手方
+  let redMoves = 0, redChecks = 0, blackMoves = 0, blackChecks = 0;
+  for (let j = matchIdx + 1; j <= last; j++) {
+    const mover = (j & 1) === (last & 1) ? lastMover : st.turn;
+    const gaveCheck = j === last ? currentCheck : (ctx.pathCheck[j] ? 1 : 0);
+    if (mover === 1) { redMoves++; if (gaveCheck) redChecks++; }
+    else { blackMoves++; if (gaveCheck) blackChecks++; }
+  }
+  const redAllCheck = redMoves > 0 && redChecks === redMoves;
+  const blackAllCheck = blackMoves > 0 && blackChecks === blackMoves;
+  if (redAllCheck && !blackAllCheck) return st.turn === -1 ? (MATE - ply) : -(MATE - ply);
+  if (blackAllCheck && !redAllCheck) return st.turn === 1 ? (MATE - ply) : -(MATE - ply);
+  return 0;
+}
+
 // ---- 主搜索（PVS / NegaScout）----
 // 外层负责节点计数/时限/重复局面检测，并把当前局面压入路径。
 function pvs(st, depth, alpha, beta, ply, canNull, ctx) {
@@ -146,21 +170,24 @@ function pvs(st, depth, alpha, beta, ply, canNull, ctx) {
   }
   if (st.halfmove >= 120) return 0;
 
-  // 重复局面（搜索路径内）：判和，避免高层级在占优时循环送和
+  // 重复局面（搜索路径内）：默认判和；若循环内全为同一方连续将军（长将）→ 该方判负（MATE 级），
+  // 避免搜索把「送死长将」误当和棋 0 而主动循环（线上 L9 黑方占优时走成长将送负）。
   if (ply > 0) {
     const lo = st.hLo, hi = st.hHi;
     const pl = ctx.pathLo, ph = ctx.pathHi;
     for (let i = pl.length - 1; i >= 0; i--) {
-      if (pl[i] === lo && ph[i] === hi) return 0;
+      if (pl[i] === lo && ph[i] === hi) return repetitionVerdict(st, i, ply, ctx);
     }
   }
 
   const n = ctx.pathLo.length;
   ctx.pathLo.push(st.hLo);
   ctx.pathHi.push(st.hHi);
+  ctx.pathCheck.push(0);
   const result = pvsBody(st, depth, alpha, beta, ply, canNull, ctx);
   ctx.pathLo.length = n;
   ctx.pathHi.length = n;
+  ctx.pathCheck.length = n;
   return result;
 }
 
@@ -179,6 +206,8 @@ function pvsBody(st, depth, alpha, beta, ply, canNull, ctx) {
   }
 
   const checked = inCheck(st, st.turn);
+  // 记录「产生本局面的着法是否将军」（重复路径中的长将判定用；根局面不进 pvsBody，恒 0）
+  ctx.pathCheck[ctx.pathCheck.length - 1] = checked ? 1 : 0;
   if (depth <= 0) return quiesce(st, alpha, beta, ply, 0, ctx);
   // 反向无效着法裁剪：静态分已远超 beta 时早退（非将军节点）
   if (!checked && depth <= 3 && beta < MATE_BOUND) {
@@ -291,7 +320,15 @@ function rootIteration(st, moves, depth, ctx, exactScores, alpha0, beta0) {
     if (sc > MATE_BOUND) break;
     if (!exactScores && alpha >= beta) break; // 窄窗口 fail-high
   }
-  results.sort((a, b) => b.score - a.score || a.move - b.move);
+  // 根着法排序：按分值降序，并列时保留上一深度的搜索顺序（稳定排序）。
+  // 为什么不能按 move 编码打破并列（v1.6.1 修复）：exactRoot=false 时，i>0 的根着法只做
+  // null-window 搜索，fail-low 返回的是「上界」而不是真实分（大量着法恰好并列在根 alpha 上）。
+  // 旧实现用 a.move-b.move 打破并列，会把只拿到上界的着法排到 PV 着法前面；下一深度它被当作
+  // 首着做全窗搜索而 fail-low，逐层污染根顺序，最终在并列上界里按编码选一个坏着
+  // （线上复现：L10 红 炮八平五 后黑走 炮2退1，23 手被将死）。V8 Array.sort 是稳定排序，
+  // 去掉 tie-break 后同一分值的着法保持上一深度顺序，PV 着法（首个被全窗搜索、真实分最高）
+  // 始终排在并列组最前 → 下一深度仍首搜 PV，最优着法不会被挤出。
+  results.sort((a, b) => b.score - a.score);
   return results;
 }
 
@@ -333,12 +370,14 @@ export function searchPosition(pos, cfg) {
     history: new Int32Array(1 << 18),
     pathLo: [],
     pathHi: [],
+    pathCheck: [],
     iterations: [],
     qnodes: 0,
   };
-  // 根局面压入重复检测路径
+  // 根局面压入重复检测路径（checks[0]=false 语义，与 rules.detectDraw 一致）
   ctx.pathLo.push(st.hLo);
   ctx.pathHi.push(st.hHi);
+  ctx.pathCheck.push(0);
   const exactScores = !!cfg.exactRoot || maxDepth <= 2;
 
   let ordered = roots.map((m) => ({ move: m, score: -INF }));
@@ -389,8 +428,10 @@ export function searchPosition(pos, cfg) {
     try {
       ctx.pathLo.length = 0;
       ctx.pathHi.length = 0;
+      ctx.pathCheck.length = 0;
       ctx.pathLo.push(st.hLo);
       ctx.pathHi.push(st.hHi);
+      ctx.pathCheck.push(0);
       const savedDeadline = ctx.deadline, savedLimit = ctx.nodeLimit;
       ctx.deadline = Infinity;
       ctx.nodeLimit = Infinity;
