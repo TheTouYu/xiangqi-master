@@ -12,11 +12,17 @@
     "perception"
   ],
   "severity": "high",
-  "status": "open",
+  "status": "fixed",
   "relatedTasks": [
     "T-20261205-06"
   ],
   "relatedRetros": [],
   "evidence": [],
-  "fingerprint": "悔棋一次直接回到开局第4次重复反馈根因是undo快照循环写错#ux"
+  "fingerprint": "悔棋一次直接回到开局第4次重复反馈根因是undo快照循环写错#ux",
+  "resolution": {
+    "summary": "v1.9.1 根因修复：undo 快照循环条件读失效 pos 导致弹空全部快照；改为读最新快照 turn + 多回合回归门禁（1 回合退化测试不再算回归证据）；APK 内嵌资源真实点击验证通过",
+    "commit": "8564c96",
+    "verifiedBy": "修复前跑红(0≠2)/修复后 npm test 213/213；浏览器真实点击 E2E；APK 1.9.1 assets/www 真实点击 4手→2手+FEN 一致；快照 undo-low-level 更新",
+    "at": "2026-12-05T18:03:02+08:00"
+  }
 }

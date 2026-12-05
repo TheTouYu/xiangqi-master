@@ -4,7 +4,7 @@
   "title": "F-20261205-08 悔棋多回合跳回开局：根因修复+多步回归门禁",
   "role": "lead",
   "goal": "修复 undo 快照循环；建立多回合真实点击回归测试与红→绿证据",
-  "status": "open",
+  "status": "done",
   "owner": null,
   "scope": [
     "src/scenes/play.js",
@@ -21,6 +21,6 @@
   "branch": null,
   "worktree": null,
   "createdAt": "2026-12-05T17:53:46+08:00",
-  "updatedAt": "2026-12-05T17:53:46+08:00",
-  "result": null
+  "updatedAt": "2026-12-05T18:03:02+08:00",
+  "result": "undo 循环根因修复（8564c96）；多回合回归 4手→2手+FEN 先红后绿；浏览器 E2E 真实点击；APK 1.9.1 内嵌资源真实点击验证通过"
 }
