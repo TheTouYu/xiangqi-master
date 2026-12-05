@@ -4,8 +4,9 @@
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
 > v1.7.0 已上线 8080（2026-12-05 02:25）：AI 玩家反馈修复（L10 排序 bug / L9 长将）+ 战败复盘 + 时间档 3 档 + 段位积分；
 > 批次 C 仅剩横屏 T-08（下会话第一任务）。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`。
-> **v1.8.0 安卓 APK 已构建并自验（2026-12-05，玩家正式渠道）**：离线 WebView 壳 + 存档包导出/导入 + 玩家数据回收；
-> 真机验收/分发待办，8080 仍 v1.7.0；详见 `docs/ANDROID-APK.md` / 契约 §23。
+> **v1.9.0 安卓 APK 已构建（2026-12-05，玩家正式渠道）**：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE）；
+> v1.9.0 修复悔棋（下线「悔棋之约」，1-3 阶悔棋恒为悔棋）+ 每步限时倒计时（快 20/标 30/长 60 秒）+ 程序化古风 BGM；
+> 213 测试 / 69 快照 / 浏览器 E2E / verify 全绿；真机复核与分发待办，8080 仍 v1.7.0；详见 `docs/ANDROID-APK.md` / 契约 §24。
 
 ## 0. 会话开局（必做）
 
@@ -116,19 +117,33 @@
        → `tuning-report` / `feedback-report` 照常出报告。
     5) 验证：206 测试全绿（含 `test/pack.test.js` / `test/apk-native.test.js`）；APK 构建脚本自验
        `apksigner verify` + `aapt2 dump badging` + assets/www 校验；真机安装/游玩由用户人工确认。
+13. **v1.9 真机反馈修复与新功能（契约 §24，2026-12-05）**：
+    1) **荣耀真机启动闪退修复（v1.8.2）**：v1.8.0 在 `setContentView()` 前调 `hideSystemBars()`，荣耀 MagicOS 的
+       `PhoneWindow.getInsetsController()` 在 decor 未安装时直接解引用 mDecor → NPE → 启动闪退（AOSP 不抛，所以桌面自测全过）。
+       修复 = 调用后移 + `peekDecorView()` 判空 + try/catch；构建脚本 `verifyStartupSafety()` 守卫 + `test/apk-shell.test.js` 回归；
+       诊断版 APK 真机日志实锤（见 `docs/ANDROID-APK.md` §12）。真机覆盖安装后确认可玩。
+    2) **悔棋修复（F-20261205-05）**：下线「悔棋之约」——玩家反复反馈「点悔棋直接重开」；1-3 阶「悔棋」恒为悔棋，
+       第 4 阶起落子无悔不变；设置面板原「悔棋之约」行改为「背景音乐」；`play.debug.undoInfo()` 替代 `honorInfo()`。
+    3) **每步限时倒计时（F-20261205-07）**：时间档新增 `moveLimit`（快 20/标 30/长 60 秒）；玩家行棋时 HUD 玩家卡
+       「步 Ns」（≤10s 橙/≤5s 红字呼吸），≤10s/≤5s toast；归零 `moveTimeout` 判负；AI 落子/悔棋/开局重置，确认弹层/引导卡暂停。
+    4) **背景音乐（F-20261205-06）**：`src/game/music.js` 零资产程序化五声音阶古风循环（BPM76 / 16 小节 / 音量克制 /
+       场景自适应 / 页面隐藏暂停 / Node no-op）；settings v5 增 `music`（默认开，迁移链 v5←v4←…←v1）。
+    5) 验证：213 测试 / 69 永久快照（all 双跑 sha256 零差异、单场景=all）/ 浏览器 E2E 全绿（含 BGM running、悔棋只回退、
+       每步倒计时与 moveTimeout）/ verify 6-6 / APK `.apk/xiangqi-1.9.0.apk`（sha256 9fe52840…, versionCode 10900）。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 206 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review/pack/apk-native）
-node tools/snapshot.mjs --scenario all --dpr 2 # 66 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
+npm test                                      # 当前 213 项，全绿（rules/ai/app/ui/coach/progress/review/pack/apk-native/music/apk-shell）
+node tools/snapshot.mjs --scenario all --dpr 2 # 69 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
 npm run aibench                                # 32 固定局面回归（对比 project/metrics/aibench.json）
 npm run playoff                                # 新 vs v1.2.0 快照同时间自对弈（≥20 局、得分率 ≥55% 才 PASS）
 npm run tuning-report                          # 汇总 LAN 上传的匿名对局快照（认真局分阶/难度票/复盘记忆）
-npm run apk                                    # 构建 + 签名安卓 APK（自验 apksigner/aapt2；产物 .apk/）
+npm run apk                                    # 构建 + 签名安卓 APK（自验 apksigner/aapt2/启动时序守卫；产物 .apk/）
+node --test test/apk-shell.test.js             # 安卓启动期 WindowInsets 时序回归（荣耀 NPE 事故）
 npm run import-player-data -- <file.json>      # 合并玩家回传的导出包 → data/feedback.jsonl（契约 §23.6）
 npm run verify                                 # 文件/导出面/测试/截图/LAN 数据通道 一键门禁
 ```
@@ -166,6 +181,9 @@ npm run verify                                 # 文件/导出面/测试/截图/
   `android.jar` 在 `/root/android-sdk/platform/android-35/android.jar`；
   签名 keystore 在 `$HOME/.xiangqi-apk/release.keystore`（**不可更换**，否则覆盖安装失败/丢玩家存档）。
   细节与排障见 `docs/ANDROID-APK.md`。
+- **安卓启动期 NPE 红线（荣耀踩坑）**：`hideSystemBars()` 等 WindowInsets 调用必须在 `setContentView` 之后，且先 `peekDecorView()` 判空
+  （荣耀 MagicOS 定制 `PhoneWindow.getInsetsController()` 在 decor 未安装时直接 NPE；v1.8.0 真机启动闪退事故）。
+  `tools/build-apk.mjs` 的 `verifyStartupSafety()` 与 `test/apk-shell.test.js` 是回归守卫，改启动流程必跑。
 
 ## 7. 交接
 
@@ -173,7 +191,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/ANDROID-APK.md，按 §2 继续：v1.8.0 APK 真机验收（杀进程重开存档仍在 / 导出分享 / 导入迁移 / 离线）→ 玩家分发 → 浏览器版 v1.8.0 发布确认 → T-08 横屏适配」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/ANDROID-APK.md，按 §2 继续：v1.9.0 APK 真机复核（悔棋/每步倒计时/BGM/杀进程重开存档仍在）→ 玩家分发 → 浏览器版 v1.9.0 发布确认 → T-08 横屏适配」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

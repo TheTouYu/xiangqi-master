@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-06",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T16:17:34+08:00",
+  "source": "player",
+  "channel": "session",
+  "verbatim": "还有增加背景音乐",
+  "summary": "缺少背景音乐（BGM）",
+  "tags": [
+    "content"
+  ],
+  "severity": "med",
+  "status": "fixed",
+  "relatedTasks": [
+    "T-20261205-05"
+  ],
+  "relatedRetros": [],
+  "evidence": [],
+  "fingerprint": "缺少背景音乐bgm#content",
+  "resolution": {
+    "summary": "v1.9.0 已修复/交付（契约 §24）：任务 T-20261205-05；真机复核待用户确认",
+    "verifiedBy": "npm test 213/213 · browser E2E · snapshot all x2",
+    "at": "2026-12-05T16:58:46+08:00"
+  }
+}

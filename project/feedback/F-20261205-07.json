@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-07",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T16:17:36+08:00",
+  "source": "player",
+  "channel": "session",
+  "verbatim": "我们没限制玩家每个步骤的最长时间，这个不对，应该有倒计时的",
+  "summary": "缺少每步限时与倒计时：只有总时间池，没有单步上限",
+  "tags": [
+    "balance"
+  ],
+  "severity": "high",
+  "status": "fixed",
+  "relatedTasks": [
+    "T-20261205-05"
+  ],
+  "relatedRetros": [],
+  "evidence": [],
+  "fingerprint": "缺少每步限时与倒计时只有总时间池没有单步上限#balance",
+  "resolution": {
+    "summary": "v1.9.0 已修复/交付（契约 §24）：任务 T-20261205-05；真机复核待用户确认",
+    "verifiedBy": "npm test 213/213 · browser E2E · snapshot all x2",
+    "at": "2026-12-05T16:58:47+08:00"
+  }
+}

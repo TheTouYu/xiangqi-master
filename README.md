@@ -384,3 +384,49 @@ npm run verify                                 # 文件/导出面/测试/65 截�
 
 - **v1.7.0 已发布上线 8080**（`.releases/v-2026-12-04T18-25-05-340`，原子切换、零窗口、未重启 8080）；
   回滚目标 v1.6.0 = `.releases/v-2026-12-04T16-05-02-943`（不丢玩家存档）；发布后生产 E2E 全绿、旧档迁移实测通过。
+
+## v1.9「悔棋修复 + 每步限时 + 古风 BGM」（v1.9.0 APK 已构建，2026-12-05）
+
+> 起因：荣耀 70 真机试玩反馈——①悔棋点成重开（此前修过两次仍未解决）②想要背景音乐 ③缺少每一步的最长时间限制/倒计时。
+> 另修复 v1.8.0 APK 在荣耀 MagicOS 上「打开即闪退」（真机诊断日志确诊，见 `docs/ANDROID-APK.md` §12）。
+> 契约：`docs/CONTRACT.md` §24；体验门禁：`docs/EXPERIENCE-ACCEPTANCE.md`。
+
+### 一、悔棋修复（下线「悔棋之约」，F-20261205-05）
+
+- 1-3 阶「悔棋」**恒为悔棋**：回退到红方行棋的上一局面并重置每步倒计时；不再因「一子定乾坤」变成「重开」，
+  点击也不再弹二次确认。第 4 阶起「落子无悔」不变。
+- 设置面板原「悔棋之约」行改为「背景音乐」；`settings.honor` 仅留旧档兼容，不再影响对局。
+- 回归：`test/app.test.js` 覆盖「已达成一子定乾坤后 1-3 阶点悔棋只回退」+ 浏览器 E2E 真实点击。
+
+### 二、每步限时倒计时（F-20261205-07）
+
+- 时间档新增每步上限：**快棋 20 秒 / 标准 30 秒 / 长考 60 秒**（`TIME_CONTROLS.moveLimit` 唯一来源）。
+- 玩家行棋时 HUD 玩家卡时钟下方「步 Ns」倒计时：≤10 秒橙色、≤5 秒红字呼吸；≤10/≤5 秒各有一次提示。
+- 归零判负「每步超时」（与总时间池超时区分原因）；AI 落子后 / 悔棋后 / 开局重置；确认弹层、引导卡、说明面板期间暂停。
+- 调试：`play.debug.moveClockInfo()/setMoveClock()`；永久快照 `time-move-countdown` / `time-move-low` / `result-move-timeout`。
+
+### 三、程序化古风背景音乐（F-20261205-06）
+
+- 零音频资产：`src/game/music.js` 用 WebAudio 合成五声音阶（宫商角徵羽）16 小节循环 + 古筝式拨弦 + 低音持续，
+  BPM 76、音量克制不抢音效；对局更安静、菜单稍亮；页面隐藏暂停、解锁后自动开始；Node/无 AudioContext 全 no-op。
+- 设置 v5 新增「背景音乐」开关（默认开；顶部音效开关仍是总静音）；迁移链 v5←v4←v3←v2←v1，老玩家设置不丢。
+
+### 四、安卓启动闪退修复（v1.8.2）
+
+- 荣耀 MagicOS 的 `PhoneWindow.getInsetsController()` 在 decor 未安装时直接 NPE：v1.8.0 在 `setContentView` 之前调
+  `hideSystemBars()` → onCreate 未捕获 → 启动闪退（AOSP 不抛，桌面自测全过）。
+- 修复：调用移到 `setContentView` 之后 + `peekDecorView()` 判空 + try/catch；新增启动期兜底错误页；
+  构建脚本 `verifyStartupSafety()` 静态守卫 + `test/apk-shell.test.js` 回归；诊断版 APK 真机日志实锤根因。
+
+### 验证（v1.9.0）
+
+```bash
+npm test                                       # 213 项全绿（新增 test/music.test.js / test/apk-shell.test.js）
+node tools/snapshot.mjs --scenario all --dpr 2 # 69 个永久场景；all 双跑 sha256 零差异、单场景=all
+node tools/browser-verify.mjs                  # 真浏览器 E2E：悔棋只回退 / 每步倒计时+moveTimeout / BGM 开关与 running，零 console
+npm run verify                                 # 6/6 全绿（文件/导出面/213 测试/69 截图/LAN 数据通道/feedback-report）
+npm run apk                                    # .apk/xiangqi-1.9.0.apk（530714 B，sha256 9fe52840…，versionCode 10900，同签名可覆盖装）
+```
+
+- 8080 生产仍 v1.7.0；v1.9.0 浏览器版发布待用户确认（`npm run deploy`，原子切换可回滚）。
+- 已知限制：BGM 为程序化合成（无真人录音），听感可在设置里关闭；每步限时参数可在 `src/config.js` 调整（改后需重跑快照/E2E）。

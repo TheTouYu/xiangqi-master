@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-05",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T16:17:33+08:00",
+  "source": "player",
+  "channel": "session",
+  "verbatim": "悔棋的bug，修复了几次了都没修复好：点悔棋直接重开了",
+  "summary": "悔棋变重开反复出现：点悔棋直接重开，玩家认为多次修复未解决",
+  "tags": [
+    "ux"
+  ],
+  "severity": "high",
+  "status": "fixed",
+  "relatedTasks": [
+    "T-20261205-05"
+  ],
+  "relatedRetros": [],
+  "evidence": [],
+  "fingerprint": "悔棋变重开反复出现点悔棋直接重开玩家认为多次修复未解决#ux",
+  "resolution": {
+    "summary": "v1.9.0 已修复/交付（契约 §24）：任务 T-20261205-05；真机复核待用户确认",
+    "verifiedBy": "npm test 213/213 · browser E2E · snapshot all x2",
+    "at": "2026-12-05T16:58:46+08:00"
+  }
+}

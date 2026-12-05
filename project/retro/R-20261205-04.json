@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261205-04",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-05T16:59:55+08:00",
+  "gitHead": "36ad5a7",
+  "range": {
+    "from": "6167279",
+    "to": "HEAD"
+  },
+  "commits": 4,
+  "summary": "v1.9 真机反馈闭环：①荣耀70 启动闪退（v1.8.0）用 1.8.1 诊断版 APK 写 MediaStore 日志确诊为 hideSystemBars 在 setContentView 前调用、MagicOS PhoneWindow.getInsetsController() decor 未装 NPE；1.8.2 修复（后移+peekDecorView 判空+try/catch+构建守卫+回归测试）真机确认可玩。②悔棋修复：下线悔棋之约（1-3 阶悔棋恒为悔棋），根因是设计而非偶发 bug。③每步限时倒计时（快20/标30/长60s，moveTimeout 判负）。④程序化五声音阶古风 BGM + settings v5 music 开关。验收：213 测试 / 69 快照（all 双跑零差异、单场景=all）/ 浏览器 E2E 全绿 / verify 6-6 / APK 1.9.0 自验 PASS。",
+  "completed": [
+    "chore(handoff): v1.8.0 交接包刷新（APK 已验待真机 / 浏览器版 v1.8.0 待发布确认 / T-08 顺延）",
+    "chore(release): v1.8.0 APK 构建验收与交付 + 快照确定性修复 + 交接（T-03/T-04 待真机验收与浏览器版发布）",
+    "feat(pack): v1.8 存档包导出/导入 + APK 原生模式棋缘入口 + 玩家回传合并工具（契约 §23）",
+    "feat(apk): v1.8 安卓离线壳（WebView + 固定端口本地服务 + XiangqiNative 桥）+ 一键签名构建"
+  ],
+  "frictions": [
+    {
+      "tag": "tooling",
+      "detail": "荣耀 MagicOS 的 PhoneWindow.getInsetsController() 在 decor 未安装时 NPE，只在真机暴露（AOSP 不抛），桌面自测/构建自检全过；已加 verifyStartupSafety 构建守卫 + test/apk-shell.test.js 回归",
+      "severity": "med"
+    },
+    {
+      "tag": "tooling",
+      "detail": "手机内无 adb/logcat 权限，靠诊断版 APK 把启动里程碑/崩溃栈写入 MediaStore 下载目录定位启动闪退；Diag 保留为开关（默认关闭，零 I/O）",
+      "severity": "med"
+    },
+    {
+      "tag": "team",
+      "detail": "派出的 audio-dev 50 分钟未落盘，Lead interrupt 后接管实现 BGM；后续队友任务需更小步、要求先落盘最小实现再打磨",
+      "severity": "med"
+    },
+    {
+      "tag": "perception",
+      "detail": "悔棋之约经 v1.5-A 二次确认方案仍未解决玩家认知，最终下线；玩家预期优先于设计坚持，反复出现的反馈应升级为设计回滚而非再加确认",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）",
+    "aiCalibrate": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）",
+    "aiPlayoff": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%",
+    "apk": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工",
+    "bench": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
+    "browser": "v1.8.0 候选 .candidates/v1.8.0 经 8000 E2E 全绿：Worker 模式、无页面脚本错误、时间档/段位/复盘/v1.5-B 全量；--skip-upload 未写玩家数据",
+    "build": "v1.8.0 APK：.apk/xiangqi-1.8.0.apk（518352B，sha256 bc6f0ba5…b31a），v2/v3 签名 PASS；8080 仍 v1.7.0 未动",
+    "coachHint": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化",
+    "dataPersistence": "v1.8 存档包导入导出单测通过（进度/设置恢复）；APK 固定端口 18765 保证 origin 稳定——真机「杀进程重开」待用户验收",
+    "determinism": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留",
+    "feedback": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）",
+    "lanFeedback": "data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件",
+    "preview": "8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版",
+    "release": "2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容",
+    "review": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试",
+    "snapshot": "66 场景 + contact.png dpr2（新增 collection-native）；两次独立 --scenario all 双跑 sha256 零差异；修复 collection-profile* 时间戳排序不稳定",
+    "test": "206/206（新增 pack 3 + apk-native 1 + progress 存档导出 1）",
+    "uiSkins": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板",
+    "verify": "npm run verify PASS（v1.8.0）：6/6 全绿（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）"
+  },
+  "next": [
+    "v1.9.0 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版 v1.9.0 发布确认 → T-08 横屏适配"
+  ]
+}
