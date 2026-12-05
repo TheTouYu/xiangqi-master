@@ -6,6 +6,7 @@ import { createCollectionScene } from './scenes/collection.js';
 import { createProgress } from './game/progress.js';
 import { createSettings } from './game/settings.js';
 import { createChessAudio } from './game/audio.js';
+import { createChessMusic } from './game/music.js';
 import { createAiController } from './game/ai-controller.js';
 import { getLevel, LEVELS } from './ai/index.js';
 import { buildProfile } from './ai/persona.js';
@@ -54,6 +55,8 @@ export async function createApp({
     progress: null,
     settings: null,
     audio: null,
+    // v1.9（F-20261205-06）：程序化古风背景音乐（settings.music 开关；无浏览器环境自动 no-op）
+    music: null,
     ai: null,
     match: null,
     collectionTab: null,
@@ -62,6 +65,9 @@ export async function createApp({
   app.progress = createProgress(game);
   app.settings = createSettings(game);
   app.audio = createChessAudio(game);
+  app.music = createChessMusic(game);
+  app.music.setEnabled(app.settings.music !== false);
+  app.music.setScene('menu');
   app.ai = createAiController(game);
 
   // 匿名本地设备 id：只用于「同一天同一棋士手风一致」的种子，不联网、不上传。
@@ -214,6 +220,8 @@ export async function createApp({
       if (!app.progress.importSave(save.progress)) return { ok: false, error: '进度数据格式不正确' };
       if (save.settings && typeof save.settings === 'object' && typeof app.settings.importState === 'function') {
         app.settings.importState(save.settings);
+        // v1.9：导入存档后同步背景音乐开关（旧存档无 music 字段时默认开启）
+        if (app.music) app.music.setEnabled(app.settings.music !== false);
       }
       return { ok: true, importedAt: pack.exportedAt || null };
     } catch (err) {
@@ -222,6 +230,8 @@ export async function createApp({
   };
 
   app.go = (name) => {
+    // v1.9：背景音乐跟随场景调整音量（对局更安静；无浏览器环境 no-op）
+    if (app.music) app.music.setScene(name);
     if (headless) { game.setScene(name); return game; }
     return game.fadeTo(name, { duration: 0.16, inDuration: 0.2 });
   };

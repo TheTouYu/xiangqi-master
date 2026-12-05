@@ -222,7 +222,7 @@ export function createCollectionScene(game) {
     return {
       learn: safe(() => settings.aiLearn !== false, true),
       mood: safe(() => settings.mood !== false, true),
-      honor: safe(() => settings.honor !== false, true),
+      music: safe(() => settings.music !== false, true),
       guide: safe(() => settings.guide !== false, true),
       motion: safe(() => settings.motion !== false, true),
     };
@@ -608,20 +608,21 @@ export function createCollectionScene(game) {
   // ------------------------------------------------------------------------
 
   // v1.5-A/B 设置面板（五行开关）：成长时间线压到 5 条（y=300 h=128）后，
-  // 设置面板 y=430 h=146 容纳 AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引 / 对局动效；
+  // 设置面板 y=430 h=146 容纳 AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效；
   // 行 label y=448/472/496/520/544（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
+  // v1.9：原「悔棋之约」行改为「背景音乐」（悔棋之约已下线）。
   const SETTINGS_PANEL = { x: 14, y: 430, w: 332, h: 146 };
   const TOGGLE_W = 44;
   const TOGGLE_H = 22;
   const TOGGLE_LEARN = { x: 286, y: 436, w: TOGGLE_W, h: TOGGLE_H };
   const TOGGLE_MOOD = { x: 286, y: 462, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_HONOR = { x: 286, y: 488, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MUSIC = { x: 286, y: 488, w: TOGGLE_W, h: TOGGLE_H };
   const TOGGLE_GUIDE = { x: 286, y: 514, w: TOGGLE_W, h: TOGGLE_H };
   const TOGGLE_MOTION = { x: 286, y: 540, w: TOGGLE_W, h: TOGGLE_H };
   const SETTING_ROWS = [
     { key: 'learn', title: 'AI 复盘成长', desc: '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', toggle: TOGGLE_LEARN },
     { key: 'mood', title: '今日手风显示', desc: '在棋士录 / 选关页显示棋士当日状态与台词', toggle: TOGGLE_MOOD },
-    { key: 'honor', title: '悔棋之约', desc: '达成「一子定乾坤」后，1-3 阶悔棋化为「重开」（可关闭）', toggle: TOGGLE_HONOR },
+    { key: 'music', title: '背景音乐', desc: '古风琴曲循环 · 音效开关仍是总静音', toggle: TOGGLE_MUSIC },
     { key: 'guide', title: '对局指引', desc: '首次进入新规则时弹说明卡（如第 4 阶落子无悔），可关闭', toggle: TOGGLE_GUIDE },
     { key: 'motion', title: '对局动效', desc: '关闭 = 减弱动态：战报不抖动、粒子减量、推演静态全显', toggle: TOGGLE_MOTION },
   ];
@@ -637,13 +638,13 @@ export function createCollectionScene(game) {
     return {
       learn: st.learn,
       mood: st.mood,
-      honor: st.honor,
+      music: st.music,
       guide: st.guide,
       motion: st.motion,
       toggles: {
         learn: rect(TOGGLE_LEARN),
         mood: rect(TOGGLE_MOOD),
-        honor: rect(TOGGLE_HONOR),
+        music: rect(TOGGLE_MUSIC),
         guide: rect(TOGGLE_GUIDE),
         motion: rect(TOGGLE_MOTION),
       },
@@ -781,7 +782,7 @@ export function createCollectionScene(game) {
       }
     }
 
-    // 设置（v1.5-A/B 五行开关：AI 复盘成长 / 今日手风 / 悔棋之约 / 对局指引 / 对局动效；360×640 不压导出按钮）
+    // 设置（五行开关：AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效；360×640 不压导出按钮）
     panel(ctx, SETTINGS_PANEL.x, SETTINGS_PANEL.y, SETTINGS_PANEL.w, SETTINGS_PANEL.h, 13);
     const settingState = settingsState();
     for (let i = 0; i < SETTING_ROWS.length; i += 1) {
@@ -1564,12 +1565,14 @@ export function createCollectionScene(game) {
     say(safe(() => settings.mood, true) ? '今日手风显示：已开启' : '今日手风显示：已关闭');
   }
 
-  /** v1.5-A 悔棋之约：开启时，达成「一子定乾坤」后 1-3 阶悔棋化为「重开」（设置侧可关）。 */
-  function toggleHonor() {
+  /** v1.9 背景音乐：程序化古风 BGM 开关（音效开关仍是总静音；音乐模块由 app.music 提供）。 */
+  function toggleMusic() {
     const settings = app.settings;
-    if (typeof settings.toggleHonor === 'function') settings.toggleHonor();
+    if (typeof settings.toggleMusic === 'function') settings.toggleMusic();
+    const on = safe(() => settings.music !== false, true);
+    if (app.music && typeof app.music.setEnabled === 'function') app.music.setEnabled(on);
     app.audio.play('click');
-    say(safe(() => settings.honor !== false, true) ? '悔棋之约：已开启' : '悔棋之约：已关闭（低阶悔棋恢复）');
+    say(on ? '背景音乐：已开启' : '背景音乐：已关闭');
   }
 
   /** v1.5-A 对局指引：首次进入新规则（如第 4 阶落子无悔）时弹一次说明卡。 */
@@ -1637,7 +1640,7 @@ export function createCollectionScene(game) {
     if (tab === 'profile') {
       if (hit(TOGGLE_LEARN, x, y)) { press('toggle-learn'); toggleLearn(); return; }
       if (hit(TOGGLE_MOOD, x, y)) { press('toggle-mood'); toggleMood(); return; }
-      if (hit(TOGGLE_HONOR, x, y)) { press('toggle-honor'); toggleHonor(); return; }
+      if (hit(TOGGLE_MUSIC, x, y)) { press('toggle-music'); toggleMusic(); return; }
       if (hit(TOGGLE_GUIDE, x, y)) { press('toggle-guide'); toggleGuide(); return; }
       if (hit(TOGGLE_MOTION, x, y)) { press('toggle-motion'); toggleMotion(); return; }
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }

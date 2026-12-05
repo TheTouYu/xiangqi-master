@@ -30,6 +30,8 @@ async function bootGame() {
     fitCanvas();
     created.game.startLoop();
     created.game.audio.attachUnlock(canvas);
+    // v1.9：背景音乐等首次手势解锁 AudioContext 后由内部调度器自动开始
+    if (created.app && created.app.music) created.app.music.start();
     if (boot) boot.classList.add('boot-done');
     setTimeout(() => { if (boot && boot.parentNode) boot.remove(); }, 420);
 

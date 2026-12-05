@@ -1,20 +1,20 @@
-// src/game/settings.js — 本地设置：音效 / AI 复盘成长开关 / 今日手风显示 / 悔棋之约 / 对局指引 / 对局动效。
-// 默认：音效开、AI 成长开（L4 起生效，L1-L3 不学习）、今日手风显示开、悔棋之约开、对局指引开、对局动效开。
-// 全部可关，纯本地。v3 增量：honor（悔棋之约：低阶悔棋化为重开）、guide（首次规则说明卡）、
-// motion（v1.5-B 对局动效：关闭 = 减弱动态效果：战报不抖动、粒子减量、推演静态展示）。
-// v4 增量（v1.7-B）：timeControl（默认 5+3/15+5/30+10 中的标准档）；迁移链 v3→v2→v1 全部保留。
-const KEY = 'settings.v4';
-const LEGACY = 'settings.v3';
-const LEGACY2 = 'settings.v2';
-const LEGACY3 = 'settings.v1';
+// src/game/settings.js — 本地设置：音效 / 背景音乐 / AI 复盘成长 / 今日手风 / 对局指引 / 对局动效 / 时间档。
+// 默认全开：音效、背景音乐、AI 成长（L4 起生效）、今日手风、对局指引、对局动效；时间档默认标准。
+// v5 增量（v1.9）：music（程序化古风 BGM 开关）；下线 honor（悔棋之约已移除，旧档字段忽略）。
+// 迁移链 v4→v3→v2→v1 全部保留，老玩家设置不丢。
+const KEY = 'settings.v5';
+const LEGACY_V4 = 'settings.v4';
+const LEGACY_V3 = 'settings.v3';
+const LEGACY_V2 = 'settings.v2';
+const LEGACY_V1 = 'settings.v1';
 
 function sanitize(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
     sound: src.sound !== false,
+    music: src.music !== false,
     aiLearn: src.aiLearn !== false,
     mood: src.mood !== false,
-    honor: src.honor !== false,
     guide: src.guide !== false,
     motion: src.motion !== false,
     // v1.7-B（契约 §18.2）：默认时间档（fast/standard/long），非法值回退标准档
@@ -24,16 +24,22 @@ function sanitize(raw) {
 
 export function createSettings(game) {
   const stored = game.save.get(KEY, null);
-  const legacy = stored == null ? game.save.get(LEGACY, null) : null;
-  const legacy2 = stored == null && legacy == null ? game.save.get(LEGACY2, null) : null;
-  const legacy3 = stored == null && legacy == null && legacy2 == null ? game.save.get(LEGACY3, null) : null;
-  const state = sanitize(stored == null ? (legacy == null ? (legacy2 == null ? legacy3 : legacy2) : legacy) : stored);
+  const legacy4 = stored == null ? game.save.get(LEGACY_V4, null) : null;
+  const legacy3 = stored == null && legacy4 == null ? game.save.get(LEGACY_V3, null) : null;
+  const legacy2 = stored == null && legacy4 == null && legacy3 == null ? game.save.get(LEGACY_V2, null) : null;
+  const legacy1 = stored == null && legacy4 == null && legacy3 == null && legacy2 == null ? game.save.get(LEGACY_V1, null) : null;
+  const source = stored != null ? stored
+    : legacy4 != null ? legacy4
+      : legacy3 != null ? legacy3
+        : legacy2 != null ? legacy2 : legacy1;
+  const state = sanitize(source);
   if (stored == null) {
     game.save.set(KEY, state);
     try {
-      if (legacy != null) game.save.delete(LEGACY);
-      if (legacy2 != null) game.save.delete(LEGACY2);
-      if (legacy3 != null) game.save.delete(LEGACY3);
+      if (legacy4 != null) game.save.delete(LEGACY_V4);
+      if (legacy3 != null) game.save.delete(LEGACY_V3);
+      if (legacy2 != null) game.save.delete(LEGACY_V2);
+      if (legacy1 != null) game.save.delete(LEGACY_V1);
     } catch (err) { /* 旧键清理失败不影响使用 */ }
   }
 
@@ -42,9 +48,10 @@ export function createSettings(game) {
   const api = {
     get sound() { return state.sound; },
     get muted() { return !state.sound; },
+    /** v1.9：背景音乐开关（与音效总线分开：音效开关仍是总静音）。 */
+    get music() { return state.music; },
     get aiLearn() { return state.aiLearn; },
     get mood() { return state.mood; },
-    get honor() { return state.honor; },
     get guide() { return state.guide; },
     get motion() { return state.motion; },
     setSound(on) {
@@ -53,13 +60,12 @@ export function createSettings(game) {
       if (game.audio) game.audio.setMuted(!state.sound);
     },
     toggleSound() { api.setSound(!state.sound); return state.sound; },
+    setMusic(on) { state.music = !!on; flush(); return state.music; },
+    toggleMusic() { api.setMusic(!state.music); return state.music; },
     setAiLearn(on) { state.aiLearn = !!on; flush(); return state.aiLearn; },
     toggleAiLearn() { api.setAiLearn(!state.aiLearn); return state.aiLearn; },
     setMood(on) { state.mood = !!on; flush(); return state.mood; },
     toggleMood() { api.setMood(!state.mood); return state.mood; },
-    /** v1.5 悔棋之约：开启时，达成「一子定乾坤」后 1-3 阶悔棋化为「重开本局」（需二次确认）。 */
-    setHonor(on) { state.honor = !!on; flush(); return state.honor; },
-    toggleHonor() { api.setHonor(!state.honor); return state.honor; },
     /** v1.5 对局指引：首次进入新规则（第 4 阶落子无悔）时弹一张说明卡。 */
     setGuide(on) { state.guide = !!on; flush(); return state.guide; },
     toggleGuide() { api.setGuide(!state.guide); return state.guide; },
