@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261205-04",
+  "title": "浏览器版 v1.8.0 发布 8080（用户确认后 npm run deploy；发布后玩家可导出存档包迁移 APK）",
+  "role": "lead",
+  "goal": "浏览器版 v1.8.0 发布 8080（用户确认后 npm run deploy；发布后玩家可导出存档包迁移 APK）",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/",
+    "docs/"
+  ],
+  "acceptance": [
+    "用户确认后 npm run deploy 原子切换；生产 8080 浏览器 E2E 全绿、--skip-upload 不写玩家数据；旧档迁移与导出包可用；可回滚 v1.7.0"
+  ],
+  "depends": [],
+  "relatedFeedback": [],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-05T13:18:07+08:00",
+  "updatedAt": "2026-12-05T13:18:07+08:00",
+  "result": null
+}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04T18:28:18.821Z",
-  "phase": "v1.7.0 已发布上线 8080（2026-12-05 02:25，原子切换零窗口）；线上观察中；下一步 T-08 横屏（批次 C 收尾）+ L6-L10 再校准",
+  "updatedAt": "2026-12-05T13:18:37+08:00",
+  "phase": "v1.8.0 安卓 APK 已构建并自验（.apk/xiangqi-1.8.0.apk，真机安装待用户复核）；8080 仍 v1.7.0；下一步：真机验收（杀进程重开存档仍在/导出/导入/离线）+ 浏览器版 v1.8.0 发布确认 + T-08 横屏",
   "goals": [
     {
       "id": "G1",
@@ -188,15 +188,45 @@
       "title": "v1.7.0 发布 8080（.releases/v-2026-12-04T18-25-05-340 原子切换 + 生产 E2E 全绿 + 旧档迁移实测 + 玩家数据 2 份未动）",
       "status": "done",
       "priority": 31
+    },
+    {
+      "id": "G32",
+      "title": "v1.8 APK 打包流水线：WebView 壳 + 固定端口 18765 本地资源服务 + XiangqiNative 桥 + 一键签名构建（tools/android、tools/build-apk.mjs、docs/ANDROID-APK.md）",
+      "status": "done",
+      "priority": 32
+    },
+    {
+      "id": "G33",
+      "title": "v1.8 存档包 xiangqi-pack-v1（feedback 快照 + 完整存档/设置）+ 浏览器/APK 导出导入 + 棋缘 APK 模式导入入口（契约 §23）",
+      "status": "done",
+      "priority": 33
+    },
+    {
+      "id": "G34",
+      "title": "v1.8 APK 验收：apksigner v2/v3 PASS / badging 正确 / assets 含导出导入 / 桌面 socket 对拍 PASS / 206 测试 / verify 6-6 / 候选 8000 E2E 全绿 / 66 场景 dpr2 双跑零差异",
+      "status": "done",
+      "priority": 34
+    },
+    {
+      "id": "G35",
+      "title": "v1.8.0 APK 真机安装复核（重点：杀进程重开存档仍在）+ 玩家分发 + 回传数据收集",
+      "status": "active",
+      "priority": 35
+    },
+    {
+      "id": "G36",
+      "title": "浏览器版 v1.8.0 发布 8080（候选已验，待用户确认；发布后浏览器玩家可导出存档包迁移到 APK）",
+      "status": "active",
+      "priority": 36
     }
   ],
   "nextActions": [
-    "线上观察 v1.7.0 首日：8080 已上线；玩家刷新后收集反馈（feedback-report/tuning-report）；异常可原子回滚 v1.6.0（.releases/v-2026-12-04T16-05-02-943，不丢玩家存档）",
-    "T-08 横屏适配（批次 C 收尾，决策点 5 已定先对局）：config layoutFor/BOARD_LANDSCAPE/LAYOUT_LANDSCAPE + play 布局参数化 + frame.js 布局注入 + 方向切换 + landscape-* 快照 + E2E；契约 §20",
-    "L6-L10 再校准：v1.7.0 上线后收集 ≥20 局真实认真局（现有 2 份上传）；npm run playoff / tuning-report / feedback-report 再评估，参数变更才 bump configVersion",
-    "交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.7.0-发布/（tar.gz + 关键截图 + 版本说明 + 局域网二维码）",
-    "玩家数据观察：data/feedback.jsonl 2 份真实上传未动；v1.7.0 新对局带 timeControl/段位/复盘，后续看分阶胜率与难度票",
-    "下会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：线上观察 → T-08 横屏 → L6-L10 再校准"
+    "真机验收 APK（杀进程重开存档仍在/导出/导入/离线）→ 玩家分发 → 用户确认后发布浏览器版 v1.8.0 到 8080 → T-08 横屏",
+    "真机验收 v1.8.0 APK：安装 → 玩一局 → 杀进程重开确认进度仍在（固定端口 origin 的最终验证）→ 导出（保存/分享）→ 用浏览器版导出的存档包导入迁移 → 飞行模式可玩；有问题同签名重出包",
+    "玩家分发：/sdcard/Download/DSH-Go/棋圣象棋/v1.8.0-APK-发布/（APK + 安装与反馈说明 + 更新说明 + SHA256SUMS + 棋缘APK模式截图）；微信传 APK 可能被拦，QQ/文件管理更稳",
+    "浏览器版 v1.8.0 发布确认：候选 .candidates/v1.8.0（8000 E2E 全绿），用户确认后 npm run deploy → 8080；发布后老玩家可在浏览器版导出存档包迁到 APK",
+    "数据回收：玩家回传 xiangqi-对局数据.json → npm run import-player-data -- <files> → tuning-report / feedback-report；累计 ≥20 局真实认真局后再评估 L6-L10 校准",
+    "T-08 横屏适配（批次 C 收尾，契约 §20）：play.js 布局参数化 + 方向切换 + landscape 快照/E2E；APK 当前锁定竖屏"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -212,19 +242,24 @@
     "v1.5 修复顺序：P0 止血（批次 A）→ 体验升级（B）→ 系统级（C）；每批必须 test/snapshot/browser-verify + 汇报贴图",
     "即时状态视觉门禁（v1.5 T-09）：将军/被将/吃子/绝杀/和棋/无悔引导/装备态 每个都要永久 snapshot 场景",
     "AI 文案必须阶段断言：phase=endgame 时 lesson 全文不得出现「开局」类字样",
-    "对局数据通道：exportData/上传快照必须含 moves（中文记谱，无个人信息），否则 bug 无法复盘"
+    "对局数据通道：exportData/上传快照必须含 moves（中文记谱，无个人信息），否则 bug 无法复盘",
+    "APK 签名密钥 $HOME/.xiangqi-apk/release.keystore 不可更换（换签名=覆盖安装失败/丢存档）；只经 npm run apk 构建",
+    "APK 本地资源服务必须固定端口 18765（WebView localStorage 按 origin 隔离；随机端口=重启丢档），构建脚本有守卫",
+    "APK 玩家数据回收仅走玩家主动导出匿名存档包 + npm run import-player-data（不引入联网上传个人信息）",
+    "玩家正式渠道=APK；8080 仅开发预览/同 WiFi 数据通道，发布仍只走 npm run deploy 且需用户确认"
   ],
   "knownRisks": [
-    "【线上观察】v1.7.0 已切换 8080（v1.6.0→v1.7.0）；若玩家反馈异常可原子回滚 .releases/v-2026-12-04T16-05-02-943（v1.6.0），localStorage 与版本无关不丢存档；旧档迁移已实测通过",
-    "【T-08 未做】横屏适配顺延：play.js 竖屏硬编码布局需全量参数化，契约 §20 为草案；下会话第一任务，注意别在未完成时发布半成品",
-    "【AI 样本】L8/L9 相邻阶自对弈样本小：L10>L9 稳定、L9>L8 均势开局 4-2 无系统性反转；L8/L9 参数未动，需 ≥20 局真实认真局再校准",
-    "【性能/热限速】手机 proot 连续自对弈会热限速（nps 3-5x 波动）：calibrate 墙钟 120s 容差、aibench 计时门禁需冷却后串行跑；test/ui.test.js 复盘像素断言高负载下偶发 flaky",
-    "【存档】progress v3 迁移：旧档赢过即视为已通关 300 分、解锁保留；玩家存档=同源 localStorage，换 IP/清数据会丢；发布/刷新不丢"
+    "【APK 真机未验】.apk/xiangqi-1.8.0.apk 签名/结构/桌面自测全过，但真机安装、WebView 行为、文件选择器、分享面板、音频解锁未实测；重点验收「杀进程重开存档仍在」（固定端口最终验证）",
+    "【旧 WebView】Android 7/8 且 WebView < Chromium 89 不支持 import maps 会白屏；安装说明已提示更新 Android System WebView",
+    "【端口 fallback】18765 被占用会回退 18766-18770，此时 origin 变化旧存档暂不可见（数据不删），属极端情况",
+    "【浏览器迁移】8080 仍 v1.7.0，浏览器版导出仍为旧格式；玩家迁移到 APK 需先发布 v1.8.0 浏览器版（待用户确认）",
+    "【T-08 未做】横屏适配顺延（契约 §20 草案）；APK 目前锁定竖屏，竖屏基线 360×640 不变",
+    "【AI 样本】L8/L9 相邻阶样本小（L10>L9 稳定），需 ≥20 局真实认真局再校准；本轮未改 AI 参数"
   ],
   "metrics": {
-    "version": "1.6.0",
-    "tests": 164,
-    "snapshotScenarios": 53,
+    "version": "1.8.0",
+    "tests": 206,
+    "snapshotScenarios": 66,
     "headlessFrameMsDpr2": 4.85,
     "benchNote": "v1.5-B 终验：90 帧 dpr2 4.85ms/帧（<12ms 门禁；并发会话峰值有波动）",
     "levelsConfigVersion": 4,
@@ -275,7 +310,31 @@
     "determinism": "同场景两个独立进程与 --scenario all（53 场景 dpr2）sha256 逐字节一致；修复 random deviceId / 累积 game.time 两处非确定性",
     "previewStopped": "8000 预览服已停止（8080 为 v1.6.0 同内容）",
     "v16ReleaseCommits": "发布相关：deploy 产物 .releases/v-2026-12-04T16-05-02-943；交接/状态提交见 git log",
-    "firstDayObservation": "v1.6.0 首日观察进行中（2026-12-05 起）"
+    "firstDayObservation": "v1.6.0 首日观察进行中（2026-12-05 起）",
+    "apk": {
+      "path": ".apk/xiangqi-1.8.0.apk",
+      "sha256": "bc6f0ba500bbd868880d125c28c77824535ed394ab3ac138b42a4b6bc122b31a",
+      "bytes": 518352,
+      "package": "com.xiangqi.master",
+      "versionCode": 10800,
+      "minSdk": 24,
+      "targetSdk": 34,
+      "signed": "v2/v3 PASS（v1 false，minSdk24 由 v2/v3 覆盖）",
+      "port": 18765,
+      "keystore": "$HOME/.xiangqi-apk/release.keystore（复用，覆盖安装不丢存档）"
+    },
+    "apkBuild": "node tools/build-apk.mjs 10 步全绿（dist→图标→Manifest 版本注入→javac --release 8→d8→aapt2→zipalign→签名→自检→发布）；固定端口守卫；零 npm 依赖",
+    "apkVerify": "apksigner v2/v3 PASS；badging package/versionCode 10800/minSdk24/targetSdk34/MainActivity 正确；unzip assets/www+classes.dex+resources.arsc 齐全；zipalign OK；桌面 JVM socket 对拍 basic/fallback/exhausted PASS；AssetPaths 自检 29 项 PASS",
+    "apkDeliverable": "/sdcard/Download/DSH-Go/棋圣象棋/v1.8.0-APK-发布/（APK + 安装与反馈说明 + 更新说明 + SHA256SUMS + 棋缘APK模式截图）",
+    "apkRealDevice": "待用户真机验收：安装/游玩/杀进程重开存档仍在/导出保存与分享/导入迁移/飞行模式",
+    "webCandidate": ".candidates/v1.8.0（build.json version 1.8.0 builtAt 2026-12-05T05:07:32Z）；8000 候选浏览器 E2E 全绿（含 Worker 模式、无页面脚本错误）",
+    "importPlayerData": "npm run import-player-data -- <files>（按 payload.exportedAt 去重，格式与 LAN 通道一致；test/pack.test.js 覆盖）",
+    "nativeBridge": "XiangqiNative.getVersion/saveFile/shareFile/toast；APK 棋缘页第二按钮=导入存档；永久快照 collection-native（stub bridge）",
+    "determinismV18": "66 场景 dpr2 双跑（两次独立 --scenario all）sha256 零差异；修复 seedCollection/seedAllCosmetics 的 Date.now 时间戳并列导致 collection-profile* 排序不稳定",
+    "verifyV18": "npm run verify PASS：6/6（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）",
+    "production8080": "仍 v1.7.0（.releases/v-2026-12-04T18-25-05-340）；v1.8.0 浏览器版候选中，待用户确认发布",
+    "feedbackCountNow": 2,
+    "dataUntouchedV18": "data/feedback.jsonl 保持 2 份玩家真实上传未动；本轮 E2E/测试均用临时文件/--skip-upload"
   },
   "owner": {
     "lead": "lead",
@@ -284,7 +343,8 @@
       "tooling-dev",
       "ai-dev",
       "qa-dev",
-      "verifier"
+      "verifier",
+      "apk-builder"
     ]
   }
 }

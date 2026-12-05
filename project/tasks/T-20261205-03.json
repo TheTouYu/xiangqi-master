@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261205-03",
+  "title": "v1.8.0 APK 真机验收与玩家分发（杀进程重开存档仍在 / 导出分享 / 导入迁移 / 离线）",
+  "role": "lead",
+  "goal": "v1.8.0 APK 真机验收与玩家分发（杀进程重开存档仍在 / 导出分享 / 导入迁移 / 离线）",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "tools/android/",
+    "tools/build-apk.mjs",
+    "docs/ANDROID-APK.md"
+  ],
+  "acceptance": [
+    "真机安装可启动；玩一局后杀进程重开进度仍在；棋缘导出保存到下载并分享；浏览器导出包能导入 APK；飞行模式可玩"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261205-04"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-05T13:18:07+08:00",
+  "updatedAt": "2026-12-05T13:18:07+08:00",
+  "result": null
+}

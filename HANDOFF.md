@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.7.0 已发布上线 8080（2026-12-05 02:25，原子切换零窗口）；线上观察中；下一步 T-08 横屏（批次 C 收尾）+ L6-L10 再校准
+# HANDOFF · xiangqi-master · v1.8.0 安卓 APK 已构建并自验（.apk/xiangqi-1.8.0.apk，真机安装待用户复核）；8080 仍 v1.7.0；下一步：真机验收（杀进程重开存档仍在/导出/导入/离线）+ 浏览器版 v1.8.0 发布确认 + T-08 横屏
 
 ## 0. 新会话开场白
 
@@ -7,9 +7,9 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.7.0（game）· v1.7.0 已发布上线 8080（2026-12-05 02:25，原子切换零窗口）；线上观察中；下一步 T-08 横屏（批次 C 收尾）+ L6-L10 再校准
-- 目标：active 4 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch master · head 52b884e · 工作区 干净
+xiangqi-master v1.8.0（game）· v1.8.0 安卓 APK 已构建并自验（.apk/xiangqi-1.8.0.apk，真机安装待用户复核）；8080 仍 v1.7.0；下一步：真机验收（杀进程重开存档仍在/导出/导入/离线）+ 浏览器版 v1.8.0 发布确认 + T-08 横屏
+- 目标：active 6 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
+- 交接：branch master · head 6167279 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -24,21 +24,14 @@ xiangqi-master v1.7.0（game）· v1.7.0 已发布上线 8080（2026-12-05 02:25
 
 ### 下一步
 
-1. 线上观察 v1.7.0 首日：8080 已上线；玩家刷新后收集反馈（feedback-report/tuning-report）；异常可原子回滚 v1.6.0（.releases/v-2026-12-04T16-05-02-943，不丢玩家存档）
-2. T-08 横屏适配（批次 C 收尾，决策点 5 已定先对局）：config layoutFor/BOARD_LANDSCAPE/LAYOUT_LANDSCAPE + play 布局参数化 + frame.js 布局注入 + 方向切换 + landscape-* 快照 + E2E；契约 §20
-3. L6-L10 再校准：v1.7.0 上线后收集 ≥20 局真实认真局（现有 2 份上传）；npm run playoff / tuning-report / feedback-report 再评估，参数变更才 bump configVersion
-4. 交付归档：/sdcard/Download/DSH-Go/棋圣象棋/v1.7.0-发布/（tar.gz + 关键截图 + 版本说明 + 局域网二维码）
-5. 玩家数据观察：data/feedback.jsonl 2 份真实上传未动；v1.7.0 新对局带 timeControl/段位/复盘，后续看分阶胜率与难度票
-6. 下会话开场：读 HANDOFF.md、AGENTS.md、docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：线上观察 → T-08 横屏 → L6-L10 再校准
+1. 真机验收 APK（杀进程重开存档仍在/导出/导入/离线）→ 玩家分发 → 用户确认后发布浏览器版 v1.8.0 到 8080 → T-08 横屏
+2. 真机验收 v1.8.0 APK：安装 → 玩一局 → 杀进程重开确认进度仍在（固定端口 origin 的最终验证）→ 导出（保存/分享）→ 用浏览器版导出的存档包导入迁移 → 飞行模式可玩；有问题同签名重出包
+3. 玩家分发：/sdcard/Download/DSH-Go/棋圣象棋/v1.8.0-APK-发布/（APK + 安装与反馈说明 + 更新说明 + SHA256SUMS + 棋缘APK模式截图）；微信传 APK 可能被拦，QQ/文件管理更稳
+4. 浏览器版 v1.8.0 发布确认：候选 .candidates/v1.8.0（8000 E2E 全绿），用户确认后 npm run deploy → 8080；发布后老玩家可在浏览器版导出存档包迁到 APK
+5. 数据回收：玩家回传 xiangqi-对局数据.json → npm run import-player-data -- <files> → tuning-report / feedback-report；累计 ≥20 局真实认真局后再评估 L6-L10 校准
+6. T-08 横屏适配（批次 C 收尾，契约 §20）：play.js 布局参数化 + 方向切换 + landscape 快照/E2E；APK 当前锁定竖屏
 
 ## 3. 最近迭代
-
-### 2026-12-05 · retro R-20261205-01
-- 摘要：v1.6.0（v1.5 批次 B）已发布上线 8080（2026-12-05 00:05 +08）：npm run deploy --keep=8 原子切换 .releases/v-2026-12-04T16-05-02-943（零窗口，未重启 8080），线上 build.json v1.6.0；生产浏览器 E2E 全绿零 console（军师推演 3 步/重播/收起、战报四态、动效开关、特效皮肤、收藏特效分类、结算单局 1 件+下一件进度、v1.5-A 全量）；数据兼容实测：伪 v1.5.0 旧档自动迁移（解锁/胜负/棋力/已装备/旧设置/引导标记保留，自动补 fx.flash 与 motion），刷新后进度/新统计/装备原样；data/feedback.jsonl 2 份玩家上传未动；8000 预览服已停
-- 提交：2 个（8dc8a7e..HEAD）
-- 完成：chore(handoff): v1.5-B 交接包刷新（health/HEAD 同步，8000 预览待复核）；docs(v1.5-b): 契约 §16 / 体验验收清单 / README / AGENTS / 玩家反馈 §10 回填 + 反馈与任务收口 + 交接包
-- 决策：ADR-0001、ADR-0002、ADR-0003
-- 下一步：线上观察 v1.6.0 首日反馈；异常可原子回滚 v1.5.0（.releases/v-2026-12-04T13-52-05-391）；批次 C 开工前确认决策点 2/3/5 → T-06 时间档 → T-07 段位积分 → T-08 横屏；交付归档 v1.6.0-发布
 
 ### 2026-12-05 · retro R-20261205-02
 - 摘要：v1.7 已实施并验收（v1.7.0 候选，未发布）：① 玩家上传对局暴露 AI 两个缺陷已修复——L10 根着法稳定排序（exactRoot=false 时 fail-low 上界 + move 编码 tie-break 污染 PV，导致 23 手被将死）+ 搜索长将重复按 rules.detectDraw 判负（L9 送负），aibench 2/32 同分、calibrate PASS 42s、playoff PASS 72.5%、L10>L9 稳定；② 战败复盘（结算入口 + 22px 棋盘回放 + 红方评估曲线 + 棋谱 + 胜负手 chips + 军师指点 worker）；③ 批次 C：时间档 3 档（5+3/15+5/30+10，双方时间池/加秒/超时判负）+ 段位积分 progress v3（I/II/III×100 分、时间倍率、失败不降段、III 段解锁）+ AI 子段 band 内；④ 横屏 T-08 顺延（play.js 布局全量参数化工作量大，竖屏基线不变）。验收：200 测试 / 65 永久快照 / 开发 5175 与 8000 候选构建浏览器 E2E 全绿（含复盘真实点击+军师指点、超时判负、快棋 3 胜通关、选关段时间档/段位）；v1.7.0 候选构建 .releases/v-2026-12-04T17-54-15-556，8000 预览 http://192.168.5.10:8000/，8080 生产仍 v1.6.0 运行中待用户确认发布。
@@ -48,13 +41,22 @@ xiangqi-master v1.7.0（game）· v1.7.0 已发布上线 8080（2026-12-05 02:25
 - 决策：ADR-0001、ADR-0002、ADR-0003
 - 下一步：用户确认后 npm run deploy 发布 v1.7.0（回滚 .releases/v-2026-12-04T16-05-02-943）；T-08 横屏为下会话第一任务（契约 §20 草案）；L6-L10 再校准需 ≥20 局真实认真局
 
+### 2026-12-05 · retro R-20261205-03
+- 摘要：v1.8.0 安卓 APK 正式渠道已构建并验收：WebView 壳 + 固定端口 18765 本地资源服务（localStorage origin 稳定=重启不丢档）+ XiangqiNative 桥 + 存档包 xiangqi-pack-v1（导出于导入/迁移）+ 棋缘 APK 模式导入入口 + 玩家回传合并工具；.apk/xiangqi-1.8.0.apk（518352B, sha256 bc6f0ba5…b31a, v2/v3 签名 PASS）已进交付目录。验收：206 测试 / verify 6-6 / 候选 8000 E2E 全绿 / 66 场景 dpr2 双跑零差异（顺带修复 collection-profile* Date.now 时间戳排序不稳定）；8080 仍 v1.7.0 未动，玩家数据 2 份未动
+- 提交：8 个（d0d5801..HEAD）
+- 完成：chore(handoff): v1.7.0 发布交接包（8080 已上线 + 回滚方案 + T-08 下会话第一任务）；chore(health): v1.7.0 发布验收（生产 E2E 全绿 + 旧档迁移 PASS + 玩家数据 2 份未动 + 回滚保留）；chore(release): v1.7.0 发布上线 8080（原子切换 .releases/v-2026-12-04T18-25-05-340）；chore(health): 同步 8000 预览与快照确定性状态；chore(handoff): v1.7.0 候选交接包同步（201 测试）；chore(handoff): v1.7.0 候选交接包（AI 修复/复盘/时间档/段位积分验收，发布待确认，T-08 下会话第一任务）；chore(health): v1.7.0 候选验收数据（201 测试/65 快照/E2E/迁移/bench/候选构建）；fix(game): settings v3→v4 迁移链补全 + v1.7 收尾（反馈/任务/状态/retro）
+- 摩擦：[tooling/med] 手机是 arm64，Android build-tools 只有 x86_64 二进制，aapt2/zipalign 需 qemu-x86_64-static 转译；d8/apksigner 走 JDK17 arm64；[tooling/med] APK 本地服务必须固定端口（18765），随机端口会让 WebView localStorage origin 每启动变化 = 存档全丢；已加构建守卫与桌面 socket 对拍；[team/med] 队友首版出现随机端口 P0，Lead 审阅代码时发现并回传修复，未流入发布包
+- 决策：ADR-0001、ADR-0002、ADR-0003
+- 下一步：真机验收 APK（杀进程重开存档仍在/导出/导入/离线）→ 玩家分发 → 用户确认后发布浏览器版 v1.8.0 到 8080 → T-08 横屏
+
 ## 4. 风险与技术债
 
 - P1 D-001：真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）（ai/data，lead，计划 v1.4）
-- 风险：【线上观察】v1.7.0 已切换 8080（v1.6.0→v1.7.0）；若玩家反馈异常可原子回滚 .releases/v-2026-12-04T16-05-02-943（v1.6.0），localStorage 与版本无关不丢存档；旧档迁移已实测通过
-- 风险：【T-08 未做】横屏适配顺延：play.js 竖屏硬编码布局需全量参数化，契约 §20 为草案；下会话第一任务，注意别在未完成时发布半成品
-- 风险：【AI 样本】L8/L9 相邻阶自对弈样本小：L10>L9 稳定、L9>L8 均势开局 4-2 无系统性反转；L8/L9 参数未动，需 ≥20 局真实认真局再校准
+- 风险：【APK 真机未验】.apk/xiangqi-1.8.0.apk 签名/结构/桌面自测全过，但真机安装、WebView 行为、文件选择器、分享面板、音频解锁未实测；重点验收「杀进程重开存档仍在」（固定端口最终验证）
+- 风险：【旧 WebView】Android 7/8 且 WebView < Chromium 89 不支持 import maps 会白屏；安装说明已提示更新 Android System WebView
+- 风险：【端口 fallback】18765 被占用会回退 18766-18770，此时 origin 变化旧存档暂不可见（数据不删），属极端情况
 - 开放反馈（high/med）：
+  - F-20261205-04（high）生产浏览器发版不稳定：IP 变化/服务随会话停导致玩家侧"自己停下"，要求安卓 APK + 内置对局导出回收反馈
   - F-20261204-10（med）P2-10 缺少横屏适配（检测横屏自动调整布局）
 
 ## 5. 关键决策
@@ -65,8 +67,8 @@ xiangqi-master v1.7.0（game）· v1.7.0 已发布上线 8080（2026-12-05 02:25
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）；aiCalibrate ok · v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）；aiPlayoff ok · v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%；bench ok · 无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）；browser ok · 生产 8080 v1.7.0 浏览器 E2E 全绿零 console（--skip-upload 未写线上数据）：选关页时间档真实点选/棋阶行开局、快棋加秒/超时判负/记录 tc、快棋 3 胜通关、复盘真实点击/胜负手/军师指点 worker、v1.5-B 全量；build ok · v1.7.0 已发布上线 8080：.releases/v-2026-12-04T18-25-05-340（2026-12-05 02:25 原子切换、零窗口、未重启 8080）；build.json version=1.7.0 builtAt=2026-12-04T18:25:05Z；coachHint ok · lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · 生产 8080 真浏览器实测 v1.6.0 旧档（progress.v2+settings.v3）→ v3/v4 迁移：解锁/胜场/通关/棋力/外观/设置保留，赢过即通关 300，时间档补标准；零 console；determinism ok · v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留；feedback ok · v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）；lanFeedback ok · data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件；preview ok · 8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版；release ok · 2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容；review ok · src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试；snapshot ok · 65 场景 + contact.png（v1.7 新增 12：time-* 5 / result-* 3 / review-* 4）；v1.7 13 场景双进程逐字节一致 determinism PASS；QA 逐张复核 65/65 无 P1/P2；test ok · 201/201（rules 30 · ai 39 · app 60 · growth-view 9 · ui 28 · coach 20 · review 8 · progress 7；含 v1.7 AI 修复/时间档/段位/复盘/迁移断言）；uiSkins ok · test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板；verify ok · npm run verify PASS（v1.7.0）：6/6 全绿（文件/引擎导出面/201 测试/65 截图 dpr1/LAN 数据通道/feedback-report）
-- 健康数据 gitHead：21d0983（当前 HEAD 52b884e，已过期：重新验证并更新 health.json）
+- 检查：aiBench ok · npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）；aiCalibrate ok · v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）；aiPlayoff ok · v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%；apk ok · apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工；bench ok · 无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）；browser ok · v1.8.0 候选 .candidates/v1.8.0 经 8000 E2E 全绿：Worker 模式、无页面脚本错误、时间档/段位/复盘/v1.5-B 全量；--skip-upload 未写玩家数据；build ok · v1.8.0 APK：.apk/xiangqi-1.8.0.apk（518352B，sha256 bc6f0ba5…b31a），v2/v3 签名 PASS；8080 仍 v1.7.0 未动；coachHint ok · lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化；dataPersistence ok · v1.8 存档包导入导出单测通过（进度/设置恢复）；APK 固定端口 18765 保证 origin 稳定——真机「杀进程重开」待用户验收；determinism ok · v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留；feedback ok · v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）；lanFeedback ok · data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件；preview ok · 8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版；release ok · 2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容；review ok · src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试；snapshot ok · 66 场景 + contact.png dpr2（新增 collection-native）；两次独立 --scenario all 双跑 sha256 零差异；修复 collection-profile* 时间戳排序不稳定；test ok · 206/206（新增 pack 3 + apk-native 1 + progress 存档导出 1）；uiSkins ok · test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板；verify ok · npm run verify PASS（v1.8.0）：6/6 全绿（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）
+- 健康数据 gitHead：6167279（v1.8 提交前 HEAD）（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -95,9 +97,9 @@ xiangqi-master v1.7.0（game）· v1.7.0 已发布上线 8080（2026-12-05 02:25
 
 ## 9. 交接元数据
 
-- git：branch master · head 52b884e · dirty false
-- versions：xiangqi-master 1.7.0 · node 24
-- toolkit：game-forge 0.6.0
-- generatedAt：2026-12-05T02:29:34+08:00
-- stats：lines 103 · tokenEstimate 4169
+- git：branch master · head 6167279 · dirty true
+- versions：xiangqi-master 1.8.0 · node 24
+- toolkit：game-forge 0.7.0
+- generatedAt：2026-12-05T13:18:49+08:00
+- stats：lines 105 · tokenEstimate 4513
 

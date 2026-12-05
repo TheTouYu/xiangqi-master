@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "R-20261205-03",
+  "project": "xiangqi-master",
+  "generatedAt": "2026-12-05T13:18:37+08:00",
+  "gitHead": "6167279",
+  "range": {
+    "from": "d0d5801",
+    "to": "HEAD"
+  },
+  "commits": 8,
+  "summary": "v1.8.0 安卓 APK 正式渠道已构建并验收：WebView 壳 + 固定端口 18765 本地资源服务（localStorage origin 稳定=重启不丢档）+ XiangqiNative 桥 + 存档包 xiangqi-pack-v1（导出于导入/迁移）+ 棋缘 APK 模式导入入口 + 玩家回传合并工具；.apk/xiangqi-1.8.0.apk（518352B, sha256 bc6f0ba5…b31a, v2/v3 签名 PASS）已进交付目录。验收：206 测试 / verify 6-6 / 候选 8000 E2E 全绿 / 66 场景 dpr2 双跑零差异（顺带修复 collection-profile* Date.now 时间戳排序不稳定）；8080 仍 v1.7.0 未动，玩家数据 2 份未动",
+  "completed": [
+    "chore(handoff): v1.7.0 发布交接包（8080 已上线 + 回滚方案 + T-08 下会话第一任务）",
+    "chore(health): v1.7.0 发布验收（生产 E2E 全绿 + 旧档迁移 PASS + 玩家数据 2 份未动 + 回滚保留）",
+    "chore(release): v1.7.0 发布上线 8080（原子切换 .releases/v-2026-12-04T18-25-05-340）",
+    "chore(health): 同步 8000 预览与快照确定性状态",
+    "chore(handoff): v1.7.0 候选交接包同步（201 测试）",
+    "chore(handoff): v1.7.0 候选交接包（AI 修复/复盘/时间档/段位积分验收，发布待确认，T-08 下会话第一任务）",
+    "chore(health): v1.7.0 候选验收数据（201 测试/65 快照/E2E/迁移/bench/候选构建）",
+    "fix(game): settings v3→v4 迁移链补全 + v1.7 收尾（反馈/任务/状态/retro）"
+  ],
+  "frictions": [
+    {
+      "tag": "tooling",
+      "detail": "手机是 arm64，Android build-tools 只有 x86_64 二进制，aapt2/zipalign 需 qemu-x86_64-static 转译；d8/apksigner 走 JDK17 arm64",
+      "severity": "med"
+    },
+    {
+      "tag": "tooling",
+      "detail": "APK 本地服务必须固定端口（18765），随机端口会让 WebView localStorage origin 每启动变化 = 存档全丢；已加构建守卫与桌面 socket 对拍",
+      "severity": "med"
+    },
+    {
+      "tag": "team",
+      "detail": "队友首版出现随机端口 P0，Lead 审阅代码时发现并回传修复，未流入发布包",
+      "severity": "med"
+    }
+  ],
+  "decisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0003"
+  ],
+  "metrics": {
+    "healthOk": true,
+    "aiBench": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）",
+    "aiCalibrate": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）",
+    "aiPlayoff": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%",
+    "apk": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工",
+    "bench": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
+    "browser": "v1.8.0 候选 .candidates/v1.8.0 经 8000 E2E 全绿：Worker 模式、无页面脚本错误、时间档/段位/复盘/v1.5-B 全量；--skip-upload 未写玩家数据",
+    "build": "v1.8.0 APK：.apk/xiangqi-1.8.0.apk（518352B，sha256 bc6f0ba5…b31a），v2/v3 签名 PASS；8080 仍 v1.7.0 未动",
+    "coachHint": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化",
+    "dataPersistence": "v1.8 存档包导入导出单测通过（进度/设置恢复）；APK 固定端口 18765 保证 origin 稳定——真机「杀进程重开」待用户验收",
+    "determinism": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留",
+    "feedback": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）",
+    "lanFeedback": "data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件",
+    "preview": "8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版",
+    "release": "2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容",
+    "review": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试",
+    "snapshot": "66 场景 + contact.png dpr2（新增 collection-native）；两次独立 --scenario all 双跑 sha256 零差异；修复 collection-profile* 时间戳排序不稳定",
+    "test": "206/206（新增 pack 3 + apk-native 1 + progress 存档导出 1）",
+    "uiSkins": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板",
+    "verify": "npm run verify PASS（v1.8.0）：6/6 全绿（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）"
+  },
+  "next": [
+    "真机验收 APK（杀进程重开存档仍在/导出/导入/离线）→ 玩家分发 → 用户确认后发布浏览器版 v1.8.0 到 8080 → T-08 横屏"
+  ]
+}
