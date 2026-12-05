@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -15,26 +16,37 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 /**
  * 弈境·中国象棋 · Android 离线壳。
  *
  * <p>用 WebView 承载 dist/ 里的纯静态 ES Module 游戏（含 Web Worker），
- * 但 file:// 无法加载模块与 Worker，所以在 127.0.0.1 随机端口起一个只读的
+ * 但 file:// 无法加载模块与 Worker，所以在 127.0.0.1 的固定端口起一个只读的
  * 本地 HTTP 服务（{@link LocalAssetServer}），资源来自 APK 内的 assets/www/。</p>
  *
  * <p>无第三方依赖（不用 androidx），只使用 Android framework API。</p>
+ *
+ * <p>v1.8.1：启动流程加诊断埋点 + 异常兜底（真机闪退排查）；所有启动阶段异常都会写
+ * Download/DSH-Go/弈境/xiangqi-diag-*.txt 并展示错误页，避免直接闪退。</p>
  */
 public class MainActivity extends Activity {
     private static final String TAG = "Xiangqi";
@@ -49,12 +61,24 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFileChooser;
     private String shimSource;
     private long lastBackPressAt = 0L;
+    private boolean focusLogged = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Diag.mark("activity.onCreate:start");
+        try {
+            onCreateStartup();
+            Diag.mark("activity.onCreate:end");
+        } catch (Throwable error) {
+            reportFatal("onCreate", error);
+        }
+    }
+
+    private void onCreateStartup() {
         // 游戏过程中不息屏（KEEP_SCREEN_ON）。
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Diag.mark("window:keepScreenOn");
 
         // 刘海屏（API 28+）允许内容延伸到挖孔区域，配合沉浸式铺满。
         if (Build.VERSION.SDK_INT >= 28) {
@@ -62,12 +86,28 @@ public class MainActivity extends Activity {
             attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attrs);
         }
-        hideSystemBars();
-
-        webView = new WebView(this);
+        // 注意：hideSystemBars() 必须在 setContentView() 之后调用。
+        // 荣耀 MagicOS 定制 PhoneWindow.getInsetsController() 在 decor 未安装时会直接解引用 mDecor
+        // → NullPointerException → onCreate 未捕获 → 启动即闪退（v1.8.0 真机事故，v1.8.2 修复）。
+        try {
+            webView = new WebView(this);
+            Diag.mark("webview:created");
+        } catch (Throwable error) {
+            reportFatal("new WebView", error);
+            return;
+        }
         webView.setBackgroundColor(Color.rgb(0x14, 0x10, 0x0C));
         configureWebView(webView);
+        Diag.mark("webview:configured");
         setContentView(webView);
+        Diag.mark("webview:attached");
+
+        try {
+            hideSystemBars();
+            Diag.mark("window:immersive");
+        } catch (Throwable error) {
+            Diag.crash("hideSystemBars", error);
+        }
 
         requestLegacyStoragePermissionIfNeeded();
         startLocalServerAndLoad();
@@ -102,8 +142,39 @@ public class MainActivity extends Activity {
 
         view.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                Diag.mark("page:started " + url);
+            }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
+                Diag.mark("page:finished " + url);
                 injectNativeShim(v);
+                Diag.flushNow();
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest request, WebResourceError error) {
+                String url = request == null || request.getUrl() == null ? "" : request.getUrl().toString();
+                String desc = error == null ? "" : String.valueOf(error.getDescription());
+                Diag.log("page:error " + url, desc);
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest request, WebResourceResponse response) {
+                String url = request == null || request.getUrl() == null ? "" : request.getUrl().toString();
+                String status = response == null ? "" : (response.getStatusCode() + " " + response.getReasonPhrase());
+                Diag.log("page:httpError " + url, status);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                boolean crashed = detail != null && detail.didCrash();
+                Diag.log("webview:renderProcessGone", "didCrash=" + crashed);
+                Throwable error = new RuntimeException("WebView 渲染进程崩溃（didCrash=" + crashed + "）");
+                Diag.crash("onRenderProcessGone", error);
+                reportFatal("onRenderProcessGone", error);
+                return true;
             }
 
             @Override
@@ -120,6 +191,15 @@ public class MainActivity extends Activity {
 
         // 页面里 <input type="file">（导入存档）走系统文件选择器。
         view.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                if (message != null) {
+                    Diag.log("console:" + message.messageLevel(),
+                            message.message() + " @" + message.sourceId() + ":" + message.lineNumber());
+                }
+                return false;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
@@ -170,8 +250,10 @@ public class MainActivity extends Activity {
         try {
             if (shimSource == null) shimSource = readAssetText(SHIM_ASSET);
             if (shimSource != null) view.evaluateJavascript(shimSource, null);
+            Diag.mark("bridge:shimInjected");
         } catch (Exception e) {
             Log.w(TAG, "注入原生桥垫片失败（导出功能降级为普通下载）", e);
+            Diag.log("bridge:shimFailed", String.valueOf(e));
         }
     }
 
@@ -199,6 +281,7 @@ public class MainActivity extends Activity {
             assetServer = new LocalAssetServer(getAssets());
             int port = assetServer.start();
             String url = "http://127.0.0.1:" + port + START_PATH;
+            Diag.mark("server:started port=" + port + " fallback=" + assetServer.usedFallbackPort());
             Log.i(TAG, "本地资源服务: " + url);
             if (assetServer.usedFallbackPort()) {
                 // origin 变了：新 origin 下读不到旧端口写的 localStorage（存档/段位/收藏/设置）。
@@ -206,9 +289,10 @@ public class MainActivity extends Activity {
                         + "：origin 变化会导致旧存档不可见（仅极端情况；重启 App 或释放端口后恢复）。");
             }
             webView.loadUrl(url);
-        } catch (IOException e) {
-            Log.e(TAG, "本地资源服务启动失败", e);
-            showToast("本地资源服务启动失败：" + e.getMessage());
+            Diag.mark("page:loadUrl " + url);
+        } catch (Throwable error) {
+            Log.e(TAG, "本地资源服务启动失败", error);
+            reportFatal("startLocalServerAndLoad", error);
         }
     }
 
@@ -250,6 +334,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        Diag.mark("back:onBackPressed");
         // 优先处理 WebView 内部历史（正常单页游戏只有一条历史）。
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -275,49 +360,72 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 全屏沉浸式：隐藏状态栏 / 导航栏，向下滑动可临时唤出。 */
+    /**
+     * 全屏沉浸式：隐藏状态栏 / 导航栏，向下滑动可临时唤出。
+     *
+     * <p>防御：荣耀 MagicOS（Huawei 派生）的 PhoneWindow.getInsetsController() 在 decor 尚未安装时
+     * 直接解引用 mDecor 抛 NPE，AOSP 则会创建 decor。因此取 controller 前必须 peekDecorView() 判空，
+     * 并整体 try/catch（OEM 框架差异不应导致崩溃）。v1.8.0 真机闪退根因。</p>
+     */
     private void hideSystemBars() {
-        Window window = getWindow();
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                controller.setSystemBarsBehavior(
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        try {
+            Window window = getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                View decor = window.peekDecorView();
+                if (decor == null) return; // decor 未安装：荣耀定制 PhoneWindow 会 NPE，直接跳过
+                window.setDecorFitsSystemWindows(false);
+                WindowInsetsController controller = window.getInsetsController();
+                if (controller != null) {
+                    controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    controller.setSystemBarsBehavior(
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            } else {
+                window.getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             }
-        } else {
-            window.getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        } catch (Throwable error) {
+            Diag.log("hideSystemBars:error", String.valueOf(error));
         }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemBars();
+        if (hasFocus) {
+            if (!focusLogged) {
+                focusLogged = true;
+                Diag.mark("window:focus");
+                Diag.flushNow();
+            }
+            hideSystemBars();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        Diag.mark("activity.onResume");
         if (webView != null) webView.onResume();
         hideSystemBars();
     }
 
     @Override
     protected void onPause() {
+        Diag.mark("activity.onPause");
+        Diag.flushNow();
         if (webView != null) webView.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        Diag.mark("activity.onDestroy");
         if (pendingFileChooser != null) {
             pendingFileChooser.onReceiveValue(null);
             pendingFileChooser = null;
@@ -331,5 +439,39 @@ public class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    /** 启动失败/渲染进程崩溃时：写诊断日志并展示错误页（避免直接闪退）。 */
+    private void reportFatal(String where, Throwable error) {
+        try {
+            Diag.crash(where, error);
+        } catch (Throwable ignored) {
+        }
+        try {
+            StringWriter writer = new StringWriter();
+            if (error != null) error.printStackTrace(new PrintWriter(writer));
+            String hint = Diag.ENABLED
+                    ? "诊断日志已写入手机「下载/DSH-Go/弈境/」目录（xiangqi-diag-*.txt）。"
+                    : "请截图本页反馈给开发者。";
+            final String text = "启动失败（" + where + "）\n\n" + writer + "\n" + hint;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        TextView view = new TextView(MainActivity.this);
+                        view.setText(text);
+                        view.setTextSize(11f);
+                        view.setTextColor(Color.WHITE);
+                        view.setBackgroundColor(Color.rgb(0x14, 0x10, 0x0C));
+                        view.setPadding(24, 48, 24, 24);
+                        ScrollView scroll = new ScrollView(MainActivity.this);
+                        scroll.addView(view);
+                        setContentView(scroll);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 }

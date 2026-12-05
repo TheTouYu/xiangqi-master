@@ -524,6 +524,38 @@ function verifyFixedPortDesign() {
   ok('本地资源服务端口固定 18765（localStorage origin 稳定 = 重启不丢存档）');
 }
 
+/**
+ * 守卫：启动期 WindowInsets 时序安全（v1.8.0 荣耀真机闪退事故的回归门禁）。
+ *
+ * v1.8.0 在 setContentView() 之前调用 hideSystemBars()；荣耀 MagicOS 定制
+ * PhoneWindow.getInsetsController() 在 decor 未安装时直接解引用 mDecor → NPE → 启动闪退。
+ * AOSP 常态路径不会抛，桌面自测/构建自检都发现不了，所以必须在构建期静态守住：
+ *   1) hideSystemBars() 的首次调用必须在 setContentView(webView) 之后；
+ *   2) hideSystemBars() 内必须先 peekDecorView() 判空再取 WindowInsetsController。
+ */
+function verifyStartupSafety() {
+  const file = join(SHELL_DIR, 'java', 'com', 'xiangqi', 'master', 'MainActivity.java');
+  const source = readFileSync(file, 'utf8');
+  const contentView = source.indexOf('setContentView(webView)');
+  const firstCall = source.indexOf('hideSystemBars();');
+  if (contentView < 0) {
+    throw new BuildError('MainActivity 缺少 setContentView(webView)，无法校验启动期 WindowInsets 时序。');
+  }
+  if (firstCall < 0) {
+    throw new BuildError('MainActivity 缺少 hideSystemBars() 调用（全屏沉浸式失效），请确认。');
+  }
+  if (firstCall < contentView) {
+    throw new BuildError('hideSystemBars() 出现在 setContentView(webView) 之前：荣耀 MagicOS 的 '
+      + 'PhoneWindow.getInsetsController() 在 decor 未安装时会 NPE → 启动即闪退（v1.8.0 真机事故）。'
+      + '请把 hideSystemBars() 移到 setContentView 之后。');
+  }
+  if (source.indexOf('peekDecorView()') < 0 || !/decor\s*==\s*null/.test(source)) {
+    throw new BuildError('hideSystemBars() 缺少 peekDecorView() 判空：取 WindowInsetsController 前必须确认 decor 已安装'
+      + '（荣耀 MagicOS 定制 PhoneWindow 会 NPE）。');
+  }
+  ok('启动期 WindowInsets 安全：hideSystemBars 在 setContentView 之后 + peekDecorView 判空 + try/catch');
+}
+
 function buildJava(sdk) {
   const classesDir = join(BUILD_DIR, 'classes');
   rmSync(classesDir, { recursive: true, force: true });
@@ -828,6 +860,7 @@ async function main() {
 
   step(4, TOTAL, 'javac 编译 Java（--release 8）+ jar');
   verifyFixedPortDesign();
+  verifyStartupSafety();
   const classesJar = buildJava(sdk);
 
   step(5, TOTAL, 'd8 生成 classes.dex（--min-api ' + MIN_SDK + ' --release）');

@@ -8,7 +8,7 @@
 
 | 项目 | 路径 / 说明 |
 | --- | --- |
-| **最终 APK** | `.apk/xiangqi-<version>.apk`（version 读 `package.json`；v1.8.0 = `.apk/xiangqi-1.8.0.apk`） |
+| **最终 APK** | `.apk/xiangqi-<version>.apk`（version 读 `package.json`；v1.9.0 = `.apk/xiangqi-1.9.0.apk`） |
 | 中间产物 | `.apk/build/`（dist 副本、dex、未签名/对齐 APK；可删，`--clean` 构建后自动清） |
 | 签名密钥 | `$HOME/.xiangqi-apk/release.keystore` + `signing.txt`（权限 600，**仓库外、绝不提交**） |
 | 壳源码 | `tools/android/`：Manifest、Java、res、`assets/native-bridge.js`、README |
@@ -84,7 +84,7 @@ WebView 的 **localStorage 按 origin 隔离**，origin = scheme + host + **port
 | package | `com.xiangqi.master` |
 | label | `@string/app_name` =「弈境·中国象棋」 |
 | versionName | 读 `package.json` 的 `version`（构建时注入 Manifest） |
-| versionCode | `major*10000 + minor*100 + patch`（1.8.0 → **10800**），必须单调递增 |
+| versionCode | `major*10000 + minor*100 + patch`（1.9.0 → **10900**），必须单调递增 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34（Android 14） |
 | 方向 | `android:screenOrientation="portrait"`（竖屏锁定） |
 | 权限 | 只声明 `INTERNET` + `WRITE_EXTERNAL_STORAGE(maxSdkVersion=28)`；aapt2 会按 Android 规则隐式补一条 `READ_EXTERNAL_STORAGE(maxSdkVersion=28)`（正常现象） |
@@ -178,10 +178,10 @@ node tools/android/test/desktop-http/run.mjs
   `npm run apk` → 确认 verify/badging/大小 → 交付玩家覆盖安装。
 - 签名方案：apksigner 默认 v2 + v3；minSdk 24 由 v2/v3 覆盖，未启用 v1 不影响安装。
 
-## 7. 验证命令（可复制，v1.8.0 实测输出见 §7.1）
+## 7. 验证命令（可复制，v1.9.0 实测输出见 §7.1）
 
 ~~~bash
-APK=.apk/xiangqi-1.8.0.apk
+APK=.apk/xiangqi-1.9.0.apk
 BT=/root/android-sdk/android-14
 Q=/usr/bin/qemu-x86_64-static
 
@@ -193,29 +193,31 @@ $Q $BT/zipalign -c -v 4 "$APK" | tail -3                   # Verification succes
 unzip -o -q "$APK" classes.dex -d /tmp/apkcheck && $Q $BT/dexdump /tmp/apkcheck/classes.dex | grep "Class descriptor"   # 确认壳类打进 dex
 ~~~
 
-### 7.1 当前 v1.8.0 实测（2026-12-05，手机 proot 内构建）
+### 7.1 当前 v1.9.0 实测（2026-12-05，手机 proot 内构建）
 
 ~~~text
-APK: .apk/xiangqi-1.8.0.apk   506.2 KB (518352 字节)
-SHA-256: 4ee1b40849d76c0798baa8bda41ddcfeec27e73833b10eff8d6d91af2777c97f
+APK: .apk/xiangqi-1.9.0.apk   518.3 KB (530714 字节)
+SHA-256: 9fe52840805b9806bd361be7253308c200ac67faeec652cb00cc0336fb9ed528
 apksigner verify --verbose:
   Verifies
   Verified using v2 scheme (APK Signature Scheme v2): true
   Verified using v3 scheme (APK Signature Scheme v3): true
 aapt2 dump badging:
-  package: name='com.xiangqi.master' versionCode='10800' versionName='1.8.0'
+  package: name='com.xiangqi.master' versionCode='10900' versionName='1.9.0'
   sdkVersion:'24'
   targetSdkVersion:'34'
   application-label:'弈境·中国象棋'
   launchable-activity: name='com.xiangqi.master.MainActivity'
 unzip -l: AndroidManifest.xml / resources.arsc / classes.dex / assets/www/index.html / assets/www/src/main.js / assets/native-bridge.js 齐全
 zipalign -c -v 4: Verification succesful
-xmltree: versionCode=10800 versionName="1.8.0" minSdkVersion=24 targetSdkVersion=34 screenOrientation=1(portrait)
+xmltree: versionCode=10900 versionName="1.9.0" minSdkVersion=24 targetSdkVersion=34 screenOrientation=1(portrait)
 ~~~
+
+> v1.8.0 历史实测：518352 字节 / sha256 bc6f0ba5…b31a（真机安装后启动闪退，根因见 §9 与 §12；v1.8.2 修复）。
 
 ## 8. 安装与真机验收（用户侧）
 
-- 安装：把 `.apk/xiangqi-1.8.0.apk` 拷到手机点击安装（首次需允许「安装未知应用」）；或 `adb install -r <apk>`。
+- 安装：把 `.apk/xiangqi-1.9.0.apk` 拷到手机点击安装（首次需允许「安装未知应用」）；或 `adb install -r <apk>`。
 - 覆盖升级：直接装新 APK 即可（同签名），存档不丢；从浏览器版换到 APK 的玩家用「棋缘 → 导入存档」迁移。
 - 卸载前提醒玩家先「导出对局数据」：卸载会清 App 数据（WebView localStorage）→ 进度丢失。
 - 真机人工验收清单（契约 §23.7，无头环境无法覆盖）：
@@ -230,6 +232,8 @@ xmltree: versionCode=10800 versionName="1.8.0" minSdkVersion=24 targetSdkVersion
 
 | 症状 | 原因 / 处理 |
 | --- | --- |
+| 启动即闪退（荣耀 MagicOS 必现） | **v1.8.0 事故已修复（v1.8.2+）**：v1.8.0 在 `setContentView()` 之前调用 `hideSystemBars()`，荣耀定制的 `PhoneWindow.getInsetsController()` 在 decor 未安装时直接解引用 mDecor → NPE → onCreate 未捕获 → 闪退。修复：调用移到 `setContentView` 之后 + `peekDecorView()` 判空 + try/catch；构建脚本 `verifyStartupSafety()` 静态守卫、`test/apk-shell.test.js` 回归。改启动流程必须跑 `node --test test/apk-shell.test.js`。 |
+| 启动闪退但无错误页/无日志 | 用诊断版构建定位：把 `tools/android/java/.../Diag.java` 的 `ENABLED` 临时改 `true` 重新构建，启动里程碑与崩溃栈写入 `Download/DSH-Go/弈境/xiangqi-diag-*.txt`（正式发布保持 false，零 I/O）。 |
 | 启动白屏 / 一直转圈 | ① WebView 版本太旧：游戏用 import maps，需要 **Chromium ≥ 89**（Android System WebView 一般随 Chrome/Play 更新）；② 18765–18770 全被占用：重启 App/手机；③ assets/www 缺文件：重跑构建，看 badging/unzip 自检 |
 | 日志里「首选端口 18765 被占用，改用回退端口」 | 极端情况：origin 变了，旧存档暂时不可见。重启 App 释放端口即恢复；持续出现说明有其它 App 常驻占用 18765，考虑换固定端口并接受一次 origin 变化 |
 | 导出后找不到文件（API 29+） | 手机「下载」→ `Download/DSH-Go/弈境/xiangqi-对局数据.json`（部分文件管理器在「下载/DSH-Go」下） |
@@ -271,6 +275,15 @@ xmltree: versionCode=10800 versionName="1.8.0" minSdkVersion=24 targetSdkVersion
 | `tools/android/README.md` | 壳目录速览 |
 
 ## 12. 变更记录
+
+- **2026-12-05 · v1.8.2 真机启动闪退修复**：荣耀 70（MagicOS / Android 14）安装 v1.8.0 后打开即闪退。真机诊断版日志实锤
+  `hideSystemBars()` 在 `setContentView()` 之前调用时，荣耀定制 `PhoneWindow.getInsetsController()` 对未安装 decor 抛 NPE。
+  修复：调用移到 `setContentView` 之后 + `peekDecorView()` 判空 + try/catch；新增启动期兜底错误页（不再裸闪退）与
+  `Diag` 诊断日志（默认关闭）；构建脚本新增 `verifyStartupSafety()` 守卫；`test/apk-shell.test.js` 回归门禁。
+  真机覆盖安装 1.8.2 后确认可玩；同签名不丢存档。
+- **2026-12-05 · v1.9.0 功能版**：悔棋修复（下线「悔棋之约」：1-3 阶悔棋恒为悔棋）、每步限时倒计时（快 20/标 30/长 60 秒，
+  超时 `moveTimeout` 判负）、程序化古风背景音乐 + settings v5「背景音乐」开关。游戏本体见契约 §24；APK 壳无新增权限，
+  `Diag.ENABLED=false`（正式包零诊断 I/O）。实测见 §7.1。
 
 - **2026-12-05 · v1.8.0 首版**：WebView 离线壳 + 绑定 127.0.0.1 的本地 HTTP 资源服务 + `XiangqiNative` 原生桥
   （导出存档/分享/Toast/版本号）+ 文件选择器（导入存档）+ 双击返回退出 + 全屏沉浸/常亮 + 5 档图标 + 一键签名构建。
