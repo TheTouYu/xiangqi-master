@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T17:00:38+08:00",
+  "generatedAt": "2026-12-05T17:21:45+08:00",
   "git": {
-    "head": "7da4c6f",
+    "head": "d731478",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "d731478 chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）",
       "7da4c6f feat(audio): 程序化古风 BGM + settings v5 背景音乐开关",
       "14af92e feat(game): v1.9 悔棋修复（下线悔棋之约）+ 每步限时倒计时（契约 §24）",
       "57655af fix(apk): 荣耀 MagicOS 启动闪退（hideSystemBars 时序 NPE）+ 诊断日志 + 启动时序构建守卫",
-      "36ad5a7 chore(handoff): v1.8.0 交接包刷新（APK 已验待真机 / 浏览器版 v1.8.0 待发布确认 / T-08 顺延）",
-      "65635b6 chore(release): v1.8.0 APK 构建验收与交付 + 快照确定性修复 + 交接（T-03/T-04 待真机验收与浏览器版发布）"
+      "36ad5a7 chore(handoff): v1.8.0 交接包刷新（APK 已验待真机 / 浏览器版 v1.8.0 待发布确认 / T-08 顺延）"
     ]
   },
   "phase": "v1.9.0 APK 已构建（2026-12-05）：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE，诊断版日志确诊）→ 真机确认可玩；v1.9.0 下线「悔棋之约」修复悔棋 + 每步限时倒计时（快20/标30/长60 秒）+ 程序化古风 BGM（settings v5）；213 测试 / 69 快照 / 浏览器 E2E / verify 6-6 全绿；真机复核与分发待办；8080 仍 v1.7.0",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05T16:59:55+08:00",
+  "updatedAt": "2026-12-05T09:21:45.049Z",
   "phase": "v1.9.0 APK 已构建（2026-12-05）：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE，诊断版日志确诊）→ 真机确认可玩；v1.9.0 下线「悔棋之约」修复悔棋 + 每步限时倒计时（快20/标30/长60 秒）+ 程序化古风 BGM（settings v5）；213 测试 / 69 快照 / 浏览器 E2E / verify 6-6 全绿；真机复核与分发待办；8080 仍 v1.7.0",
   "goals": [
     {
@@ -291,7 +291,7 @@
       "note": "玩家真实上传 2 份（v1.3.0 时期 1 + 23:xx 新增 1）；发布/验收全程未写 data/feedback.jsonl"
     },
     "productionVersion": "1.6.0（已上线 8080，2026-12-05 00:05 +08）",
-    "productionUrl": "http://192.168.5.10:8080/",
+    "productionUrl": "http://192.168.1.9:8080/（v1.7.0；IP 随 DHCP 变化，以启动日志/hostname -I 为准）",
     "lanFeedback": "8080 data/feedback.jsonl 保持 2 份玩家真实上传（02:26:37Z / 14:33:28Z，含 moves）；发布前后 feedbackCount 2→2 未动；E2E --skip-upload 未写入",
     "productionRelease": ".releases/v-2026-12-04T16-05-02-943（dist 符号链接；回滚目标 v1.5.0 = .releases/v-2026-12-04T13-52-05-391；keep=8 保留 v1.3.0/v1.5.0）",
     "productionRollback": "v1.5.0（.releases/v-2026-12-04T13-52-05-391）；更早 v1.3.0（.releases/v-2026-12-04T02-22-22-098）",
@@ -314,7 +314,7 @@
     "verifyV15": "npm run verify PASS：81 检查 0 失败（git cf2e82b；文件/导出面/147 测试/40 截图/LAN 数据通道/feedback-report）",
     "snapshotV15": "node tools/snapshot.mjs --scenario all --dpr 2 → 40/40 ✓（meta.git cf2e82b；对局/结算场景开跑前 reset，单场景与 all 逐字节一致）",
     "feedbackReport": "npm run feedback-report --file data/feedback-preview.jsonl → 2 份快照可读：L2 1 胜/L3 1胜1负1和，认真局 3/快速 1，难度票 刚好1/太简单2，逐局含原因/悔棋/提示",
-    "previewUrl": "http://192.168.5.10:8000/",
+    "previewUrl": "http://127.0.0.1:8000/（同机）/ http://192.168.1.9:8000/（同 WiFi 其他设备）；v1.9.0 候选；8080 生产仍 v1.7.0",
     "v15ACommits": "19a2de2..cf2e82b（17 commits）：P0 core / UI 件 / T-09 工具 / 军师 phase / 将军修复 / 尾行修复 / 审计修复 / 快照与 E2E / docs",
     "independentAudit": "fresh-context verifier：pass-with-risks，0 P0；2 P1（被将页脚优先级/快照污染+恒真断言）+6 P2 已修复并回归（cf2e82b）；未覆盖：真机触屏/发布流程",
     "productionDeploy": "npm run deploy -- --keep=8 原子切换，零窗口；未重启 lan-server（本批未改 tools/lan-server.mjs）；已打开页面不受影响，刷新进新版",
@@ -347,7 +347,7 @@
     "apkVerify": "apksigner v2/v3 PASS；badging versionCode 10900/versionName 1.9.0/target 34/MainActivity 正确；resources.arsc Stored；zipalign OK；test/apk-shell.test.js 2 项绿；npm test 含 213 项",
     "apkDeliverable": "/sdcard/Download/DSH-Go/棋圣象棋/v1.8.0-APK-发布/（APK + 安装与反馈说明 + 更新说明 + SHA256SUMS + 棋缘APK模式截图）",
     "apkRealDevice": "v1.8.2：荣耀70 安装后确认可玩（启动闪退修复）；v1.9.0 待用户复核（悔棋/倒计时/BGM/杀进程存档/导出/导入/离线）",
-    "webCandidate": "v1.9.0 浏览器候选待构建（deploy 前按 8000 预览流程；8080 生产仍 v1.7.0）",
+    "webCandidate": ".candidates/v1.9.0（build.json version 1.9.0，builtAt 2026-12-05T09:16:16Z）；8000 预览 E2E 全绿（--skip-upload 未写玩家数据）",
     "importPlayerData": "npm run import-player-data -- <files>（按 payload.exportedAt 去重，格式与 LAN 通道一致；test/pack.test.js 覆盖）",
     "nativeBridge": "XiangqiNative.getVersion/saveFile/shareFile/toast；APK 棋缘页第二按钮=导入存档；永久快照 collection-native（stub bridge）",
     "determinismV18": "66 场景 dpr2 双跑（两次独立 --scenario all）sha256 零差异；修复 seedCollection/seedAllCosmetics 的 Date.now 时间戳并列导致 collection-profile* 排序不稳定",
@@ -367,7 +367,8 @@
     "verifyV19": "npm run verify PASS（v1.9.0）：6/6 全绿（文件/引擎导出面/213 测试/69 截图 dpr1/LAN 数据通道/feedback-report）",
     "determinismV19": "69 场景 dpr2：all 双跑 sha256 零差异；undo-low-level/time-move-countdown/time-move-low/result-move-timeout 单场景=all 逐字节一致（修 result-* 时间档自包含）",
     "feedbackClosedV19": "F-20261205-05/06/07 已 closed（fixed）并关联 T-20261205-05；T-20261205-05 已关闭；F-20261205-04（浏览器发版稳定性）与 F-20261204-10（横屏）仍 planned",
-    "deliveryV19": "/sdcard/Download/DSH-Go/棋圣象棋/v1.9.0-APK-发布/（APK + 更新说明 + SHA256SUMS + 关键截图：悔棋/倒计时/超时/BGM设置）"
+    "deliveryV19": "/sdcard/Download/DSH-Go/棋圣象棋/v1.9.0-APK-发布/（APK + 更新说明 + SHA256SUMS + 关键截图：悔棋/倒计时/超时/BGM设置）",
+    "candidateE2E": "v1.9.0 候选 8000 E2E 全绿：悔棋只回退 / 每步倒计时+moveTimeout / BGM running+开关 / 设置 5 行 / 零 console"
   },
   "owner": {
     "lead": "lead",
