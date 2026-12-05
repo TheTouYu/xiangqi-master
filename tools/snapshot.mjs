@@ -587,10 +587,11 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'undo-honor-confirm', title: '对局 · 悔棋之约二次确认（确认重开 / 继续对局，1-3 阶悔棋化为重开）',
+    name: 'undo-low-level', title: '对局 · 1-3 阶悔棋就是悔棋（v1.9 下线悔棋之约：不再变重开）',
     setup(app, game) {
       app.progress.reset('all');
-      // 先造 clean5（一子定乾坤）：无提示、无悔棋赢下第 5 阶
+      app.settings.setTimeControl('standard'); // 自包含：避免 all 模式下前序场景的时间档影响 HUD（单场景=all）
+      // 即使已有「一子定乾坤」成就，1-3 阶的点悔棋也只回退一手，不弹重开确认
       app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
       const scene = freshPlay(app, game);
       scene.debug.setGuideSeen(true);
@@ -598,8 +599,45 @@ const SCENARIOS = [
       scene.debug.loadFen(INITIAL_FEN);
       scene.debug.playUserMove(70, 67);
       frames(game, 4);
-      tapAt(game, 57, 566); // 悔棋 → 弹「落子无悔之约」二次确认
+      tapAt(game, 57, 566); // 点「悔棋」→ 回退到开局，不重开
       frames(game, 8);
+    },
+  },
+  {
+    name: 'time-move-countdown', title: '对局 · 每步限时倒计时（HUD「步 24s」+ 时间档每步上限）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('standard');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setMoveClock(24);
+      frames(game, 8);
+    },
+  },
+  {
+    name: 'time-move-low', title: '对局 · 每步倒计时告急（≤5 秒红字呼吸 + toast 提醒）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('fast');
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.setMoveClock(4.2);
+      frames(game, 20);
+    },
+  },
+  {
+    name: 'result-move-timeout', title: '结算 · 每步超时判负（每步限时用尽 · 本局判负）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('standard'); // 自包含：HUD 时间档与单场景运行一致
+      const scene = freshPlay(app, game);
+      scene.debug.setLevel(3);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.finish('lose', true, 'moveTimeout');
+      scene.debug.setAutoRewards(false);
+      frames(game, 110);
     },
   },
   {
@@ -887,7 +925,7 @@ const SCENARIOS = [
   // v1.7-B/C/D（批次 C + 复盘）：时间档 / 段位积分 / 战败复盘
   // =========================================================================
   {
-    name: 'time-fast', title: '对局 · 快棋 5 分 + 每步 3 秒（HUD 双方独立时钟）',
+    name: 'time-fast', title: '对局 · 快棋 5 分 + 加秒 3 秒 + 每步限时 20 秒（HUD 双方独立时钟）',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('fast');
@@ -898,7 +936,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'time-standard', title: '对局 · 标准 15 分 + 每步 5 秒',
+    name: 'time-standard', title: '对局 · 标准 15 分 + 加秒 5 秒 + 每步限时 30 秒',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('standard');
@@ -909,7 +947,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'time-long', title: '对局 · 长考 30 分 + 每步 10 秒',
+    name: 'time-long', title: '对局 · 长考 30 分 + 加秒 10 秒 + 每步限时 60 秒',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('long');

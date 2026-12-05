@@ -6,6 +6,8 @@
 - v1.7 新增 12 个场景（时间档 5 + 段位/结算 3 + 战败复盘 4），共 65 个；时间档/子段/复盘均由 Lead 在 T-20261205-02 与批次 C 落地，快照与 E2E 断言回填本表。
 - v1.8 新增 1 个场景（`collection-native`：APK 原生模式棋缘页，stub 注入 `window.XiangqiNative` 复现），共 66 个；
   契约 §23 / `test/apk-native.test.js`。APK 壳内 WebView 行为（文件选择器/分享）无法无头覆盖，需真机人工验收。
+- v1.9 调整：新增 `undo-low-level`（悔棋修复）/ `time-move-countdown` / `time-move-low` / `result-move-timeout`（每步限时）4 个；
+  随「悔棋之约」下线删除 `undo-honor-confirm`；共 **69 个**（all 双跑 sha256 零差异、单场景=all 逐字节一致）。
 - 目的：**玩家可感知的瞬时状态必须有永久快照场景 + 汇报贴图**。
   逻辑测试/浏览器 E2E 全绿 ≠ 玩家看得见、看得懂；没有截图证据的功能视为未验收。
 - 场景名 = `tools/snapshot.mjs --scenario <name>` 的 `name`，也是截图文件名 `shots/<name>.png`。场景名冻结，不改名。
@@ -15,7 +17,7 @@
 | 状态 | 永久 snapshot 场景名 | 视觉验收标准 | 证据路径 | 自动化断言 |
 | --- | --- | --- | --- | --- |
 | 将军（我方将死对方） | `game-check-give` + `battle-check-give` | **v1.5-B**：屏幕中上 1/3 战报大字「将！」+ 描边/光晕 + 全屏轻抖动 + 特效层（默认快门闪白；可换墨溅/金印/涟漪）；HUD 不再有「被将军」小胶囊，不压时钟；仍保留 toast 与音效。同 seed 抖动可复现（test/ui.test.js） | `shots/game-check-give.png` / `shots/battle-check-give.png` | 场景存在；battleInfo().active.kind='check-give'；battle-fx 模板/抖动确定性单测 |
-| 被将军（对方将军我方） | `game-check` + `battle-check-take` | **v1.5-B**：战报大字「解将！」（冷银蓝调）+ 抖动 + 特效；HUD 双层红边 + 页脚「你正被将军，请解将」（优先级高于落子无悔/悔棋之约）；任何元素不得盖住时钟 | `shots/game-check.png` / `shots/battle-check-take.png` | 场景存在；battleInfo().active.kind='check-take'；footerInfo 优先级单测；时钟完整断言 |
+| 被将军（对方将军我方） | `game-check` + `battle-check-take` | **v1.5-B**：战报大字「解将！」（冷银蓝调）+ 抖动 + 特效；HUD 双层红边 + 页脚「你正被将军，请解将」（优先级高于落子无悔常驻文案）；任何元素不得盖住时钟 | `shots/game-check.png` / `shots/battle-check-take.png` | 场景存在；battleInfo().active.kind='check-take'；footerInfo 优先级单测；时钟完整断言 |
 | 吃子 | `game-capture` + `battle-capture` | **v1.5-B**：吃大子（车/炮/马）时战报大字「吃！」+「得马/得炮/得车」小字 + 吃子特效；AI 吃我方大子播「失子！」；吃士相兵不播报（防刷屏）；交叉点吃子粒子与信息区被吃子列表保留 | `shots/game-capture.png` / `shots/battle-capture.png` | 场景存在；battleInfo().active.kind='capture'；吃子统计入 captures 单测 |
 | 绝杀 | `game-checkmate` + `battle-mate` | **v1.5-B**：真实将死着法播报「绝杀！」大字（最上层，高于结算卡）+ 特效；结算大卡同时显示「将死对手，拿下本局」 | `shots/game-checkmate.png` / `shots/battle-mate.png` | 场景存在；battleInfo().active.kind='mate'；真实一步杀回归单测 |
 | 和棋（三次重复） | `result-draw-repetition` + `battle-draw` | **v1.5-B**：真实和棋时先播报战报「和棋」+ 原因小字（三次重复局面/自然限着已满）；结算大字原因 + 规则说明 + 「本局棋谱」入口 | `shots/result-draw-repetition.png` / `shots/battle-draw.png` | 场景存在；battle 播报和棋原因单测；棋谱面板/导出 moves 断言 |
@@ -37,10 +39,15 @@
 | 装备态 · 主菜单印章 | `menu-frame` | 主菜单印章外圈按已装备头像框绘制 | `shots/menu-frame.png` | 场景存在；菜单使用 `equipped.frame` 单测 |
 | 装备态 · 棋力档案印章 | `collection-profile-frame` | 棋力档案称号卡印章外圈按已装备头像框绘制 | `shots/collection-profile-frame.png` | 场景存在；档案使用 `equipped.frame` 单测 |
 
-| 时间档 · 快棋 | `time-fast` | HUD 底部副标题「快棋 5+3」；双方卡右侧倒计时 05:00 + 「+3s」小字；当前行棋方高亮 | `shots/time-fast.png` | 场景存在；timeInfo().control.main=300/inc=3 单测 |
-| 时间档 · 标准 | `time-standard` | 15+5；HUD 双方 15:00 + 「+5s」 | `shots/time-standard.png` | 同上（900/5） |
-| 时间档 · 长考 | `time-long` | 30+10；HUD 双方 30:00 + 「+10s」 | `shots/time-long.png` | 同上（1800/10） |
+| 时间档 · 快棋 | `time-fast` | HUD 副标题「快棋 5+3 · 每步20s」；双方卡右侧倒计时 05:00 + 「+3s」小字；玩家卡时钟下「步 20s」；当前行棋方高亮 | `shots/time-fast.png` | 场景存在；timeInfo().control.main=300/inc=3/moveLimit=20 单测 |
+| 时间档 · 标准 | `time-standard` | 15+5 · 每步 30s；HUD 双方 15:00 + 「+5s」/「步 30s」 | `shots/time-standard.png` | 同上（900/5/30） |
+| 时间档 · 长考 | `time-long` | 30+10 · 每步 60s；HUD 双方 30:00 + 「+10s」/「步 60s」 | `shots/time-long.png` | 同上（1800/10/60） |
 | 低时间告警 | `time-low` | 当前行棋方 ≤30s 橙色呼吸、≤10s 红色放大；不遮挡对方时钟/棋手名 | `shots/time-low.png` | 场景存在；setClock + hudInfo().clockLow 单测 |
+| 每步倒计时 | `time-move-countdown` | 玩家卡时钟下方「步 24s」（≤10s 橙/≤5s 红字呼吸）；副标题「每步30s」；只在玩家回合走 | `shots/time-move-countdown.png` | 场景存在；moveClockInfo/hudInfo().moveLimit/moveActive 单测 |
+| 每步倒计时告急 | `time-move-low` | 「步 4s」红字呼吸 + toast「每步限时还剩 5 秒，抓紧落子」；不遮挡时钟/按钮 | `shots/time-move-low.png` | 场景存在；tickMoveClock 告警/暂停条件单测（test/app.test.js） |
+| 每步超时判负 | `result-move-timeout` | 结算「惜败一局 · 每步超时 · 每步限时用尽 · 本局判负」；与总时间池超时（`result-timeout`）文案区分 | `shots/result-move-timeout.png` | 场景存在；E2E 真实触发 moveTimeout 判负 |
+| 悔棋（v1.9 修复） | `undo-low-level` | 即使已达成「一子定乾坤」，1-3 阶点「悔棋」只回退一手（toast 已悔棋、按钮置灰），不弹重开确认 | `shots/undo-low-level.png` | 场景存在；test/app.test.js clean5 后仍只回退 + E2E |
+| 设置 · 背景音乐 | `collection-profile` | 棋缘设置面板第 3 行「背景音乐」（原悔棋之约行）：5 行开关布局不溢出、不压导出按钮；点按切换 | `shots/collection-profile.png` | 场景存在；test/ui.test.js 5 开关 + E2E music.debugInfo().running |
 | 段位积分 · 结算 | `result-points` | 结算卡「段位 II 56/100 · +156」行（左棋力/右段位）；段位推进/通关横幅优先级正确 | `shots/result-points.png` | 场景存在；resultInfo().points 单测（before/after/gained/segment） |
 | 段位通关 · 解锁下一阶 | `result-clear` | 横幅优先展示「通关 · 解锁第 N 阶 · 棋士名」；挑战下一阶按钮出现 | `shots/result-clear.png` | 场景存在；clear3 解锁路径单测 + E2E |
 | 选关页 · 三段进度 | `levels-segments` | 每阶 3 小段进度条 + 当前段 I/II/III + points/300；时间档倍率提示（快 ×1.3 / 标 ×1.0 / 长 ×0.75）；锁定阶显示解锁条件 | `shots/levels-segments.png` | 场景存在；segmentInfo/segment 单测 |
@@ -70,6 +77,7 @@ npm test                                       # 逻辑/布局/文案断言（�
 node tools/snapshot.mjs --scenario game-check,game-check-give,game-capture,game-checkmate --dpr 2
 node tools/snapshot.mjs --scenario result-draw-repetition,result-draw-move50,result-longcheck,record-panel --dpr 2
 node tools/snapshot.mjs --scenario no-undo-guide-card,no-undo-guide-tap,no-undo-guide-lock --dpr 2
+node tools/snapshot.mjs --scenario undo-low-level,time-move-countdown,time-move-low,result-move-timeout --dpr 2
 node tools/snapshot.mjs --scenario play-hud-frame,collection-skins-frames,menu-frame,collection-profile-frame --dpr 2
 npm run browser-verify                         # dev 5175 真浏览器 E2E
 npm run feedback-report                        # 或 --file data/feedback-preview.jsonl --moves

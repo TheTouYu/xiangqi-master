@@ -38,6 +38,7 @@ const RESULT_REASONS = {
   checkmate: { title: '将死', text: '', prominent: false },
   stalemate: { title: '困毙', text: '无子可动 · 按规则判负', prominent: false },
   timeout: { title: '超时判负', text: '时间用尽 · 本局判负', prominent: true },
+  moveTimeout: { title: '每步超时', text: '每步限时用尽 · 本局判负', prominent: true },
   resign: { title: '认输', text: '', prominent: false },
   debug: { title: '调试结算', text: '', prominent: false },
 };
@@ -97,6 +98,10 @@ export function createPlayScene(game) {
   let historyChecks = [];
   let timeControl = timeControlById(DEFAULT_TIME_CONTROL);
   let clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
+  // v1.9（契约 §18.6）：每步限时倒计时——玩家单步剩余秒数；开局 / AI 落子 / 悔棋时重置为时间档 moveLimit。
+  let moveLimit = timeControl.moveLimit || 0;
+  let moveLeft = moveLimit;
+  let moveWarnLevel = 0;
   let aiToken = 0;
   let aiThinkStart = 0;
   let hint = null; // { from, to, ttl, uses }
@@ -133,7 +138,6 @@ export function createPlayScene(game) {
   let rewardAutoT = 0;
   let rewardsAutoShown = false;
   let rewardPreview = null;
-  let honorEarnedThisGame = false;
   // v1.5-A：首次规则说明卡 / 落子无悔说明面板 / 本局棋谱 / 对局头像框
   let guideOpen = false;
   let guideT = 0;
@@ -327,7 +331,10 @@ export function createPlayScene(game) {
     const parts = [];
     if (level) parts.push(level.name);
     // v1.7-B：当前时间档（如「快棋 5+3」），让玩家一眼看到本局时限。
-    if (timeControl) parts.push(timeControl.name + ' ' + Math.floor(timeControl.main / 60) + '+' + timeControl.inc);
+    if (timeControl) {
+      parts.push(timeControl.name + ' ' + Math.floor(timeControl.main / 60) + '+' + timeControl.inc
+        + ' · 每步' + (timeControl.moveLimit || 0) + 's');
+    }
     if (profile && profile.styleLabel) parts.push(profile.styleLabel);
     if (noUndoActive()) parts.push('落子无悔');
     if (profile && app.settings.mood && profile.mood && profile.mood.label) parts.push(profile.mood.label);
@@ -381,7 +388,7 @@ export function createPlayScene(game) {
     rewardAutoT = 0;
     rewardsAutoShown = false;
     rewardPreview = null;
-    honorEarnedThisGame = false;
+    resetMoveClock();
     guideOpen = false;
     guideT = 0;
     helpOpen = false;
@@ -417,6 +424,8 @@ export function createPlayScene(game) {
     if (mode === 'over') return;
     mode = 'over';
     overlayT = 0;
+    // v1.9：时间类判负也播报「超时」大字（每步限时 / 总时间池）。
+    if (reason === 'timeout' || reason === 'moveTimeout') pushBattleFx(battleFx, { kind: 'timeout' });
     // v1.5-B：终局战报（绝杀/和棋）先播 0.62s，结算仪式延迟入场，避免大字与落印重叠
     ceremonyT = -(resultAnnounceDelay || 0);
     ceremonySfx = {};
@@ -495,8 +504,6 @@ export function createPlayScene(game) {
     // v1.5-B：单局最多解锁 1 件外观；其余达标件留待后续对局。结算展示「下一件外观」进度。
     try { resultExt.nextCosmetic = app.progress.nextCosmetic(); } catch (err) { resultExt.nextCosmetic = null; }
     try { resultExt.cosmeticsQueued = app.progress.cosmeticBacklog ? app.progress.cosmeticBacklog() : 0; } catch (err) { resultExt.cosmeticsQueued = 0; }
-    honorEarnedThisGame = !!(rec.achievements || []).some((a) => a.id === 'clean5');
-    resultExt.honorEarned = honorEarnedThisGame;
     rewardsOpen = false;
     rewardT = 0;
     rewardPreview = null;
@@ -608,8 +615,37 @@ export function createPlayScene(game) {
       else mode = 'idle';
     } else {
       mode = 'idle';
+      // v1.9：轮到玩家新的一步 → 每步倒计时重置为完整上限（AI 落子后）。
+      resetMoveClock();
     }
     return false;
+  }
+
+  /** v1.9（契约 §18.6）：每步限时——重置玩家本步倒计时（开局 / AI 落子后 / 悔棋后）。 */
+  function resetMoveClock() {
+    moveLimit = (timeControl && timeControl.moveLimit) || 0;
+    moveLeft = moveLimit;
+    moveWarnLevel = 0;
+  }
+
+  /** 每步倒计时是否正在走（确认弹层 / 结算 / 引导卡期间暂停）。 */
+  function moveClockActive() {
+    return !result && mode !== 'over' && mode !== 'confirm' && pos.turn === 'red' && moveLimit > 0;
+  }
+
+  /** v1.9：扣玩家每步倒计时；到 0 → 每步超时判负（与总时间池超时区分原因）。 */
+  function tickMoveClock(dt) {
+    if (!moveClockActive()) return;
+    moveLeft = Math.max(0, moveLeft - dt);
+    if (moveLeft <= 10 && moveWarnLevel < 1) {
+      moveWarnLevel = 1;
+      say('每步限时还剩 10 秒', 2);
+    }
+    if (moveLeft <= 5 && moveWarnLevel < 2) {
+      moveWarnLevel = 2;
+      say('每步限时还剩 5 秒，抓紧落子', 2.4);
+    }
+    if (moveLeft <= 0) finishGame('lose', 'moveTimeout');
   }
 
   /** v1.7-B：扣当前行棋方时间；耗尽 → 超时判负（对方胜）。 */
@@ -672,9 +708,8 @@ export function createPlayScene(game) {
   function undo() {
     if (mode === 'over') return;
     // v1.4 落子无悔：第 4 阶起悔棋关闭（点击打开完整说明面板，不改变棋局）
+    // v1.9：悔棋在 1-3 阶就是悔棋——不再因「悔棋之约」变成重开（玩家反复反馈的真实缺陷）。
     if (noUndoActive()) { openUndoHelp(); return; }
-    // 悔棋之约：达成「一子定乾坤」后，悔棋 = 重开本局；v1.5-A 起必须二次确认
-    if (honorActive()) { openConfirm('restart'); return; }
     if (mode === 'thinking') {
       aiToken += 1;
       app.ai.cancel();
@@ -701,6 +736,7 @@ export function createPlayScene(game) {
     hint = null;
     forecastForced = null;
     undoCount += 1;
+    resetMoveClock();
     app.audio.play('click');
     say('已悔棋', 1.2);
     if (pos.turn === 'black' && aiAuto) requestAiMove();
@@ -920,22 +956,6 @@ export function createPlayScene(game) {
     return list;
   }
 
-  /** v1.5-A 悔棋之约：达成过「一子定乾坤」且设置未关闭，才把低阶悔棋化为「重开」。 */
-  function honorActive() {
-    if (app.settings && app.settings.honor === false) return false;
-    try { return !!(app.progress.hasHonor && app.progress.hasHonor()); } catch (err) { return false; }
-  }
-
-  /** 悔棋之约：达成「一子定乾坤」后，悔棋按钮变为重开本局（落子无悔）。 */
-  function restartAfterHonor() {
-    app.ai.cancel();
-    aiToken += 1;
-    try { if (app.progress.recordRestart) app.progress.recordRestart(levelId); } catch (err) {}
-    resetGame(levelId);
-    app.audio.play('stamp');
-    say('落子无悔 · 本局重开', 1.8);
-  }
-
   function rewardCardRects() {
     const items = (resultExt && resultExt.rewards) || [];
     const shown = Math.min(3, items.length);
@@ -989,10 +1009,6 @@ export function createPlayScene(game) {
     rewardT = 0;
     markRewardsSeen();
     app.audio.play('click');
-    if (honorEarnedThisGame) {
-      honorEarnedThisGame = false;
-      say('棋士之约已立 · 低阶对局悔棋化为「重开」', 2.8);
-    }
   }
 
   function equipReward(id) {
@@ -1236,10 +1252,10 @@ export function createPlayScene(game) {
     }
 
     // v1.5-B（契约 §16.4/§16.5）：单局最多解锁 1 件外观 → 展示「下一件外观」进度条。
-    // 布局：卡片区 122..354（3 张）→ 另 +N 项 358 → 预览区 378..424 → 进度条放 440（有悔棋之约时 464）→ 主按钮 480。
+    // 布局：卡片区 122..354（3 张）→ 另 +N 项 358 → 预览区 378..424 → 进度条放 440 → 主按钮 480。
     const nextCos = resultExt ? resultExt.nextCosmetic : null;
     if (nextCos) {
-      const textY = honorEarnedThisGame ? 464 : 440;
+      const textY = 440;
       const barY = textY + 6;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
@@ -1273,23 +1289,12 @@ export function createPlayScene(game) {
       ctx.fillText('下一局立刻可见', 182, 412);
     }
 
-    if (!rewardPreview && !honorEarnedThisGame) {
+    if (!rewardPreview) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(139,122,94,0.85)';
       ctx.font = '9px "CJK", serif';
       ctx.fillText('点「装备」立即换上 · 其余收获已记入棋缘', 180, 400);
-    }
-
-    if (honorEarnedThisGame) {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#f3d28c';
-      ctx.font = '700 10.5px "CJK", "Noto Serif CJK SC", serif';
-      ctx.fillText('棋士之约 · 落子无悔', 180, 436);
-      ctx.fillStyle = 'rgba(185,166,132,0.9)';
-      ctx.font = '9px "CJK", serif';
-      ctx.fillText('此后 1-3 阶对局，悔棋将化为「重开本局」', 180, 452);
     }
 
     // 收下
@@ -1327,14 +1332,6 @@ export function createPlayScene(game) {
     if (hit(no, x, y)) { app.audio.play('click'); closeConfirm(); return; }
     if (!hit(yes, x, y)) return;
     app.audio.play('click');
-    if (confirm && confirm.type === 'restart') {
-      // 悔棋之约：二次确认后才重开（玩家点「继续对局」则本局不受影响）
-      confirm = null;
-      mode = 'idle';
-      resumeAiOnClose = false;
-      restartAfterHonor();
-      return;
-    }
     if (confirm && confirm.type === 'resign') {
       confirm = null;
       mode = 'idle';
@@ -1649,7 +1646,11 @@ export function createPlayScene(game) {
       // v1.7-B：只在对局进行中扣当前行棋方时间（确认弹层/结算暂停）。
       if (!result && mode !== 'confirm') {
         if (mode === 'thinking') tickClock('black', dt);
-        else if (mode === 'idle' && pos.turn === 'red') tickClock('red', dt);
+        else if (mode === 'idle' && pos.turn === 'red') {
+          tickClock('red', dt);
+          // v1.9：每步倒计时（引导卡/说明面板打开时暂停，避免读说明就被判超时）。
+          if (!guideOpen && !helpOpen) tickMoveClock(dt);
+        }
       }
       if (anim) {
         anim.elapsed += dt;
@@ -1827,6 +1828,8 @@ export function createPlayScene(game) {
       low: clock.red.main <= 30,
       critical: clock.red.main <= 10,
       inc: timeControl.inc,
+      // v1.9：每步限时倒计时（只在玩家回合走，≤10s 橙 / ≤5s 红字呼吸）
+      move: { left: moveLeft, limit: moveLimit, active: moveClockActive() },
     });
     drawPlayerCard(ctx, 'black', 184, 50, 164, {
       name: profile ? profile.master : '电脑',
@@ -1904,7 +1907,18 @@ export function createPlayScene(game) {
     const dots = mode === 'thinking' && side === 'black' ? '···'.slice(0, 1 + (Math.floor(dotsT * 3) % 3)) : '';
     ctx.fillText(opts.clock + (dots ? ' ' : ''), x + w - 10, y + 15);
     ctx.globalAlpha = 1;
-    if (opts.inc > 0) {
+    if (opts.move && opts.move.limit > 0) {
+      const left = Math.max(0, opts.move.left);
+      const criticalMove = left <= 5;
+      const lowMove = left <= 10;
+      const movePulse = lowMove ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(game.time * (criticalMove ? 8 : 5))) : 1;
+      ctx.globalAlpha = movePulse;
+      ctx.fillStyle = criticalMove ? '#ff5a3c' : (lowMove ? '#ff9a62' : 'rgba(175,156,124,0.72)');
+      ctx.font = '8px "CJK", serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('步 ' + Math.ceil(left) + 's', x + w - 10, y + 26);
+      ctx.globalAlpha = 1;
+    } else if (opts.inc > 0) {
       ctx.fillStyle = low ? 'rgba(255,154,98,0.75)' : 'rgba(175,156,124,0.65)';
       ctx.font = '8px "CJK", serif';
       ctx.fillText('+' + opts.inc + 's', x + w - 10, y + 26);
@@ -2026,9 +2040,7 @@ export function createPlayScene(game) {
   function openingHintLines() {
     const undoLine = noUndoActive()
       ? '· 第 4 阶起落子无悔，落子前先看对方最凶的一手'
-      : honorActive()
-        ? '· 悔棋之约已生效：低阶「悔棋」将变为「重开」'
-        : '· 1-3 阶可悔棋，走错一步还能重来';
+      : '· 1-3 阶可悔棋，走错一步还能重来';
     return ['· 点击棋子选中，再点落点落子', '· 每局 3 次军师点拨 · 第 10 阶棋力讲解', undoLine];
   }
 
@@ -2039,7 +2051,7 @@ export function createPlayScene(game) {
       let enabled = true;
       if (id === 'undo') {
         if (noUndoActive()) enabled = mode !== 'over';
-        else enabled = honorActive() ? mode !== 'over' : snapshots.length > 0 && mode !== 'over';
+        else enabled = snapshots.length > 0 && mode !== 'over';
       }
       if (id === 'hint') enabled = !hinting && hintUses > 0 && mode === 'idle' && pos.turn === 'red';
       ctx.save();
@@ -2057,7 +2069,7 @@ export function createPlayScene(game) {
       ctx.textBaseline = 'middle';
       let label = actionLabel(id);
       if (id === 'hint') label = hinting ? '推演中' : '提示 ' + hintUses;
-      if (id === 'undo') label = noUndoActive() ? '落子无悔' : (honorActive() ? '重开' : '悔棋');
+      if (id === 'undo') label = noUndoActive() ? '落子无悔' : '悔棋';
       const undoTone = id === 'undo' && noUndoActive();
       if (undoTone) ctx.fillStyle = 'rgba(201,164,94,0.95)';
       ctx.fillText(label, undoTone ? r.x + r.w / 2 + 8 : r.x + r.w / 2, r.y + r.h / 2 + 0.5);
@@ -2112,7 +2124,6 @@ export function createPlayScene(game) {
         : { text: '对方被将军，正在解将', color: 'rgba(217,164,65,0.9)' };
     }
     if (noUndoActive()) return { text: '本局落子无悔 · 想清楚再落子', color: 'rgba(217,164,65,0.72)' };
-    if (honorActive()) return { text: '落子无悔 · 「重开」需二次确认', color: 'rgba(217,164,65,0.72)' };
     if (mode === 'thinking') return { text: '电脑正在思考…', color: 'rgba(150,132,102,0.6)' };
     return { text: '点击棋子选中，再点落点落子', color: 'rgba(150,132,102,0.6)' };
   }
@@ -2168,24 +2179,20 @@ export function createPlayScene(game) {
 
   function drawConfirm(ctx) {
     const type = confirm.type;
-    const isRestart = type === 'restart';
-    drawModalBase(ctx, 44, isRestart ? 272 : 300, 272, isRestart ? 200 : 168);
+    drawModalBase(ctx, 44, 300, 272, 168);
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f0e2c4';
     ctx.font = '700 17px "CJK", "Noto Serif CJK SC", serif';
-    ctx.fillText(isRestart ? '落子无悔之约' : type === 'resign' ? '认输' : '退出对局', 180, isRestart ? 310 : 340);
+    ctx.fillText(type === 'resign' ? '认输' : '退出对局', 180, 340);
     ctx.fillStyle = '#a89574';
-    ctx.font = isRestart ? '9.5px "CJK", serif' : '11px "CJK", serif';
-    const lines = isRestart
-      ? ['达成「一子定乾坤」后，1-3 阶悔棋化为「重开」。', '重开后本局进度不保存，确定重开吗？', '可在 棋缘 · 棋力档案 → 设置 关闭悔棋之约']
-      : type === 'resign'
-        ? ['认输后本局判负，确定吗？']
-        : ['当前对局进度不会保存，', '确定退出对局吗？'];
-    const startY = isRestart ? 342 : 366;
-    lines.forEach((line, i) => ctx.fillText(line, 180, startY + i * 17));
+    ctx.font = '11px "CJK", serif';
+    const lines = type === 'resign'
+      ? ['认输后本局判负，确定吗？']
+      : ['当前对局进度不会保存，', '确定退出对局吗？'];
+    lines.forEach((line, i) => ctx.fillText(line, 180, 366 + i * 17));
 
-    const labels = isRestart ? { yes: '确认重开', no: '继续对局' } : { yes: type === 'resign' ? '认输' : '退出', no: '继续对局' };
+    const labels = { yes: type === 'resign' ? '认输' : '退出', no: '继续对局' };
     for (const b of [{ id: 'yes', label: labels.yes, x: 62 }, { id: 'no', label: labels.no, x: 194 }]) {
       ctx.fillStyle = b.id === 'yes' ? 'rgba(150,40,26,0.85)' : 'rgba(244,230,200,0.08)';
       roundRect(ctx, b.x, 400, 104, 40, 10);
@@ -2317,10 +2324,10 @@ export function createPlayScene(game) {
     ctx.fillStyle = 'rgba(216,196,158,0.92)';
     ctx.font = '11px "CJK", "Noto Serif CJK SC", serif';
     lines.forEach((line, i) => ctx.fillText(line, 180, p.y + 100 + i * 22));
-    if (honorActive()) {
+    if (moveLimit > 0) {
       ctx.fillStyle = 'rgba(217,164,65,0.85)';
       ctx.font = '9px "CJK", serif';
-      ctx.fillText('悔棋之约：达成「一子定乾坤」后，低阶悔棋化为「重开」', 180, p.y + 172);
+      ctx.fillText('每步限时 ' + moveLimit + ' 秒 · 倒计时结束判负', 180, p.y + 172);
     }
     const b = HELP_BTN;
     ctx.fillStyle = 'rgba(168,72,36,0.94)';
@@ -2921,8 +2928,6 @@ export function createPlayScene(game) {
         rewardsOpen,
         nextCosmetic: ext.nextCosmetic || null,
         cosmeticsQueued: ext.cosmeticsQueued || 0,
-        honorActive: honorActive(),
-        honorEarned: honorEarnedThisGame,
         suggestLevel: (function () { const s = lossSuggestion(); return s ? s.levelId : null; })(),
         suggestName: (function () { const s = lossSuggestion(); return s ? s.name : null; })(),
       };
@@ -2933,7 +2938,6 @@ export function createPlayScene(game) {
         open: rewardsOpen,
         autoT: rewardAutoT,
         seen: !!(resultExt && resultExt.rewardsSeen),
-        honorEarned: honorEarnedThisGame,
         preview: rewardPreview ? Object.assign({}, rewardPreview) : null,
         items: rewardCardRects().map((it) => {
           const item = items[it.index];
@@ -2998,23 +3002,34 @@ export function createPlayScene(game) {
         hintUses,
         hinting,
         coachOpen: !!coach,
-        honorEnabled: !(app.settings && app.settings.honor === false),
-        honorActive: honorActive(),
       };
     },
-    /** v1.5-A：悔棋之约状态（二次确认/设置开关/重开次数），测试与快照用。 */
-    honorInfo() {
-      const achieved = (() => {
-        try { return !!(app.progress.hasHonor && app.progress.hasHonor()); } catch (err) { return false; }
-      })();
+    /** v1.9：悔棋状态（替代已下线的「悔棋之约」；测试与快照用）。 */
+    undoInfo() {
       return {
-        achieved,
-        enabled: !(app.settings && app.settings.honor === false),
-        active: honorActive(),
+        available: !noUndoActive() && snapshots.length > 0 && mode !== 'over',
+        noUndo: noUndoActive(),
+        label: noUndoActive() ? '落子无悔' : '悔棋',
         confirmType: confirm ? confirm.type : null,
         mode,
-        restarts: (app.progress.stats && app.progress.stats.restarts) || 0,
+        snapshots: snapshots.length,
       };
+    },
+    /** v1.9：每步限时倒计时状态（测试/快照/E2E 用）。 */
+    moveClockInfo() {
+      return {
+        limit: moveLimit,
+        left: Math.max(0, moveLeft),
+        active: moveClockActive(),
+        warnLevel: moveWarnLevel,
+      };
+    },
+    /** 快照/测试：把玩家每步剩余秒数设为指定值（不改变真实时间档）。 */
+    setMoveClock(seconds) {
+      const v = Number(seconds);
+      moveLeft = Number.isFinite(v) ? Math.max(0, v) : moveLimit;
+      if (moveLimit <= 0) moveLimit = Math.max(1, Math.round(moveLeft));
+      return moveLeft;
     },
     /** v1.5-A：对局 HUD 状态（头像框/手风文案/时钟/无遮挡将军提示）。 */
     hudInfo() {
@@ -3024,7 +3039,6 @@ export function createPlayScene(game) {
         aiFrame: 'frame.simple',
         moodLabel: profile && profile.mood ? profile.mood.label : null,
         noUndo: noUndoActive(),
-        honorActive: honorActive(),
         checkChip: false,
         motion: motionOn(),
         // v1.5-B：战报特效皮肤（只展示）
@@ -3038,12 +3052,16 @@ export function createPlayScene(game) {
         timeControlName: timeControl.name,
         timeMain: timeControl.main,
         timeInc: timeControl.inc,
+        moveLimit,
+        moveLeft: Math.max(0, moveLeft),
+        moveActive: moveClockActive(),
       };
     },
     /** v1.7-B（契约 §18.3）：时间控制状态（快照/E2E 用）。 */
     timeInfo() {
       return {
-        control: { id: timeControl.id, name: timeControl.name, main: timeControl.main, inc: timeControl.inc },
+        control: { id: timeControl.id, name: timeControl.name, main: timeControl.main, inc: timeControl.inc, moveLimit: timeControl.moveLimit || 0 },
+        move: { limit: moveLimit, left: Math.max(0, moveLeft), active: moveClockActive() },
         red: { main: Math.round(clock.red.main), inc: clock.red.inc, initial: clock.red.initial, used: Math.round(clock.red.used) },
         black: { main: Math.round(clock.black.main), inc: clock.black.inc, initial: clock.black.initial, used: Math.round(clock.black.used) },
         active: result ? null : (pos.turn === 'red' ? 'red' : 'black'),

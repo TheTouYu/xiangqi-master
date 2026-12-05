@@ -299,7 +299,13 @@ test('文案：NO_UNDO_FROM_LEVEL=4，菜单玩法说明正向披露军师点拨
   assert.ok(levels.includes('第 ' + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔'), '十阶条目需披露落子无悔：' + levels);
   assert.match(levels, /不超过本阶水平/, '公平披露保留');
   const rewards = byTitle.get('本局收获');
-  assert.ok(rewards.includes('1-' + (NO_UNDO_FROM_LEVEL - 1) + ' 阶生效'), '悔棋之约只对低阶生效：' + rewards);
+  assert.ok(rewards.includes('一键装备'), '本局收获条目保留一键装备说明：' + rewards);
+  assert.ok(!rewards.includes('悔棋之约'), '悔棋之约已下线（v1.9），玩法说明不得再提：' + rewards);
+  const timing = byTitle.get('时间');
+  assert.ok(timing, '玩法说明需要「时间」小节（总时间 + 每步倒计时）');
+  assert.match(timing, /每步/);
+  assert.match(timing, /倒计时/);
+  assert.match(timing, /判负/);
 });
 
 test('菜单：渲染 + 打开玩法说明不抛（含 6 小节的压缩排版）', async () => {

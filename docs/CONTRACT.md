@@ -1047,3 +1047,52 @@ npm run feedback-report                                       # 玩家看得懂�
 - APK 构建产物必须 `apksigner verify` PASS、`aapt2 dump badging` 的 package/versionName/minSdk/launchable-activity 正确、assets/www 含 index.html 与 src/main.js。
 - 真机安装/游玩由用户人工确认（WebView 行为无法在无头环境覆盖），至少确认：启动、对局、导出包、导入存档、离线可玩。
 - 更新发布：同签名（`$HOME/.xiangqi-apk/release.keystore`）覆盖安装，玩家存档不丢；更换签名 = 必须卸载重装 = 丢存档，禁止。
+
+
+## 24. v1.9 增量契约：悔棋修复 + 每步限时倒计时 + 背景音乐（向后兼容）
+
+> 起因：玩家真机试玩反馈 F-20261205-05 / 06 / 07（悔棋点成重开反复出现、缺背景音乐、缺每步最长时限）。
+> 本版**下线「悔棋之约」**：§15.4 的「1-3 阶悔棋化为重开」语义作废，以 §24.1 为准；其余为向后兼容增量。
+
+### 24.1 悔棋语义（覆盖 §15.4 的悔棋之约）
+
+- 1-3 阶：`悔棋` **恒为悔棋**——回退到红方行棋的上一局面，并重置本步倒计时；不再因 `progress.hasHonor()`
+  变成「重开」，点击不再弹「落子无悔之约」确认框。按钮 label 恒为「悔棋」。
+- 第 4 阶起：`落子无悔` 不变（点击打开说明面板，不改棋局）。
+- `settings.honor` 字段、`progress.hasHonor()`、`progress.recordRestart()` / `stats.restarts` **仅保留旧存档/历史统计兼容**，
+  不再影响对局；设置面板不再提供「悔棋之约」开关（原行位改为「背景音乐」，见 §24.4）。
+- 调试面：`play.debug.undoInfo() -> { available, noUndo, label, confirmType, mode, snapshots }`（替代已删除的 `honorInfo()`）。
+
+### 24.2 每步限时（timeControl.moveLimit）
+
+- `src/config.js` 的 `TIME_CONTROLS` 增 `moveLimit`（秒，唯一来源）：**快棋 20 / 标准 30 / 长考 60**。
+- 玩家红方行棋（`mode='idle' && pos.turn='red'`）时倒计时；确认弹层/结算/引导卡/落子无悔说明面板期间暂停；
+  AI 落子后、悔棋后、开局重置为完整上限。
+- 倒计时 ≤10s / ≤5s 各给一次 toast 提醒；归零 → `finishGame('lose', 'moveTimeout')`。
+- 结算原因：`RESULT_REASONS.moveTimeout = { title:'每步超时', text:'每步限时用尽 · 本局判负' }`；
+  `review-panel` 原因文案「每步超时」；`recordMatch.reason` 允许 `'moveTimeout'`。
+- HUD：玩家卡时钟下方「步 Ns」（≤10s 橙 / ≤5s 红字呼吸）；副标题含「每步 Xs」；
+  `hudInfo()` 增 `moveLimit / moveLeft / moveActive`；`timeInfo().control.moveLimit`、`timeInfo().move = { limit, left, active }`。
+- 调试/摆拍：`play.debug.moveClockInfo() -> { limit, left, active, warnLevel }`、`play.debug.setMoveClock(seconds)`。
+
+### 24.3 背景音乐 BGM（`src/game/music.js`）
+
+- 零音频资产、程序化合成：五声音阶（宫商角徵羽）16 小节循环 + 古筝式拨弦 + 低音持续音，BPM 76，音量克制（不抢音效）。
+- `createChessMusic(game)` 返回：`start / stop / setEnabled(on) / setScene(scene) / setVolume(v) / tick(dt) / debugInfo()`。
+- 集成：`createApp` 创建 `app.music`；`app.go(scene)` 同步 `setScene`；`main.js` 在音频解锁后 `start()`；
+  页面隐藏时暂停调度（回来重新对齐）；Node/无 AudioContext 全 no-op。
+- 尊重 `game.audio.muted`（音效开关仍是总静音）；`debugInfo() -> { enabled, started, running, scene, volume, bar, phraseBars, ctxState, nextBarIn, bpm }`（E2E 用）。
+
+### 24.4 settings v5（向后兼容）
+
+- KEY：`settings.v5`；迁移链 `v5 ← v4 ← v3 ← v2 ← v1`（旧键迁移后清理）。
+- 字段：`sound` / **`music`（背景音乐，默认开）** / `aiLearn` / `mood` / `guide` / `motion` / `timeControl`；
+  **移除 `honor`**（旧档字段忽略、不报错）。
+- UI：棋缘 → 棋力档案 → 设置仍 5 行：AI 复盘成长 / 今日手风 / **背景音乐** / 对局指引 / 对局动效。
+- 存档包 `save.settings` 为 settings v5；`app.importPack` 导入后同步 `app.music.setEnabled(settings.music)`。
+
+### 24.5 验收门禁
+
+- `npm test` 全绿（新增 `test/music.test.js` 与 `test/apk-shell.test.js`；更新悔棋/每步限时/settings v5/玩法文案断言）。
+- 永久快照：新 `undo-low-level` / `time-move-countdown` / `time-move-low` / `result-move-timeout`；原 `undo-honor-confirm` 下线。
+- 浏览器 E2E：1-3 阶悔棋只回退（不弹确认、restarts 不变）、每步倒计时与 `moveTimeout`、背景音乐开关与 running、设置面板 5 行。

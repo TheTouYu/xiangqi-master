@@ -444,7 +444,7 @@ async function main() {
   if (checkGive.status.inCheck !== true) errors.push('将军走后应处于被将状态（inCheck=true）: ' + JSON.stringify(checkGive.status));
   await shot('09b-check-give');
 
-  // (2) 悔棋之约二次确认：继续对局 → 棋局与 restarts 都不变；确认重开 → 手数归零且 restarts+1
+  // (2) v1.9 悔棋修复：1-3 阶点「悔棋」只回退一手（即使已达成一子定乾坤，也不再变重开）
   await page.evaluate(() => {
     const app = window.__APP__;
     app.progress.reset('all');
@@ -452,39 +452,31 @@ async function main() {
     app.startMatch(3);
   });
   await page.waitForTimeout(700);
-  const honorBase = await page.evaluate((fen) => {
+  const undoBase = await page.evaluate((fen) => {
     const scene = window.__GAME__.scene;
     scene.debug.setAutoAi(false);
     scene.debug.setGuideSeen(true);
     scene.debug.loadFen(fen);
     scene.debug.playUserMove(70, 67);
-    return { honor: scene.debug.honorInfo(), moveCount: scene.debug.status().moveCount };
+    scene.debug.playUserMove(7, 24);
+    return { undo: scene.debug.undoInfo(), moveCount: scene.debug.status().moveCount };
   }, INITIAL_FEN);
-  console.log('悔棋之约基线:', JSON.stringify(honorBase));
-  if (honorBase.honor.active !== true) errors.push('达成 clean5 后悔棋之约应生效: ' + JSON.stringify(honorBase.honor));
-  await tap(57, 566, 400); // 点悔棋 → 应弹「落子无悔之约」二次确认
-  const honorConfirm = await page.evaluate(() => ({ honor: window.__GAME__.scene.debug.honorInfo(), moveCount: window.__GAME__.scene.debug.status().moveCount }));
-  console.log('悔棋之约二次确认:', JSON.stringify({ confirmType: honorConfirm.honor.confirmType, moveCount: honorConfirm.moveCount }));
-  if (honorConfirm.honor.confirmType !== 'restart') errors.push('点悔棋应弹「落子无悔之约」二次确认: ' + JSON.stringify(honorConfirm.honor));
-  if (honorConfirm.moveCount !== honorBase.moveCount) errors.push('二次确认弹出时不应改变手数');
-  await shot('09c-honor-confirm');
-  await tap(246, 420, 400); // 点「继续对局」
-  const honorKeep = await page.evaluate(() => ({
-    confirmType: window.__GAME__.scene.debug.honorInfo().confirmType,
+  console.log('悔棋基线:', JSON.stringify(undoBase));
+  if (undoBase.undo.label !== '悔棋') errors.push('1-3 阶按钮应为「悔棋」: ' + JSON.stringify(undoBase.undo));
+  if (undoBase.undo.available !== true) errors.push('1-3 阶悔棋应可用: ' + JSON.stringify(undoBase.undo));
+  await tap(57, 566, 400); // 点悔棋
+  const undoAfter = await page.evaluate(() => ({
+    undo: window.__GAME__.scene.debug.undoInfo(),
     moveCount: window.__GAME__.scene.debug.status().moveCount,
+    turn: window.__GAME__.scene.debug.status().turn,
     restarts: window.__APP__.progress.stats.restarts,
   }));
-  console.log('继续对局:', JSON.stringify(honorKeep));
-  if (honorKeep.confirmType) errors.push('点「继续对局」后确认框未关闭: ' + JSON.stringify(honorKeep));
-  if (honorKeep.moveCount !== honorBase.moveCount) errors.push('点「继续对局」不应改变手数: ' + JSON.stringify(honorKeep));
-  if (honorKeep.restarts !== honorBase.honor.restarts) errors.push('未确认重开不应记录 restarts: ' + JSON.stringify(honorKeep));
-  await tap(57, 566, 300); // 再次点悔棋
-  await tap(114, 420, 500); // 点「确认重开」
-  const honorRestart = await page.evaluate(() => ({ moveCount: window.__GAME__.scene.debug.status().moveCount, restarts: window.__APP__.progress.stats.restarts, levelId: window.__GAME__.scene.debug.status().levelId }));
-  console.log('确认重开:', JSON.stringify(honorRestart));
-  if (honorRestart.moveCount !== 0) errors.push('确认重开后手数应归零: ' + JSON.stringify(honorRestart));
-  if (honorRestart.levelId !== 3) errors.push('确认重开后应仍停在第 3 阶: ' + JSON.stringify(honorRestart));
-  if (honorRestart.restarts !== honorBase.honor.restarts + 1) errors.push('确认重开后 restarts 应 +1: ' + JSON.stringify(honorRestart));
+  console.log('点悔棋:', JSON.stringify(undoAfter));
+  if (undoAfter.undo.confirmType) errors.push('点悔棋不应弹重开确认: ' + JSON.stringify(undoAfter.undo));
+  if (undoAfter.moveCount !== 0) errors.push('悔棋应回退到开局: ' + JSON.stringify(undoAfter));
+  if (undoAfter.turn !== 'red') errors.push('悔棋后应轮到红方: ' + JSON.stringify(undoAfter));
+  if (undoAfter.restarts !== 0) errors.push('悔棋不得记录重开: ' + undoAfter.restarts);
+  await shot('09c-undo-low-level');
 
   // (3) 和棋原因 +「本局棋谱」：三次重复局面 / 自然限着已满都要写明原因，棋谱入口可开可关
   await page.evaluate((fen) => {
@@ -834,6 +826,40 @@ async function main() {
   }
   await page.evaluate(() => { try { window.__APP__.settings.setMotion(true); } catch (err) { /* 恢复默认 */ } });
 
+  // (5c) v1.9 背景音乐：设置面板「背景音乐」开关 + 用户手势后 BGM 调度运行
+  const bMusic = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    const info = dbg.settingsInfo();
+    const app = window.__APP__;
+    return {
+      ui: info.music,
+      toggle: info.toggles && info.toggles.music,
+      settings: app.settings.music,
+      music: app.music && typeof app.music.debugInfo === 'function' ? app.music.debugInfo() : null,
+    };
+  });
+  console.log('背景音乐:', JSON.stringify(bMusic));
+  if (typeof bMusic.ui !== 'boolean') errors.push('settingsInfo 缺少背景音乐字段: ' + JSON.stringify(bMusic));
+  if (bMusic.ui !== (bMusic.settings !== false)) errors.push('设置面板背景音乐状态不一致: ' + JSON.stringify(bMusic));
+  if (!bMusic.toggle || !bMusic.toggle.w || !bMusic.toggle.h) errors.push('设置面板缺少背景音乐开关热区: ' + JSON.stringify(bMusic));
+  if (!bMusic.music) errors.push('app.music 未集成（debugInfo 不可用）: ' + JSON.stringify(bMusic));
+  else {
+    if (bMusic.music.enabled !== true) errors.push('背景音乐默认应开启: ' + JSON.stringify(bMusic.music));
+    if (bMusic.music.ctxState === 'running' && !bMusic.music.running) errors.push('音频已解锁但 BGM 未运行: ' + JSON.stringify(bMusic.music));
+  }
+  await shot('10b-settings-music');
+  if (bMusic.toggle) {
+    await tap(bMusic.toggle.x + bMusic.toggle.w / 2, bMusic.toggle.y + bMusic.toggle.h / 2, 350);
+    const bMusicOff = await page.evaluate(() => ({ settings: window.__APP__.settings.music, debug: window.__APP__.music.debugInfo(), ui: window.__GAME__.scene.debug.settingsInfo().music }));
+    console.log('关闭背景音乐:', JSON.stringify(bMusicOff));
+    if (bMusicOff.settings !== false || bMusicOff.ui !== false) errors.push('点按背景音乐未关闭: ' + JSON.stringify(bMusicOff));
+    if (bMusicOff.debug && bMusicOff.debug.running) errors.push('背景音乐关闭后不应继续调度: ' + JSON.stringify(bMusicOff.debug));
+    await tap(bMusic.toggle.x + bMusic.toggle.w / 2, bMusic.toggle.y + bMusic.toggle.h / 2, 350);
+    const bMusicOn = await page.evaluate(() => ({ settings: window.__APP__.settings.music, ui: window.__GAME__.scene.debug.settingsInfo().music }));
+    console.log('再次开启背景音乐:', JSON.stringify(bMusicOn));
+    if (bMusicOn.settings !== true || bMusicOn.ui !== true) errors.push('再次点按背景音乐未恢复: ' + JSON.stringify(bMusicOn));
+  }
+
   // (6) 结算：先播 2 局胜，第 3 阶 finish('win') → 单局最多 1 件外观 + 下一件外观进度（结算/收获弹层）
   await page.evaluate(() => {
     const app = window.__APP__;
@@ -943,9 +969,12 @@ async function main() {
     dbg.loadFen('rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1');
     return { ti: dbg.timeInfo(), hud: dbg.hudInfo() };
   });
-  console.log('时间档（快棋）:', JSON.stringify({ control: tInfo.ti.control, clockRed: tInfo.hud.clockRed, timeControl: tInfo.hud.timeControl }));
+  console.log('时间档（快棋）:', JSON.stringify({ control: tInfo.ti.control, move: tInfo.ti.move, clockRed: tInfo.hud.clockRed, timeControl: tInfo.hud.timeControl }));
   if (!tInfo.ti || !tInfo.ti.control || tInfo.ti.control.id !== 'fast') errors.push('快棋时间档未生效: ' + JSON.stringify(tInfo.ti && tInfo.ti.control));
   if (tInfo.ti.control.main !== 300 || tInfo.ti.control.inc !== 3) errors.push('快棋参数应为 300+3: ' + JSON.stringify(tInfo.ti.control));
+  if (tInfo.ti.control.moveLimit !== 20) errors.push('快棋每步限时应为 20 秒: ' + JSON.stringify(tInfo.ti.control));
+  if (!tInfo.ti.move || tInfo.ti.move.limit !== 20 || tInfo.ti.move.active !== true) errors.push('快棋每步倒计时状态异常: ' + JSON.stringify(tInfo.ti.move));
+  if (tInfo.hud.moveLimit !== 20 || tInfo.hud.moveActive !== true) errors.push('HUD 每步倒计时字段异常: ' + JSON.stringify({ limit: tInfo.hud.moveLimit, left: tInfo.hud.moveLeft, active: tInfo.hud.moveActive }));
   if (!/^0[45]:\d{2}$/.test(tInfo.hud.clockRed)) errors.push('快棋 HUD 时钟应为 05:xx/04:xx: ' + tInfo.hud.clockRed);
   if (tInfo.ti.red.main < 295 || tInfo.ti.red.main > 300) errors.push('快棋初始剩余时间应≈300s: ' + tInfo.ti.red.main);
   const tAdd = await page.evaluate(() => {
@@ -966,6 +995,32 @@ async function main() {
   if (!tTimeout.last || tTimeout.last.tc !== 'fast') errors.push('对局历史未记录 timeControl: ' + JSON.stringify(tTimeout.last));
   await shot('11-time-timeout');
   await page.evaluate(() => { window.__APP__.settings.setTimeControl('standard'); });
+
+  // ---- v1.9 每步限时：HUD 倒计时 → 倒计时耗尽 → 每步超时判负 ----
+  await page.evaluate(() => {
+    const app = window.__APP__;
+    app.settings.setTimeControl('standard');
+    app.startMatch(3);
+  });
+  await page.waitForTimeout(800);
+  const moveBase = await page.evaluate((fen) => {
+    const dbg = window.__GAME__.scene.debug;
+    dbg.setAutoAi(false);
+    dbg.setAnimating(false);
+    dbg.loadFen(fen);
+    return { move: dbg.moveClockInfo(), hud: dbg.hudInfo() };
+  }, 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1');
+  console.log('每步限时基线:', JSON.stringify(moveBase));
+  if (moveBase.move.limit !== 30 || moveBase.move.left > 30) errors.push('标准档每步限时应为 30 秒: ' + JSON.stringify(moveBase.move));
+  if (moveBase.move.active !== true) errors.push('红方行棋时每步倒计时应生效: ' + JSON.stringify(moveBase.move));
+  if (moveBase.hud.moveLimit !== 30 || moveBase.hud.moveActive !== true) errors.push('HUD 缺少每步倒计时字段: ' + JSON.stringify({ limit: moveBase.hud.moveLimit, active: moveBase.hud.moveActive }));
+  await page.evaluate(() => { window.__GAME__.scene.debug.setMoveClock(0.05); });
+  await page.waitForFunction(() => window.__GAME__.scene.debug.resultInfo().reason === 'moveTimeout', { timeout: 4000 }).catch(() => errors.push('每步倒计时耗尽未触发判负'));
+  const moveTimeoutInfo = await page.evaluate(() => window.__GAME__.scene.debug.resultInfo());
+  console.log('每步超时结算:', JSON.stringify({ kind: moveTimeoutInfo.kind, reason: moveTimeoutInfo.reason, title: moveTimeoutInfo.reasonTitle }));
+  if (moveTimeoutInfo.kind !== 'lose' || moveTimeoutInfo.reason !== 'moveTimeout') errors.push('每步超时判负异常: ' + JSON.stringify(moveTimeoutInfo));
+  if (moveTimeoutInfo.reasonTitle !== '每步超时') errors.push('每步超时原因文案缺失: ' + JSON.stringify(moveTimeoutInfo.reasonTitle));
+  await shot('11b-move-timeout');
 
   // ---- v1.7-C 段位积分：快棋 3 胜通关第 3 阶；标准/长考倍率与不降段（单元已覆盖，这里验证真实存档链路） ----
   const segRes = await page.evaluate(() => {

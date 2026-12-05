@@ -228,6 +228,7 @@ const RESULT_REASON_TEXT = {
   longcheck: '长将判负',
   move50: '自然限着',
   timeout: '超时',
+  moveTimeout: '每步超时',
   resign: '认输',
 };
 

@@ -217,7 +217,7 @@
 | §2.2 对局 HUD 无头像框 | ✅ 完成 | drawAvatarFrameMini（28px 简化版）接入对局玩家卡；AI 侧默认素心环；收藏-头像框「已装备 · 对局可见」标注 | 场景 play-hud-frame / collection-skins-frames；test/ui.test.js 迷你框 6 token；test/app.test.js hudInfo().playerFrame |
 | §2.3 将军提示小气+遮挡时钟 | 🟡 部分（A 止血，B 升级） | 移除遮挡时钟的「被将军」HUD chip，改整卡红边 + 页脚提示；修复将军判定方向 bug（将军！toast/音效/棋谱「!」/长将判负接线恢复）。大气战报大字/特效/抖动/3 个新皮肤 = 批次 B T-04 | 场景 game-check / game-check-give / result-longcheck；长将回归测试 |
 | §2.4 解锁稀缺性（一把三件） | ⏳ 未做（批次 B T-05） | — | — |
-| §2.5 悔棋 bug：前 3 阶点悔棋立刻重开 | ✅ 完成 | 1-3 阶达成 clean5 后点「悔棋/重开」→ 二次确认「落子无悔之约」（确认重开/继续对局），取消则棋局不变；设置「悔棋之约」可关闭（关闭后低阶悔棋恢复，成就保留） | test/app.test.js 两分支测试；场景 undo-honor-confirm；8000 浏览器 E2E 两分支已补（确认重开 / 继续对局） |
+| §2.5 悔棋 bug：前 3 阶点悔棋立刻重开 | ✅ 完成（v1.9 复核后改为下线悔棋之约，见 §9） | 1-3 阶达成 clean5 后点「悔棋/重开」→ 二次确认「落子无悔之约」（确认重开/继续对局），取消则棋局不变；设置「悔棋之约」可关闭（关闭后低阶悔棋恢复，成就保留） | test/app.test.js 两分支测试；场景 undo-honor-confirm；8000 浏览器 E2E 两分支已补（确认重开 / 继续对局） |
 | §2.6 军师阶段文案错 / 要 3 步推演 | 🟡 部分（A 修文案，B 做推演） | 透传 ply=moveLog.length，coach 按 opening/midgame/endgame 选词，中局/残局 lesson 全文不含「开局」；3 步双方棋盘推演可视化 = 批次 B T-03 | test/coach.test.js +6 断言；aibench 32 局面零变化 |
 | §2.7 和棋无原因/无棋谱 | ✅ 完成 | 和棋结算大字原因（三次重复局面/自然限着已满/长将判负）+ 规则说明；和棋按钮「本局棋谱」→ 4 列×16 行分页棋谱面板（原因/手数/用时）；第 2 次重复局面 toast 提示；matchHistory/exportData/上传快照增加 moves（中文记谱，最近 20 局）；tuning-report 棋谱摘要 | 场景 result-draw-repetition / result-draw-move50 / record-panel；test/app.test.js 和棋原因/棋谱面板/重复提示/moves 导出 |
 | §2.8 时间限制 3 档 | ⏳ 未做（批次 C） | — | — |
@@ -351,3 +351,20 @@
 - **旧档迁移实测（发布候选 8000 构建）**：真浏览器注入 v1.6.0 存档（`progress.v2` + `settings.v3`）后刷新 ——
   解锁/胜场/通关/棋力/已装备外观全保留（赢过即视为通关 300 分），`settings.v3` 的悔棋之约/对局动效/音效等设置保留、时间档补默认标准；
   同时修复了 v1.7 初版 settings 只迁移 v2 的迁移链断档（补 v3 单测）；旧键迁移后清理，零 console 错误。
+
+## 9. v1.9 回填（2026-12-05 真机试玩反馈）
+
+> 背景：v1.8.2 修复荣耀真机启动闪退后，玩家首次真机试玩发现 3 条问题（F-20261205-05/06/07）。v1.9.0 逐条落地。
+
+- **F-20261205-05（high，悔棋变重开反复出现）**：根因不是偶发 bug，而是「悔棋之约」设计本身反复造成误解——
+  v1.5-A 的二次确认（A+C 方案）仍被玩家体验为「点悔棋直接重开」，属设计/沟通缺陷。v1.9 决策：**下线悔棋之约**（选项 C），
+  1-3 阶悔棋恒为悔棋；成就「一子定乾坤」与纪念保留。验收：`test/app.test.js`（clean5 后仍只回退、不弹确认、restarts 不变）、
+  永久快照 `undo-low-level`、浏览器 E2E 真实点击。
+- **F-20261205-06（med，背景音乐）**：新增零资产程序化古风 BGM（`src/game/music.js`）+ settings v5「背景音乐」开关（默认开）。
+  验收：`test/music.test.js`（16 小节五声音阶/确定性/no-op）、E2E `music.debugInfo().running` + 设置面板点按。
+- **F-20261205-07（high，每步最长时限）**：时间档新增每步上限 20/30/60 秒 + HUD「步 Ns」倒计时 + `moveTimeout` 判负；
+  验收：永久快照 `time-move-countdown` / `time-move-low` / `result-move-timeout`、`test/app.test.js` 倒计时/重置/暂停、
+  浏览器 E2E 真实倒计时耗尽判负。
+
+另：v1.8.0 APK 在荣耀 MagicOS 的启动闪退（F-20261205-04 的渠道阻塞点）已于 v1.8.2 修复并真机确认可玩，
+根因与回归门禁见 `docs/ANDROID-APK.md` §12。

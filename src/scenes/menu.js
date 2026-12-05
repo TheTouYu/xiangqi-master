@@ -1,6 +1,6 @@
 // 主菜单：印章式 Logo + 开始对弈 + 棋力进程 + 音效/玩法/重置。
 // 只使用 game.app（progress/settings/audio/go）与 game.input.taps；全中文文案。
-import { VIEW, NO_UNDO_FROM_LEVEL } from '../config.js';
+import { VIEW, NO_UNDO_FROM_LEVEL, TIME_CONTROLS } from '../config.js';
 import {
   C, TAU, FONT, text, drawButton, drawSeal, drawIcon, drawToast, drawModalFrame,
   fillRR, strokeRR, fillCircle, ring, goldRule, diamond, softGlow,
@@ -35,8 +35,14 @@ export const HELP_SECTIONS = [
     body: '共十阶，每胜一阶解锁下一阶；前三阶默认开放。第 ' + NO_UNDO_FROM_LEVEL + ' 阶起落子无悔，棋士也会复盘你的赢法（不超过本阶水平）。',
   },
   {
+    title: '时间',
+    body: '可选 ' + TIME_CONTROLS.map((t) => t.name + '（' + Math.floor(t.main / 60) + '+' + t.inc + ' 秒）').join(' / ')
+      + '。每步另有倒计时：' + TIME_CONTROLS.map((t) => t.name + ' ' + (t.moveLimit || 0) + ' 秒').join(' / ')
+      + '；总时间或每步倒计时用尽即判负。',
+  },
+  {
     title: '本局收获',
-    body: '结算后自动弹出本局解锁的皮肤/成就与棋力变化，点「一键装备」立即换装。「悔棋之约」只在 1-' + (NO_UNDO_FROM_LEVEL - 1) + ' 阶生效：首次达成「一子定乾坤」后，悔棋按钮变为重开本局。',
+    body: '结算后自动弹出本局解锁的皮肤/成就与棋力变化，点「一键装备」立即换装。音效与背景音乐可在 棋缘 · 棋力档案 → 设置 关闭。',
   },
 ];
 
