@@ -36,12 +36,34 @@ npm run bench          # 无头渲染性能粗测（app 层）
 npm run simulate -- --red 3 --black 1   # AI 自对弈，验证强度序与对局流程
 npm run build          # 生成可独立部署的 dist/（内置引擎副本）
 npm run browser:verify # 真浏览器端到端（需 playwright + npx playwright install chromium）
+npm run apk            # 构建安卓 APK（生产候选，签名后输出 .apk/xiangqi-<version>.apk；工具链见 docs/ANDROID-APK.md）
+npm run import-player-data -- <file.json>  # 把玩家回传的「导出对局数据」并进 data/feedback.jsonl
 ```
 
 依赖：Node ≥ 20，运行时零依赖、无构建步骤；开发期用 `@napi-rs/canvas`（无头截图）、`playwright`（真浏览器验收）。
 引擎以 `game-forge` 仓库提供。`dist/` 是独立静态产物，可放到任意静态服务器（如 `python3 -m http.server`）。
 
+## 安卓 APK（v1.8 起玩家正式渠道）
+
+v1.8 起给玩家的正式版本是**安卓 APK**：游戏和资源全部打包进 App，在本机跑，**不依赖服务器、不依赖 IP、离线可玩**。
+浏览器局域网版保留为**开发预览 + 局域网数据通道**（同 WiFi 时可继续上传对局数据）。
+
+```bash
+npm run apk                    # 构建 + 签名，输出 .apk/xiangqi-<version>.apk
+npm run apk -- --skip-web-build  # 复用已有构建，只重新打包（改 Android 壳时）
+```
+
+- 安装：把 APK 发到手机（QQ/文件管理器/数据线），允许「未知来源」安装；覆盖安装不丢存档（同一签名）。
+- **数据回收**（APK 不在局域网里）：玩家在「棋缘 → 棋力档案 → 导出对局数据」保存/分享 JSON；开发者用
+  `npm run import-player-data -- <文件>` 合并进 `data/feedback.jsonl`，再跑 `tuning-report` / `feedback-report`。
+- **存档迁移**：浏览器版同样「导出对局数据」→ 得到存档包；APK 版「棋缘 → 导入存档」选择该文件即可恢复进度/收藏/设置。
+- 签名：首次构建自动生成 `$HOME/.xiangqi-apk/release.keystore`，**以后必须复用同一签名**（否则覆盖安装失败/丢存档）；
+  keystore 不提交 git，构建细节见 `docs/ANDROID-APK.md`。
+- 说明：自签名 APK 只用于自己分发/侧载，不上应用商店；每次发新版重新装一次 APK（同签名，存档保留）。
+
 ## 局域网部署（手机当服务器，多设备对战）
+
+> v1.8 起玩家正式渠道改为安卓 APK；本节的 8080 保留为开发预览 + 同 WiFi 数据通道。
 
 ```bash
 npm run build        # 生成 dist/ 生产产物

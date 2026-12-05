@@ -169,6 +169,58 @@ export async function createApp({
     }
   };
 
+  // v1.8 存档迁移 / 反馈包：浏览器与 APK 共用。
+  // APK 没有局域网通道，玩家把「导出包」分享给开发者即可回收匿名对局数据；包里同时带完整存档用于换机迁移。
+  app.nativeBridge = () => {
+    if (typeof window === 'undefined') return null;
+    const bridge = window.XiangqiNative;
+    return bridge && typeof bridge === 'object' ? bridge : null;
+  };
+
+  app.buildExportPack = () => {
+    const bridge = app.nativeBridge();
+    let version = 'web';
+    let runtime = 'browser';
+    if (bridge) {
+      runtime = 'android-apk';
+      try {
+        if (typeof bridge.getVersion === 'function') version = String(bridge.getVersion() || 'apk');
+      } catch (err) { version = 'apk'; }
+    }
+    const feedback = app.progress.exportData();
+    return {
+      app: 'xiangqi-master',
+      format: 'xiangqi-pack-v1',
+      schemaVersion: Number(feedback && feedback.schemaVersion) || 3,
+      exportedAt: new Date().toISOString(),
+      build: { version, runtime },
+      feedback,
+      save: {
+        progress: app.progress.exportSave(),
+        settings: app.settings.exportState(),
+      },
+    };
+  };
+
+  // 导入存档包：只认本应用格式；旧版「对局数据」没有 save 字段，会明确报错而不是静默清档。
+  app.importPack = (pack) => {
+    try {
+      if (!pack || typeof pack !== 'object' || Array.isArray(pack)) return { ok: false, error: '不是有效的存档文件' };
+      if (pack.app !== 'xiangqi-master' || pack.format !== 'xiangqi-pack-v1') {
+        return { ok: false, error: '不是弈境存档包（旧版对局数据不含存档）' };
+      }
+      const save = pack.save && typeof pack.save === 'object' ? pack.save : null;
+      if (!save || !save.progress || typeof save.progress !== 'object') return { ok: false, error: '存档包缺少进度数据' };
+      if (!app.progress.importSave(save.progress)) return { ok: false, error: '进度数据格式不正确' };
+      if (save.settings && typeof save.settings === 'object' && typeof app.settings.importState === 'function') {
+        app.settings.importState(save.settings);
+      }
+      return { ok: true, importedAt: pack.exportedAt || null };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  };
+
   app.go = (name) => {
     if (headless) { game.setScene(name); return game; }
     return game.fadeTo(name, { duration: 0.16, inDuration: 0.2 });

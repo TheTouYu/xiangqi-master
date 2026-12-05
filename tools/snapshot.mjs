@@ -94,6 +94,9 @@ function seedCollection(app) {
   app.progress.reset('all');
   const days = ['2026-11-30', '2026-12-01', '2026-12-02'];
   const levels = [1, 2, 3, 4, 5, 6, 7];
+  // v1.8 确定性修复：recordMatch 不传 ts 时用 Date.now()，成长时间线按 at 排序——
+  // 同一毫秒的并列会让两次运行的排序不同（collection-profile 曾因此不稳定）。这里固定时间戳。
+  const TS_BASE = Date.UTC(2026, 11, 3, 0, 0, 0);
   levels.forEach((id, i) => {
     app.progress.recordMatch({
       levelId: id,
@@ -104,10 +107,11 @@ function seedCollection(app) {
       undo: 0,
       hint: i % 4 === 0 ? 1 : 0,
       day: days[i % days.length],
+      ts: TS_BASE + i * 3600 * 1000,
     });
   });
-  app.progress.recordMatch({ levelId: 8, kind: 'lose', reason: 'checkmate', plies: 52, seconds: 180, undo: 1, hint: 2, day: '2026-12-03' });
-  app.progress.recordMatch({ levelId: 7, kind: 'win', reason: 'checkmate', plies: 40, seconds: 120, undo: 0, hint: 1, day: '2026-12-03' });
+  app.progress.recordMatch({ levelId: 8, kind: 'lose', reason: 'checkmate', plies: 52, seconds: 180, undo: 1, hint: 2, day: '2026-12-03', ts: TS_BASE + 9 * 3600 * 1000 });
+  app.progress.recordMatch({ levelId: 7, kind: 'win', reason: 'checkmate', plies: 40, seconds: 120, undo: 0, hint: 1, day: '2026-12-03', ts: TS_BASE + 10 * 3600 * 1000 });
   app.progress.setAiMemory(8, {
     reviews: 3,
     lines: [{ key: 'line-1', opening: [{ from: 70, to: 67 }], motif: { key: 'mabao', label: '马后炮' }, ts: 1 }],
@@ -158,18 +162,20 @@ function seedAllCosmetics(app) {
   // v1.5-B 新曲线 + 单局最多解锁 1 件外观：累计足够局数把 8 棋盘 / 8 棋子 / 6 头像框 / 4 特效全部解锁。
   // （通关 10 阶 + 累计胜 50 局 + 每日首胜连 3 天 + 五连胜 + 吃子/绝杀/被将反杀里程碑）
   const days = ['2026-12-01', '2026-12-02', '2026-12-03'];
+  // v1.8 确定性修复：固定 ts，避免成长时间线按 Date.now() 并列导致排序不稳定。
+  const TS_BASE = Date.UTC(2026, 11, 1, 0, 0, 0);
   for (let id = 1; id <= 10; id += 1) {
     app.progress.recordMatch({
       levelId: id, kind: 'win', reason: 'checkmate', plies: 30 + id, seconds: 90,
       undo: 0, hint: 0, captures: 2, mateDelivered: true,
-      checked: id === 5 ? 11 : 0, day: days[id % 3],
+      checked: id === 5 ? 11 : 0, day: days[id % 3], ts: TS_BASE + id * 3600 * 1000,
     });
   }
   for (let i = 0; i < 42; i += 1) {
     app.progress.recordMatch({
       levelId: 1 + (i % 10), kind: 'win', reason: 'checkmate', plies: 28, seconds: 80,
       undo: 0, hint: 0, captures: 1, mateDelivered: true,
-      checked: 0, day: days[i % 3],
+      checked: 0, day: days[i % 3], ts: TS_BASE + (10 + i) * 3600 * 1000,
     });
   }
   app.deviceId = 'shot-device';
@@ -1012,6 +1018,28 @@ const SCENARIOS = [
       scene.debug.setReviewStep(3);
       scene.debug.setReviewHint({ from: 64, to: 67, notation: '炮八平五', text: '炮镇中路，先手在握' });
       frames(game, 8);
+    },
+  },
+  {
+    // v1.8（契约 §23）：APK 原生模式 —— 棋缘页第二个按钮由「上传对局数据」换成「导入存档」，
+    // 导出走原生桥保存/分享。无头环境用 stub 注入 window.XiangqiNative 复现（浏览器行为不变）。
+    // 注意：本场景必须保持在 SCENARIOS 末尾（setup 注入的全局 window 不清理，避免影响后续场景）。
+    name: 'collection-native', title: '棋缘 · APK 原生模式（导出对局数据 / 导入存档）',
+    setup(app, game) {
+      globalThis.window = {
+        XiangqiNative: {
+          getVersion: () => '1.8.0',
+          saveFile: () => 'ok:/sdcard/Download/DSH-Go/弈境/xiangqi-对局数据.json',
+          shareFile: () => 'ok:/sdcard/Download/DSH-Go/弈境/xiangqi-对局数据.json',
+          toast: () => {},
+        },
+      };
+      app.progress.reset('all');
+      app.progress.recordWin(1);
+      app.progress.recordWin(2);
+      app.collectionTab = 'profile';
+      app.go('collection');
+      frames(game, 14);
     },
   },
 ];

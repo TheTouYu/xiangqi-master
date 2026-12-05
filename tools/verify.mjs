@@ -146,6 +146,10 @@ async function main() {
     'docs/ROADMAP-v1.1.md', 'docs/CONTRACT.md', 'docs/EXPERIENCE-ACCEPTANCE.md',
     'tools/dev-server.mjs', 'tools/snapshot.mjs',
     'tools/calibrate.mjs', 'tools/aibench.mjs', 'tools/playoff.mjs', 'tools/tuning-report.mjs', 'tools/feedback-report.mjs',
+    // v1.8 APK：壳源码 / 一键构建 / 玩家回传合并 / 契约与文档
+    'tools/android/AndroidManifest.xml', 'tools/android/java/com/xiangqi/master/MainActivity.java',
+    'tools/build-apk.mjs', 'tools/import-player-data.mjs',
+    'docs/ANDROID-APK.md', 'test/pack.test.js', 'test/apk-native.test.js',
     'tools/baselines/ai-v1.2.0/index.js', 'tools/baselines/README.md',
     'test/rules.test.js', 'test/ai.test.js', 'test/app.test.js', 'test/growth-view.test.js',
     'test/ui.test.js', 'test/coach.test.js',

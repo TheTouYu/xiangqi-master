@@ -5,6 +5,9 @@ examples/tmp/
 dist/
 .kind/
 .releases/
+.apk/
+.candidates/
+/metrics/
 .dist.tmp-*
 
 project/tasks/*.context.md

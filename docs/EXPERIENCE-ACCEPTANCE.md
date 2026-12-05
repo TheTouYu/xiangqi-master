@@ -4,6 +4,8 @@
 - v1.5-A 落地 40 个永久快照场景；v1.5-B（T-20261204-03/04/05）新增 13 个场景（战报 7 + 军师推演 3 + 收藏/结算/下一件 3），共 53 个。
   原标注「批次 B T-04 待做」的播报/特效项已在 v1.5-B 升级并回填本表。
 - v1.7 新增 12 个场景（时间档 5 + 段位/结算 3 + 战败复盘 4），共 65 个；时间档/子段/复盘均由 Lead 在 T-20261205-02 与批次 C 落地，快照与 E2E 断言回填本表。
+- v1.8 新增 1 个场景（`collection-native`：APK 原生模式棋缘页，stub 注入 `window.XiangqiNative` 复现），共 66 个；
+  契约 §23 / `test/apk-native.test.js`。APK 壳内 WebView 行为（文件选择器/分享）无法无头覆盖，需真机人工验收。
 - 目的：**玩家可感知的瞬时状态必须有永久快照场景 + 汇报贴图**。
   逻辑测试/浏览器 E2E 全绿 ≠ 玩家看得见、看得懂；没有截图证据的功能视为未验收。
 - 场景名 = `tools/snapshot.mjs --scenario <name>` 的 `name`，也是截图文件名 `shots/<name>.png`。场景名冻结，不改名。
@@ -46,6 +48,7 @@
 | 战败复盘 · 逐步回放 | `review-step` | 当前步棋谱行金底高亮 + 棋盘最后一步金框/起点环 + 曲线当前步竖线 | `shots/review-step.png` | 同上；setReviewStep 边界单测 |
 | 战败复盘 · 胜负手 | `review-key-moment` | 「第 1 手 · 败着」chip 选中暖红底；点 chip 跳到对应 ply | `shots/review-key-moment.png` | 同上；E2E 真实点 chip 跳转 |
 | 战败复盘 · 军师指点 | `review-hint` | 玩家手显示「军师指点」按钮；worker 返回后棋盘金色箭头 + 建议着法文案；loading 显示「军师推演中…」 | `shots/review-hint.png` | 同上；E2E 真实 worker 返回 hint |
+| APK 原生模式 · 棋缘 | `collection-native` | 棋缘页底部按钮：左「导出对局数据」、右「导入存档」（不再显示局域网「上传对局数据」）；副文案「导出到手机可分享给开发者 · 导入旧存档」；布局不压设置面板/页脚 | `shots/collection-native.png` | 场景存在（stub bridge）；`test/apk-native.test.js` 断言 native 检测/导出包/导入恢复；真机安装人工验收 |
 
 ## 2. 流程规则（必须执行）
 
@@ -80,6 +83,9 @@ node tools/snapshot.mjs --scenario collection-effects,collection-next-cosmetic,r
 node tools/snapshot.mjs --scenario time-fast,time-standard,time-long,time-low,result-timeout --dpr 2
 node tools/snapshot.mjs --scenario result-points,result-clear,levels-segments --dpr 2
 node tools/snapshot.mjs --scenario review-open,review-step,review-key-moment,review-hint --dpr 2
+
+# v1.8 APK 原生模式（stub window.XiangqiNative）
+node tools/snapshot.mjs --scenario collection-native --dpr 2
 ```
 
 - 截图统一落 `shots/`；缺图 = 未验收。

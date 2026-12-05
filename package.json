@@ -1,7 +1,7 @@
 {
   "name": "xiangqi-master",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "description": "弈境·中国象棋 — 十阶棋力挑战。GameForge 引擎 + 原创中国象棋 AI。",
   "scripts": {
@@ -26,7 +26,9 @@
     "forge:check": "node node_modules/game-forge/bin/forge.mjs check",
     "playoff": "node tools/playoff.mjs",
     "tuning-report": "node tools/tuning-report.mjs",
-    "feedback-report": "node tools/feedback-report.mjs"
+    "feedback-report": "node tools/feedback-report.mjs",
+    "apk": "node tools/build-apk.mjs",
+    "import-player-data": "node tools/import-player-data.mjs"
   },
   "dependencies": {
     "game-forge": "file:../game-forge"

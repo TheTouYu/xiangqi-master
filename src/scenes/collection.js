@@ -79,6 +79,13 @@ function safe(fn, fallback) {
   }
 }
 
+/** APK 原生桥（window.XiangqiNative）；浏览器 / 无头环境为 null。 */
+function nativeBridge() {
+  if (typeof window === 'undefined') return null;
+  const bridge = window.XiangqiNative;
+  return bridge && typeof bridge === 'object' ? bridge : null;
+}
+
 function wrapText(ctx, str, maxWidth, size, weight) {
   ctx.save();
   ctx.font = weight + ' ' + size + 'px ' + FONT;
@@ -395,6 +402,11 @@ export function createCollectionScene(game) {
   }
 
   function buildExportData() {
+    // v1.8：优先导出「存档包」（含 feedback 快照 + 完整存档），APK/浏览器共用。
+    const packer = safe(() => app.buildExportPack, null);
+    if (typeof packer === 'function') {
+      try { return app.buildExportPack(); } catch (err) { /* 走兜底 */ }
+    }
     const api = safe(() => progress().exportData, null);
     if (typeof api === 'function') {
       try { return api.call(progress()); } catch (err) { /* 走兜底 */ }
@@ -416,7 +428,7 @@ export function createCollectionScene(game) {
     };
   }
 
-  /** 「导出对局数据」：浏览器 Blob 下载；Node/无 DOM 环境失败 toast，不阻塞场景。 */
+  /** 「导出对局数据」：APK 走原生保存/分享（反馈回收靠它）；浏览器 Blob 下载；无 DOM 环境失败 toast。 */
   function doExport() {
     let data;
     try {
@@ -425,11 +437,26 @@ export function createCollectionScene(game) {
       say('导出失败：无法读取本地数据');
       return;
     }
+    const json = JSON.stringify(data, null, 2);
+    const bridge = nativeBridge();
+    if (bridge) {
+      const fileName = 'xiangqi-对局数据.json';
+      let res = '';
+      try {
+        if (typeof bridge.shareFile === 'function') res = String(bridge.shareFile(fileName, json) || '');
+        if (res.indexOf('ok') !== 0 && typeof bridge.saveFile === 'function') res = String(bridge.saveFile(fileName, json) || '');
+      } catch (err) {
+        res = 'err:' + String(err && err.message || err);
+      }
+      if (res.indexOf('ok') === 0) say('已保存对局数据 · 可通过分享发回给开发者');
+      else say('导出失败：' + (res.replace(/^err:/, '') || '请重试'));
+      return;
+    }
     try {
       const hasDom = typeof document !== 'undefined' && typeof Blob !== 'undefined'
         && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
       if (!hasDom) throw new Error('no-dom');
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -445,14 +472,14 @@ export function createCollectionScene(game) {
     }
   }
 
-  /** 上传按钮是否可用（旧版本 app 无 uploadFeedback 时不展示）。 */
+  /** 上传按钮是否可用（APK 没有局域网通道，改用「导入存档」；旧版本 app 无 uploadFeedback 时不展示）。 */
   function uploadAvailable() {
-    return typeof app.uploadFeedback === 'function';
+    return typeof app.uploadFeedback === 'function' && !nativeBridge();
   }
 
-  /** 导出按钮矩形：与上传按钮并排时左移，只有导出时保持居中。 */
+  /** 导出按钮矩形：与上传/导入按钮并排时左移，只有导出时保持居中。 */
   function exportBtnRect() {
-    return uploadAvailable() ? EXPORT_BTN_PAIR : EXPORT_BTN;
+    return (uploadAvailable() || !!nativeBridge()) ? EXPORT_BTN_PAIR : EXPORT_BTN;
   }
 
   /** 「上传对局数据」：POST 同源 /api/feedback（仅局域网、匿名、只落本机文件）。 */
@@ -476,6 +503,43 @@ export function createCollectionScene(game) {
     } finally {
       uploading = false;
     }
+  }
+
+  /** 「导入存档」：APK 专用（WebView 文件选择器）；浏览器版不展示入口。 */
+  function doImport() {
+    if (!nativeBridge()) { say('导入存档：需在 APK 版使用'); return; }
+    if (typeof document === 'undefined' || typeof FileReader === 'undefined') { say('导入失败：当前环境不支持读取文件'); return; }
+    if (typeof app.importPack !== 'function') { say('导入失败：导入接口不可用'); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.style.display = 'none';
+    function cleanup() {
+      try { if (input.parentNode) input.parentNode.removeChild(input); } catch (err) { /* ignore */ }
+    }
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) { cleanup(); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        let pack = null;
+        try { pack = JSON.parse(String(reader.result || '')); } catch (err) { pack = null; }
+        if (!pack) { say('导入失败：文件不是有效 JSON'); cleanup(); return; }
+        const result = app.importPack(pack);
+        if (result && result.ok) {
+          say('导入成功 · 正在重新载入');
+          cleanup();
+          setTimeout(() => { try { window.location.reload(); } catch (err) { /* ignore */ } }, 650);
+          return;
+        }
+        say('导入失败：' + ((result && result.error) || '存档格式不正确'));
+        cleanup();
+      };
+      reader.onerror = () => { say('导入失败：读取文件出错'); cleanup(); };
+      reader.readAsText(file);
+    });
+    document.body.appendChild(input);
+    input.click();
   }
 
   // ------------------------------------------------------------------------
@@ -730,7 +794,7 @@ export function createCollectionScene(game) {
       drawToggle(ctx, row.toggle, !!settingState[row.key], isDown('toggle-' + row.key) ? 1 : 0);
     }
 
-    // 数据通道（收藏感知：玩家能把成长记录带走；局域网版可匿名上传汇总）
+    // 数据通道（收藏感知：玩家能把成长记录带走；局域网版可匿名上传汇总；APK 版导出后分享给开发者）
     drawButton(ctx, Object.assign({}, exportBtnRect(), {
       variant: 'ghost', label: '导出对局数据', labelSize: 11, letterSpacing: 1.2,
     }), { pressed: isDown('export') ? 0.6 : 0 });
@@ -742,6 +806,13 @@ export function createCollectionScene(game) {
         letterSpacing: 1.2,
       }), { pressed: isDown('upload') ? 0.6 : 0, disabled: uploading });
       text(ctx, '导出仅本地 · 上传仅限本机局域网', 180, 622, {
+        size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
+      });
+    } else if (nativeBridge()) {
+      drawButton(ctx, Object.assign({}, UPLOAD_BTN, {
+        variant: 'ghost', label: '导入存档', labelSize: 11, letterSpacing: 1.2,
+      }), { pressed: isDown('import') ? 0.6 : 0 });
+      text(ctx, '导出到手机可分享给开发者 · 导入旧存档', 180, 622, {
         size: 7.8, weight: 500, color: 'rgba(137,122,95,0.7)', spacing: 0.8,
       });
     } else {
@@ -1570,6 +1641,7 @@ export function createCollectionScene(game) {
       if (hit(TOGGLE_GUIDE, x, y)) { press('toggle-guide'); toggleGuide(); return; }
       if (hit(TOGGLE_MOTION, x, y)) { press('toggle-motion'); toggleMotion(); return; }
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
+      if (nativeBridge() && hit(UPLOAD_BTN, x, y)) { press('import'); app.audio.play('click'); doImport(); return; }
       if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
     } else if (tab === 'skins') {
       // 分类切换：棋盘 / 棋子 / 头像框
@@ -1680,6 +1752,15 @@ export function createCollectionScene(game) {
     },
     debug: {
       setTab(name) { return setTab(name); },
+      /** v1.8 APK 原生桥/导出包测试钩子（浏览器/无头环境 native=false，导出包正常）。 */
+      hasNativeBridge() { return !!nativeBridge(); },
+      exportPack() { return buildExportData(); },
+      importPack(pack) {
+        return typeof app.importPack === 'function' ? app.importPack(pack) : { ok: false, error: '无导入接口' };
+      },
+      dataButtons() {
+        return { exportRect: exportBtnRect(), uploadAvailable: uploadAvailable(), native: !!nativeBridge() };
+      },
       /** 收藏页分类（v1.4 快照/测试）：board / pieces / frame；顺带切到「收藏」页。 */
       setCategory(name) {
         const ok = setCategory(name);

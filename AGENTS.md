@@ -4,6 +4,8 @@
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
 > v1.7.0 已上线 8080（2026-12-05 02:25）：AI 玩家反馈修复（L10 排序 bug / L9 长将）+ 战败复盘 + 时间档 3 档 + 段位积分；
 > 批次 C 仅剩横屏 T-08（下会话第一任务）。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`。
+> **v1.8.0 安卓 APK 已构建并自验（2026-12-05，玩家正式渠道）**：离线 WebView 壳 + 存档包导出/导入 + 玩家数据回收；
+> 真机验收/分发待办，8080 仍 v1.7.0；详见 `docs/ANDROID-APK.md` / 契约 §23。
 
 ## 0. 会话开局（必做）
 
@@ -16,8 +18,14 @@
 
 ## 1. 生产与开发隔离（红线）
 
-- **生产：`http://<手机当前 WiFi IP>:8080/`**（IP 随 DHCP 会变，以启动日志 / `hostname -I` 为准；最近一次成功验证：`http://192.168.5.10:8080/`），由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前 v1.5.0，release `.releases/v-2026-12-04T13-52-05-391`；
-  回滚目标 v1.3.0 = `.releases/v-2026-12-04T02-22-22-098`，不丢玩家存档）。
+- **v1.8 起玩家正式渠道 = 安卓 APK**：游戏与资源全部在 App 本地，**不依赖 8080 / 局域网 / IP**，离线可玩；
+  构建 `npm run apk`（产物 `.apk/xiangqi-<version>.apk`，签名/工具链见 `docs/ANDROID-APK.md`）。
+  APK 不在局域网里，玩家数据回收走「棋缘 → 导出对局数据 → 分享文件」，开发者用
+  `npm run import-player-data -- <file>` 合并进 `data/feedback.jsonl`（与 LAN 通道同构，契约 §23.6）。
+- **8080 局域网版 = 开发预览 + 同 WiFi 数据通道**（不再是玩家主渠道）：`http://<手机当前 WiFi IP>:8080/`
+  （IP 随 DHCP 会变，以启动日志 / `hostname -I` 为准；最近验证 `http://192.168.5.9:8080/`），
+  由 `tools/lan-server.mjs` 只读服务 `dist/` 快照（当前发布 v1.7.0，release `.releases/v-2026-12-04T18-25-05-340`；
+  回滚目标 v1.6.0 = `.releases/v-2026-12-04T16-05-02-943`，不丢玩家存档）。
   正在玩的玩家不受源码修改影响；但**不要**在 8080 上直接 `npm run build`（会原地重建 dist，短暂 404 + 版本错配风险）。
 - **发新版本只允许**：`npm run deploy` → 构建到 `.releases/<版本>` → 原子切换 `dist` 符号链接（保留最近 2 版，可回滚）。
   首次迁移（dist 真实目录 → 符号链接）有毫秒级窗口，建议玩家少时执行；之后零窗口。发布需用户确认。
@@ -97,17 +105,31 @@
        （每阶 I/II/III 三段 × 100 分、时间倍率、失败不降段、III 段打满解锁，契约 §19）；AI 子段强度夹在本阶 band 内。
     4) **横屏 T-08 顺延**下个会话第一任务（竖屏基线不变，契约 §20 草案保留）。
     5) **v1.7.0 已发布上线 8080**（2026-12-05 02:25，.releases/v-2026-12-04T18-25-05-340，原子切换零窗口）：201 测试 / 65 永久快照 / 生产 E2E 全绿 / verify 全绿 / 旧档迁移实测通过；回滚目标 .releases/v-2026-12-04T16-05-02-943（v1.6.0）。
+12. **v1.8 安卓 APK 正式渠道（契约 §23）**：
+    1) **APK**：WebView 壳 + 内嵌本地 HTTP 资源服务（保证 ESM/Worker 正常），全屏竖屏、屏幕常亮、双击退出；
+       工具链全在手机内（JDK17 arm64 + build-tools 34 + qemu 跑 aapt2/zipalign），一键 `npm run apk` 出签名包。
+    2) **存档包 xiangqi-pack-v1**：`feedback`（= progress.exportData 匿名快照）+ `save`（progress v3 + settings v4）；
+       浏览器与 APK 共用导出/导入，老玩家可把浏览器进度迁到 APK。
+    3) **APK 原生桥 `XiangqiNative`**：`getVersion/saveFile/shareFile/toast`；APK 棋缘页第二按钮由「上传对局数据」
+       换成「导入存档」；导出走系统分享/下载目录，玩家把 JSON 发回开发者。
+    4) **数据回收**：`npm run import-player-data -- <files>`（按 exportedAt 去重，格式与 LAN 通道一致）
+       → `tuning-report` / `feedback-report` 照常出报告。
+    5) 验证：206 测试全绿（含 `test/pack.test.js` / `test/apk-native.test.js`）；APK 构建脚本自验
+       `apksigner verify` + `aapt2 dump badging` + assets/www 校验；真机安装/游玩由用户人工确认。
+
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 201 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review）
-node tools/snapshot.mjs --scenario all --dpr 2 # 65 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
+npm test                                      # 当前 206 项，全绿（rules/ai/app/growth-view/ui/coach/progress/review/pack/apk-native）
+node tools/snapshot.mjs --scenario all --dpr 2 # 66 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）
 npm run calibrate                              # 相邻阶自对弈门禁（PASS ~59s / 120s 容差；高阶小样本 WARN）
 npm run aibench                                # 32 固定局面回归（对比 project/metrics/aibench.json）
 npm run playoff                                # 新 vs v1.2.0 快照同时间自对弈（≥20 局、得分率 ≥55% 才 PASS）
 npm run tuning-report                          # 汇总 LAN 上传的匿名对局快照（认真局分阶/难度票/复盘记忆）
+npm run apk                                    # 构建 + 签名安卓 APK（自验 apksigner/aapt2；产物 .apk/）
+npm run import-player-data -- <file.json>      # 合并玩家回传的导出包 → data/feedback.jsonl（契约 §23.6）
 npm run verify                                 # 文件/导出面/测试/截图/LAN 数据通道 一键门禁
 ```
 
@@ -138,6 +160,12 @@ npm run verify                                 # 文件/导出面/测试/截图/
 - 无头截图字体已注册 Noto CJK；截图里中文变方块先查字体。
 - worker 及其 import 链**禁止 top-level await**（会延迟 onmessage 注册、启动期消息丢失）。
 - 生产/部署细节：`tools/lan-server.mjs`（ETag/no-cache、CSP、/__health）、`tools/deploy.mjs`（原子发布/回滚）。
+- **安卓 APK 工具链（已内建于本机）**：JDK17 arm64（`/usr/lib/jvm/java-17-openjdk-arm64`，java/javac/keytool 在 PATH）；
+  Android build-tools 34 在 `/root/android-sdk/android-14`（aapt2 / zipalign 是 x86_64 二进制，
+  必须 `/usr/bin/qemu-x86_64-static <bin>` 运行；d8 / apksigner 是 Java 脚本可直接跑）；
+  `android.jar` 在 `/root/android-sdk/platform/android-35/android.jar`；
+  签名 keystore 在 `$HOME/.xiangqi-apk/release.keystore`（**不可更换**，否则覆盖安装失败/丢玩家存档）。
+  细节与排障见 `docs/ANDROID-APK.md`。
 
 ## 7. 交接
 
@@ -145,7 +173,7 @@ npm run verify                                 # 文件/导出面/测试/截图/
 1. 更新 `project/state.json`（goals/nextActions ≤6/knownRisks）；
 2. `npm run forge:retro -- --notes "..." --next "..." [--friction "tag: detail"]`；
 3. `npm run forge:handoff` → `npm run forge:handoff -- --check` 必须通过；
-4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/PLAYER-FEEDBACK-2026-12-04.md，按 §2 继续：v1.7.0 已上线 8080（先线上观察/收集玩家反馈）→ T-08 横屏适配（批次 C 收尾）→ L6-L10 再校准（需 ≥20 局真实认真局）」**。
+4. 告诉用户新会话第一句：**「读 HANDOFF.md、AGENTS.md 和 docs/ANDROID-APK.md，按 §2 继续：v1.8.0 APK 真机验收（杀进程重开存档仍在 / 导出分享 / 导入迁移 / 离线）→ 玩家分发 → 浏览器版 v1.8.0 发布确认 → T-08 横屏适配」**。
 
 ## 8. 协作约束摘要（forge 生成 handoff 使用）
 

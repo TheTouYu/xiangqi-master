@@ -26,6 +26,23 @@ function fresh() {
   return progress;
 }
 
+test('v1.8 存档导出/导入：exportSave 可恢复进度与对局历史，非法输入返回 false', () => {
+  const a = fresh();
+  winAt(a, 3, 'fast');
+  winAt(a, 3, 'fast');
+  const saved = a.exportSave();
+  assert.ok(saved && typeof saved === 'object');
+  assert.ok(Array.isArray(saved.matchHistory) || saved.matchHistory === undefined);
+  const b = fresh();
+  assert.equal(b.importSave(saved), true);
+  assert.equal(b.plays, a.plays);
+  assert.deepEqual(b.exportData().levelPoints, a.exportData().levelPoints);
+  assert.equal(b.exportData().matchHistory.length, a.exportData().matchHistory.length);
+  assert.equal(b.importSave(null), false);
+  assert.equal(b.importSave('oops'), false);
+  assert.equal(b.plays, a.plays, '非法导入不能改动存档');
+});
+
 function winAt(progress, levelId, timeControl, extra) {
   return progress.recordMatch(Object.assign({
     levelId, kind: 'win', reason: 'checkmate', plies: 20, seconds: 60,

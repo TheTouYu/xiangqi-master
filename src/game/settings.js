@@ -73,6 +73,16 @@ export function createSettings(game) {
       flush();
       return state.timeControl;
     },
+    /** v1.8 存档迁移：导出设置（纯 JSON）。 */
+    exportState() { return Object.assign({}, state); },
+    /** v1.8 存档迁移：导入设置（sanitize 后覆盖）；非法返回 false。 */
+    importState(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+      Object.assign(state, sanitize(raw));
+      flush();
+      if (game.audio) game.audio.setMuted(!state.sound);
+      return true;
+    },
     flush,
   };
   if (game.audio) game.audio.setMuted(!state.sound);

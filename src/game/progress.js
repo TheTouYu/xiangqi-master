@@ -521,6 +521,20 @@ export function createProgress(game) {
         configVersion: 2,
       };
     },
+    /** v1.8 存档迁移：导出内部存档（纯 JSON，供 APK/浏览器导入）。 */
+    exportSave() {
+      return JSON.parse(JSON.stringify(sanitize(state)));
+    },
+    /** v1.8 存档迁移：导入外部存档（v1/v2/v3 均可，sanitize 后覆盖）；非法返回 false。 */
+    importSave(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+      const next = sanitize(raw);
+      for (const key of Object.keys(state)) delete state[key];
+      Object.assign(state, next);
+      dirty = true;
+      flush();
+      return true;
+    },
     /** 悔棋/重开计数（v1.2 起「悔棋之约」重开也记录，供后续校准）。 */
     recordRestart(levelId) {
       state.stats.restarts = (state.stats.restarts || 0) + 1;

@@ -972,3 +972,78 @@ export function layoutFor(landscape) -> { landscape, VIEW, BOARD, LAYOUT, square
 - 原因：play.js 为竖屏硬编码布局，完整横屏需要对局场景全量布局参数化 + frame.js 布局注入 + 应用方向切换 + 结算弹层适配；工作量独立且需单独验收。
 - 决策点 5 已定「先对局」；`layoutFor / BOARD_LANDSCAPE / LAYOUT_LANDSCAPE` 尚未落地，竖屏 360×640 基线保持不变。
 - T-08 顺延为下个会话第一任务（见 HANDOFF.md / project/state.json）。
+
+---
+
+## 23. v1.8 增量契约：安卓 APK（玩家正式渠道）+ 存档包/原生桥（向后兼容）
+
+### 23.1 定位
+
+- v1.8 起，**玩家正式渠道 = 安卓 APK**（游戏与资源全部在 App 本地，离线可玩，不依赖局域网服务器/IP）。
+- 8080 局域网版保留为**开发预览 + 局域网数据通道**（同 WiFi 时可继续「上传对局数据」）。
+- APK 构建/签名规则见 `docs/ANDROID-APK.md`；玩家数据回收见 §23.6。
+
+### 23.2 存档包格式（浏览器与 APK 共用）
+
+```jsonc
+{
+  "app": "xiangqi-master",
+  "format": "xiangqi-pack-v1",      // 固定标识；旧版「对局数据」没有它 → 导入明确拒绝
+  "schemaVersion": 3,               // progress SCHEMA（当前 3）
+  "exportedAt": "2026-12-05T...Z",
+  "build": { "version": "1.8.0", "runtime": "browser" | "android-apk" },
+  "feedback": { /* = progress.exportData()：与 LAN POST /api/feedback payload 同构 */ },
+  "save": {
+    "progress": { /* = progress.exportSave()：progress v3 内部状态 */ },
+    "settings": { /* = settings.exportState()：settings v4 */ }
+  }
+}
+```
+
+- 导出入口：棋缘 → 棋力档案 →「导出对局数据」。浏览器下载文件；APK 走原生桥保存/分享。
+- 导入入口：仅 APK 显示「导入存档」（`<input type=file>` + WebView 文件选择器），导入成功后整页重载。
+- 导入只认 `xiangqi-pack-v1`；进度经 `sanitize` 覆盖，非法返回 `{ok:false,error}`，**不得静默清档**。
+- 红线不变：包内只有匿名对局数据与本地存档，无个人信息、无账号标识；导出/分享由玩家主动触发。
+
+### 23.3 app 增量 API（向后兼容）
+
+- `app.nativeBridge()` → `window.XiangqiNative` 或 `null`（浏览器/无头环境 null）。
+- `app.buildExportPack()` → §23.2 存档包（version 在 APK 内取 bridge.getVersion()，浏览器为 "web"）。
+- `app.importPack(pack)` → `{ ok: true, importedAt } | { ok: false, error }`；成功后需整页重载完成 UI 刷新。
+
+### 23.4 progress / settings 增量 API（向后兼容）
+
+- `progress.exportSave()` → 内部存档纯 JSON（`sanitize(state)` 深拷贝）。
+- `progress.importSave(raw)` → `boolean`；`sanitize` 后整体覆盖并 flush（旧档 v1/v2/v3 字段面兼容）。
+- `settings.exportState()` → 设置纯 JSON；`settings.importState(raw)` → `boolean`（sanitize 后覆盖，音效静音同步）。
+- 两处都不改变既有 KEY（`progress.v3` / `settings.v4`）。
+
+### 23.5 安卓原生桥 `window.XiangqiNative`（APK 侧实现，网页侧检测）
+
+| 方法 | 返回 | 说明 |
+| --- | --- | --- |
+| `getVersion()` | string | APK versionName（如 `1.8.0`） |
+| `saveFile(name, content)` | `ok:<路径>` / `err:<原因>` | 写手机「下载」目录（API29+ MediaStore，RELATIVE_PATH=Download/DSH-Go/弈境/） |
+| `shareFile(name, content)` | 同上 | 先保存再拉起系统分享（ACTION_SEND application/json）；失败可降级 saveFile |
+| `toast(msg)` | void | 原生 Toast（主线程） |
+
+- WebView 必须实现 `WebChromeClient.onShowFileChooser`，否则「导入存档」的文件选择器无法打开。
+- 网页侧 MUST 在无 bridge 时保持现有浏览器行为（Blob 下载 / 局域网上传），不得报错崩溃。
+
+### 23.6 玩家数据回收（无局域网通道时）
+
+```bash
+npm run import-player-data -- <file1.json> [file2.json ...]   # 追加进 data/feedback.jsonl
+npm run tuning-report                                         # 认真局分阶/难度票/AI 记忆汇总
+npm run feedback-report                                       # 玩家看得懂的中文报告
+```
+
+- 落盘格式与 LAN 通道一致：`{receivedAt, source:"manual-export", payload:<feedback快照>, build?}`；按 `payload.exportedAt` 去重。
+- 也兼容直接导入旧格式 `progress.exportData()` 快照文件（§23.2 `feedback` 部分）。
+
+### 23.7 验收门禁
+
+- `npm test` 全绿（含 `test/pack.test.js` / `test/apk-native.test.js`：存档包往返、导入拒绝、原生桥模式 UI/导出）。
+- APK 构建产物必须 `apksigner verify` PASS、`aapt2 dump badging` 的 package/versionName/minSdk/launchable-activity 正确、assets/www 含 index.html 与 src/main.js。
+- 真机安装/游玩由用户人工确认（WebView 行为无法在无头环境覆盖），至少确认：启动、对局、导出包、导入存档、离线可玩。
+- 更新发布：同签名（`$HOME/.xiangqi-apk/release.keystore`）覆盖安装，玩家存档不丢；更换签名 = 必须卸载重装 = 丢存档，禁止。
