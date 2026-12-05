@@ -587,19 +587,23 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'undo-low-level', title: '对局 · 1-3 阶悔棋就是悔棋（v1.9 下线悔棋之约：不再变重开）',
+    name: 'undo-low-level', title: '对局 · 1-3 阶悔棋只回退一个回合（v1.9.1 根因：不得整局跳回开局）',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('standard'); // 自包含：避免 all 模式下前序场景的时间档影响 HUD（单场景=all）
-      // 即使已有「一子定乾坤」成就，1-3 阶的点悔棋也只回退一手，不弹重开确认
+      // 即使已有「一子定乾坤」成就，1-3 阶的点悔棋也只回退一个回合，不弹重开确认
       app.progress.recordMatch({ levelId: 5, kind: 'win', plies: 44, seconds: 120, undo: 0, hint: 0, day: '2026-12-03' });
       const scene = freshPlay(app, game);
       scene.debug.setGuideSeen(true);
       scene.debug.setLevel(3);
       scene.debug.loadFen(INITIAL_FEN);
-      scene.debug.playUserMove(70, 67);
+      // F-20261205-08 回归摆拍：必须摆 2 个回合再悔棋——1 回合时 buggy 与正确行为都回到开局，看不出问题
+      scene.debug.playUserMove(54, 45);
+      scene.debug.playUserMove(0, 9);
+      scene.debug.playUserMove(45, 36);
+      scene.debug.playUserMove(1, 18);
       frames(game, 4);
-      tapAt(game, 57, 566); // 点「悔棋」→ 回退到开局，不重开
+      tapAt(game, 57, 566); // 点「悔棋」→ 只回退第 2 回合（4 手 → 2 手），不重开
       frames(game, 8);
     },
   },

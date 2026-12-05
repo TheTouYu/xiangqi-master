@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "T-20261205-06",
+  "title": "F-20261205-08 悔棋多回合跳回开局：根因修复+多步回归门禁",
+  "role": "lead",
+  "goal": "修复 undo 快照循环；建立多回合真实点击回归测试与红→绿证据",
+  "status": "open",
+  "owner": null,
+  "scope": [
+    "src/scenes/play.js",
+    "test/app.test.js",
+    "tools/browser-verify.mjs"
+  ],
+  "acceptance": [
+    "4 手后点悔棋只回退到 2 手且 FEN 精确；连续悔棋逐回合回退；旧代码跑红、修复后 213+ 全绿；浏览器 E2E 真实点击同样断言"
+  ],
+  "depends": [],
+  "relatedFeedback": [
+    "F-20261205-08"
+  ],
+  "branch": null,
+  "worktree": null,
+  "createdAt": "2026-12-05T17:53:46+08:00",
+  "updatedAt": "2026-12-05T17:53:46+08:00",
+  "result": null
+}

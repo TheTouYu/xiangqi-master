@@ -1056,8 +1056,12 @@ npm run feedback-report                                       # 玩家看得懂�
 
 ### 24.1 悔棋语义（覆盖 §15.4 的悔棋之约）
 
-- 1-3 阶：`悔棋` **恒为悔棋**——回退到红方行棋的上一局面，并重置本步倒计时；不再因 `progress.hasHonor()`
-  变成「重开」，点击不再弹「落子无悔之约」确认框。按钮 label 恒为「悔棋」。
+- 1-3 阶：`悔棋` **恒为悔棋**——只回退 **一个回合**（玩家自己的一手 + AI 的回应），局面精确回到
+  「上一回合自己行棋前」，并重置本步倒计时；连续点悔棋逐回合回退，回到开局后不再回退（不产生负手数/不重开）。
+  不再因 `progress.hasHonor()` 变成「重开」，点击不再弹「落子无悔之约」确认框。按钮 label 恒为「悔棋」。
+  - **F-20261205-08 根因（v1.9.1）**：旧实现 `while (pos.turn !== 'red' && snapshots.length) snap = snapshots.pop()`
+    的循环条件读取已失效的 `pos`（循环内只更新 `snap`），条件恒真 → 连点一次就把快照弹空、整局跳回开局。
+    修复为读取最新快照 `snap.pos.turn`，并以「4 手→悔棋→2 手 + FEN 精确」的多回合断言为准。
 - 第 4 阶起：`落子无悔` 不变（点击打开说明面板，不改棋局）。
 - `settings.honor` 字段、`progress.hasHonor()`、`progress.recordRestart()` / `stats.restarts` **仅保留旧存档/历史统计兼容**，
   不再影响对局；设置面板不再提供「悔棋之约」开关（原行位改为「背景音乐」，见 §24.4）。
@@ -1096,3 +1100,6 @@ npm run feedback-report                                       # 玩家看得懂�
 - `npm test` 全绿（新增 `test/music.test.js` 与 `test/apk-shell.test.js`；更新悔棋/每步限时/settings v5/玩法文案断言）。
 - 永久快照：新 `undo-low-level` / `time-move-countdown` / `time-move-low` / `result-move-timeout`；原 `undo-honor-confirm` 下线。
 - 浏览器 E2E：1-3 阶悔棋只回退（不弹确认、restarts 不变）、每步倒计时与 `moveTimeout`、背景音乐开关与 running、设置面板 5 行。
+- **v1.9.1 回归门禁（F-20261205-08）**：悔棋回归必须摆 **≥2 个回合** 再点击，并断言「4 手 → 悔棋 → 2 手且 FEN
+  等于上一回合自己行棋前」；只摆 1 回合的测试不能作为回归证据（buggy 与正确行为在退化场景下重合）。
+  修复类提交必须保留「修复前跑红 → 修复后跑绿」的记录（见 docs/EXPERIENCE-ACCEPTANCE.md §2 流程规则）。

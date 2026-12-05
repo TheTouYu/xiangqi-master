@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "F-20261205-08",
+  "project": "xiangqi-master",
+  "createdAt": "2026-12-05T17:52:56+08:00",
+  "source": "player",
+  "channel": "chat",
+  "verbatim": "悔棋的问题依旧，点击直接重开了不是悔棋。我测试的就是最新的1.9版本，点悔棋重开本来应该会退一个步骤，但是直接回到了对局开始。",
+  "summary": "悔棋一次直接回到开局（第 4 次重复反馈，根因是 undo 快照循环写错）",
+  "tags": [
+    "ux",
+    "perception"
+  ],
+  "severity": "high",
+  "status": "open",
+  "relatedTasks": [
+    "T-20261205-06"
+  ],
+  "relatedRetros": [],
+  "evidence": [],
+  "fingerprint": "悔棋一次直接回到开局第4次重复反馈根因是undo快照循环写错#ux"
+}

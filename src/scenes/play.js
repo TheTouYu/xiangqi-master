@@ -715,17 +715,18 @@ export function createPlayScene(game) {
       app.ai.cancel();
     }
     if (!snapshots.length) { say('还没走棋，无法悔棋'); return; }
-    // 一直回退到红方行棋的局面
+    // 悔棋语义（契约 §14.2 / F-20261205-08）：只回退一个回合 = 玩家自己的一手 + AI 的回应，
+    // 回到「上一回合自己行棋前」；连续点悔棋才逐回合回退，绝不一次跳回开局。
+    // 根因：旧实现条件写成 pos.turn，而循环里只更新 snap 不更新 pos —— 条件恒为真，
+    // 一路 pop 到空数组，于是「点一次悔棋直接回到开局」，且旧测试只摆 1 个回合（buggy 与正确行为重合）没抓到。
     let snap = snapshots.pop();
+    while (snap.pos.turn !== 'red' && snapshots.length) snap = snapshots.pop();
     pos = snap.pos;
     selected = -1;
     targets = [];
     anim = null;
     mode = 'idle';
     confirm = null;
-    while (pos.turn !== 'red' && snapshots.length) snap = snapshots.pop();
-    // 应用最近一次回退的快照
-    pos = snap.pos;
     lastMove = snap.lastMove;
     capturedByRed = snap.capturedByRed.slice();
     capturedByBlack = snap.capturedByBlack.slice();

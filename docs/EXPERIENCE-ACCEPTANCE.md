@@ -46,7 +46,7 @@
 | 每步倒计时 | `time-move-countdown` | 玩家卡时钟下方「步 24s」（≤10s 橙/≤5s 红字呼吸）；副标题「每步30s」；只在玩家回合走 | `shots/time-move-countdown.png` | 场景存在；moveClockInfo/hudInfo().moveLimit/moveActive 单测 |
 | 每步倒计时告急 | `time-move-low` | 「步 4s」红字呼吸 + toast「每步限时还剩 5 秒，抓紧落子」；不遮挡时钟/按钮 | `shots/time-move-low.png` | 场景存在；tickMoveClock 告警/暂停条件单测（test/app.test.js） |
 | 每步超时判负 | `result-move-timeout` | 结算「惜败一局 · 每步超时 · 每步限时用尽 · 本局判负」；与总时间池超时（`result-timeout`）文案区分 | `shots/result-move-timeout.png` | 场景存在；E2E 真实触发 moveTimeout 判负 |
-| 悔棋（v1.9 修复） | `undo-low-level` | 即使已达成「一子定乾坤」，1-3 阶点「悔棋」只回退一手（toast 已悔棋、按钮置灰），不弹重开确认 | `shots/undo-low-level.png` | 场景存在；test/app.test.js clean5 后仍只回退 + E2E |
+| 悔棋（v1.9 修复 / v1.9.1 根因） | `undo-low-level` | 即使已达成「一子定乾坤」，1-3 阶点「悔棋」只回退**一个回合**（玩家一手 + AI 回应；toast 已悔棋），不弹重开确认、不跳回开局 | `shots/undo-low-level.png` | 场景存在；test/app.test.js 多回合（4 手→2 手+FEN）与 clean5 两场景 + 真实点击 E2E |
 | 设置 · 背景音乐 | `collection-profile` | 棋缘设置面板第 3 行「背景音乐」（原悔棋之约行）：5 行开关布局不溢出、不压导出按钮；点按切换 | `shots/collection-profile.png` | 场景存在；test/ui.test.js 5 开关 + E2E music.debugInfo().running |
 | 段位积分 · 结算 | `result-points` | 结算卡「段位 II 56/100 · +156」行（左棋力/右段位）；段位推进/通关横幅优先级正确 | `shots/result-points.png` | 场景存在；resultInfo().points 单测（before/after/gained/segment） |
 | 段位通关 · 解锁下一阶 | `result-clear` | 横幅优先展示「通关 · 解锁第 N 阶 · 棋士名」；挑战下一阶按钮出现 | `shots/result-clear.png` | 场景存在；clear3 解锁路径单测 + E2E |
@@ -58,6 +58,12 @@
 | APK 原生模式 · 棋缘 | `collection-native` | 棋缘页底部按钮：左「导出对局数据」、右「导入存档」（不再显示局域网「上传对局数据」）；副文案「导出到手机可分享给开发者 · 导入旧存档」；布局不压设置面板/页脚 | `shots/collection-native.png` | 场景存在（stub bridge）；`test/apk-native.test.js` 断言 native 检测/导出包/导入恢复；真机安装人工验收 |
 
 ## 2. 流程规则（必须执行）
+
+- **回归测试不得写成「验证现状」**（F-20261205-08 事故）：玩家可见 bug 的回归测试必须
+  1) 先在**修复前代码上跑红**（保留失败输出/提交对照），修复后跑绿；
+  2) 覆盖**非退化场景**——若 bug 只在多步/多次操作后出现，测试必须摆出该多步状态
+  （例：悔棋只摆 1 个回合时，buggy 与正确行为都回到开局，测试全绿但玩家仍复现；必须摆 ≥2 回合）；
+  3) 断言**玩家可观察结果**（FEN/手数/界面状态），而不是只断言「不崩溃/函数被调用」。
 
 1. **装备 → 各场景联动检查**：任何装备/解锁改动必须检查 5 类场景：
    对局 HUD（`play-hud-frame`）→ 结算（`result-*`）→ 选关（`levels`）→ 收藏（`collection-skins-frames`）→ 主菜单（`menu-frame`）；

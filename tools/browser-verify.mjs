@@ -452,31 +452,46 @@ async function main() {
     app.startMatch(3);
   });
   await page.waitForTimeout(700);
+  // F-20261205-08 回归：必须摆 2 个回合再点悔棋——只摆 1 回合时 buggy（整局弹回开局）与正确行为重合，
+  // 旧 E2E 正是因为只摆 1 回合而一直全绿。这里断言「回退一个回合 + FEN 精确回到上一回合自己行棋前」。
   const undoBase = await page.evaluate((fen) => {
     const scene = window.__GAME__.scene;
     scene.debug.setAutoAi(false);
     scene.debug.setGuideSeen(true);
     scene.debug.loadFen(fen);
-    scene.debug.playUserMove(70, 67);
-    scene.debug.playUserMove(7, 24);
-    return { undo: scene.debug.undoInfo(), moveCount: scene.debug.status().moveCount };
+    const play = (from, to) => { if (!scene.debug.playUserMove(from, to)) throw new Error('非法着法 ' + from + '->' + to); };
+    play(54, 45); play(0, 9); // 第 1 回合
+    const fenAfterRound1 = scene.debug.status().fen;
+    play(45, 36); play(1, 18); // 第 2 回合
+    return { undo: scene.debug.undoInfo(), moveCount: scene.debug.status().moveCount, fenAfterRound1 };
   }, INITIAL_FEN);
   console.log('悔棋基线:', JSON.stringify(undoBase));
   if (undoBase.undo.label !== '悔棋') errors.push('1-3 阶按钮应为「悔棋」: ' + JSON.stringify(undoBase.undo));
   if (undoBase.undo.available !== true) errors.push('1-3 阶悔棋应可用: ' + JSON.stringify(undoBase.undo));
+  if (undoBase.moveCount !== 4) errors.push('悔棋基线应为 2 个回合（4 手）: ' + JSON.stringify(undoBase));
   await tap(57, 566, 400); // 点悔棋
   const undoAfter = await page.evaluate(() => ({
     undo: window.__GAME__.scene.debug.undoInfo(),
     moveCount: window.__GAME__.scene.debug.status().moveCount,
     turn: window.__GAME__.scene.debug.status().turn,
+    fen: window.__GAME__.scene.debug.status().fen,
     restarts: window.__APP__.progress.stats.restarts,
   }));
   console.log('点悔棋:', JSON.stringify(undoAfter));
   if (undoAfter.undo.confirmType) errors.push('点悔棋不应弹重开确认: ' + JSON.stringify(undoAfter.undo));
-  if (undoAfter.moveCount !== 0) errors.push('悔棋应回退到开局: ' + JSON.stringify(undoAfter));
+  if (undoAfter.moveCount !== 2) errors.push('悔棋应只回退一个回合（4 手 → 2 手），不得整局回开局: ' + JSON.stringify(undoAfter));
+  if (undoAfter.fen !== undoBase.fenAfterRound1) errors.push('悔棋后 FEN 应等于上一回合自己行棋前: ' + undoAfter.fen + ' vs ' + undoBase.fenAfterRound1);
   if (undoAfter.turn !== 'red') errors.push('悔棋后应轮到红方: ' + JSON.stringify(undoAfter));
   if (undoAfter.restarts !== 0) errors.push('悔棋不得记录重开: ' + undoAfter.restarts);
   await shot('09c-undo-low-level');
+  // 连续悔棋：再点一次才回到开局
+  await tap(57, 566, 400);
+  const undoTwice = await page.evaluate(() => ({
+    moveCount: window.__GAME__.scene.debug.status().moveCount,
+    fen: window.__GAME__.scene.debug.status().fen,
+  }));
+  if (undoTwice.moveCount !== 0) errors.push('连续第二次悔棋应回到开局: ' + JSON.stringify(undoTwice));
+  await shot('09c2-undo-twice');
 
   // (3) 和棋原因 +「本局棋谱」：三次重复局面 / 自然限着已满都要写明原因，棋谱入口可开可关
   await page.evaluate((fen) => {

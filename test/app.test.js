@@ -82,19 +82,35 @@ test('结算：胜利记录胜场与段位积分，III 段打满才解锁下一�
   assert.equal(app.progress.isUnlocked(5), false);
 });
 
-test('悔棋：回退到红方行棋', async () => {
+test('回归 F-20261205-08：悔棋只回退一个回合（多回合不得整局跳回开局）', async () => {
   const { game, app } = await boot();
   app.startMatch(2);
   const scene = game.scene;
   scene.debug.setAutoAi(false);
   scene.debug.loadFen(INITIAL_FEN);
-  scene.debug.playUserMove(64, 67);
-  scene.debug.playUserMove(1, 20);
-  assert.equal(scene.debug.status().moveCount, 2);
+  // 第 1 回合（玩家红 + AI 黑）→ 记下「上一回合自己行棋前」的局面
+  scene.debug.playUserMove(54, 45);
+  scene.debug.playUserMove(0, 9);
+  const fenAfterRound1 = scene.debug.status().fen;
+  // 第 2 回合
+  scene.debug.playUserMove(45, 36);
+  scene.debug.playUserMove(1, 18);
+  assert.equal(scene.debug.status().moveCount, 4);
+  // 点一次悔棋：只回退第 2 回合，回到第 1 回合结束（玩家行棋）局面 —— 不得弹一次回到开局
   scene.undo();
-  const st = scene.debug.status();
+  let st = scene.debug.status();
+  assert.equal(st.moveCount, 2, '悔棋只回退一个回合（玩家一手 + AI 回应），不得跳回开局');
   assert.equal(st.turn, 'red');
-  assert.equal(st.moveCount, 0);
+  assert.equal(st.fen, fenAfterRound1, '悔棋后局面应回到上一回合自己行棋前');
+  // 连续悔棋：每次只回退一个回合；到开局后不再回退、不产生负手数
+  scene.undo();
+  st = scene.debug.status();
+  assert.equal(st.moveCount, 0, '第二次悔棋回到开局');
+  assert.equal(st.fen, INITIAL_FEN, '第二次悔棋回到初始局面');
+  scene.undo();
+  st = scene.debug.status();
+  assert.equal(st.moveCount, 0, '开局再点悔棋不得重开/负手数');
+  assert.equal(st.fen, INITIAL_FEN);
 });
 
 test('AI 等级表：10 级、默认解锁只看前 3 级（数据）', async () => {
@@ -141,18 +157,23 @@ test('触摸：点选红炮 → 落点 → 棋盘落子', async () => {
   assert.equal(st.turn, 'black');
 });
 
-test('触摸：悔棋按钮回退，认输按钮二次确认', async () => {
+test('触摸：悔棋按钮只回退一个回合，认输按钮二次确认', async () => {
   const { game, app } = await boot();
   app.progress.reset();
   app.startMatch(1);
   const scene = game.scene;
   scene.debug.setAutoAi(false);
   scene.debug.loadFen(INITIAL_FEN);
-  scene.debug.playUserMove(70, 67);
-  assert.equal(scene.debug.status().moveCount, 1);
-  tapAt(game, 57, 566); // 悔棋按钮中心
-  assert.equal(scene.debug.status().moveCount, 0);
+  scene.debug.playUserMove(54, 45);
+  scene.debug.playUserMove(0, 9);
+  const fenAfterRound1 = scene.debug.status().fen;
+  scene.debug.playUserMove(45, 36);
+  scene.debug.playUserMove(1, 18);
+  assert.equal(scene.debug.status().moveCount, 4);
+  tapAt(game, 57, 566); // 悔棋按钮中心：只回退第 2 回合
+  assert.equal(scene.debug.status().moveCount, 2);
   assert.equal(scene.debug.status().turn, 'red');
+  assert.equal(scene.debug.status().fen, fenAfterRound1);
   // 认输 → 确认
   tapAt(game, 221, 566); // 认输按钮
   assert.equal(scene.debug.status().mode, 'confirm');
@@ -600,16 +621,20 @@ test('v1.9 悔棋修复：1-3 阶点悔棋只回退一手（即使已达成一�
   scene.debug.loadFen(INITIAL_FEN);
   const undoLabel = scene.debug.undoInfo().label;
   assert.equal(undoLabel, '悔棋', '1-3 阶按钮必须还是「悔棋」');
-  scene.debug.playUserMove(70, 67); // 炮二平五（红）
-  scene.debug.playUserMove(7, 24); // 马8进7（黑）
-  assert.equal(scene.debug.status().moveCount, 2);
+  scene.debug.playUserMove(54, 45);
+  scene.debug.playUserMove(0, 9); // 第 1 回合
+  const fenAfterRound1 = scene.debug.status().fen;
+  scene.debug.playUserMove(45, 36);
+  scene.debug.playUserMove(1, 18); // 第 2 回合
+  assert.equal(scene.debug.status().moveCount, 4);
   const restartsBefore = app.progress.stats.restarts;
   tapAt(game, 57, 566); // 点「悔棋」
   const undo = scene.debug.undoInfo();
   assert.equal(undo.confirmType, null, '不得弹重开确认');
   assert.equal(undo.label, '悔棋');
   const st = scene.debug.status();
-  assert.equal(st.moveCount, 0, '悔棋回退到开局');
+  assert.equal(st.moveCount, 2, '悔棋只回退一个回合，不得回到开局');
+  assert.equal(st.fen, fenAfterRound1);
   assert.equal(st.turn, 'red', '悔棋后轮到红方');
   assert.equal(app.progress.stats.restarts, restartsBefore, '悔棋不应记录重开');
 });
