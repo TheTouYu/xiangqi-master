@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05T13:18:37+08:00",
+  "updatedAt": "2026-12-05T05:21:55.726Z",
   "phase": "v1.8.0 安卓 APK 已构建并自验（.apk/xiangqi-1.8.0.apk，真机安装待用户复核）；8080 仍 v1.7.0；下一步：真机验收（杀进程重开存档仍在/导出/导入/离线）+ 浏览器版 v1.8.0 发布确认 + T-08 横屏",
   "goals": [
     {
@@ -334,7 +334,10 @@
     "verifyV18": "npm run verify PASS：6/6（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）",
     "production8080": "仍 v1.7.0（.releases/v-2026-12-04T18-25-05-340）；v1.8.0 浏览器版候选中，待用户确认发布",
     "feedbackCountNow": 2,
-    "dataUntouchedV18": "data/feedback.jsonl 保持 2 份玩家真实上传未动；本轮 E2E/测试均用临时文件/--skip-upload"
+    "dataUntouchedV18": "data/feedback.jsonl 保持 2 份玩家真实上传未动；本轮 E2E/测试均用临时文件/--skip-upload",
+    "v18Commits": "6f5ca7d..65635b6（3 commits：feat(apk) / feat(pack) / chore(release)）",
+    "v18Retro": "R-20261205-03（3 frictions：arm64 qemu 工具链 / 固定端口 origin 丢档 P0 / 队友首版 P0 由 Lead 评审拦截）",
+    "handoff": "HANDOFF.md 已刷新到 65635b6；新会话按 AGENTS §7 第一句继续"
   },
   "owner": {
     "lead": "lead",

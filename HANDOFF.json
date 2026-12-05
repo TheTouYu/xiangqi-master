@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T13:18:49+08:00",
+  "generatedAt": "2026-12-05T13:21:56+08:00",
   "git": {
-    "head": "6167279",
+    "head": "65635b6",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "65635b6 chore(release): v1.8.0 APK 构建验收与交付 + 快照确定性修复 + 交接（T-03/T-04 待真机验收与浏览器版发布）",
+      "39e3ed7 feat(pack): v1.8 存档包导出/导入 + APK 原生模式棋缘入口 + 玩家回传合并工具（契约 §23）",
+      "6f5ca7d feat(apk): v1.8 安卓离线壳（WebView + 固定端口本地服务 + XiangqiNative 桥）+ 一键签名构建",
       "6167279 chore(handoff): v1.7.0 发布交接包（8080 已上线 + 回滚方案 + T-08 下会话第一任务）",
-      "52b884e chore(health): v1.7.0 发布验收（生产 E2E 全绿 + 旧档迁移 PASS + 玩家数据 2 份未动 + 回滚保留）",
-      "21d0983 chore(release): v1.7.0 发布上线 8080（原子切换 .releases/v-2026-12-04T18-25-05-340）",
-      "84bcacc chore(health): 同步 8000 预览与快照确定性状态",
-      "e375cb3 chore(handoff): v1.7.0 候选交接包同步（201 测试）"
+      "52b884e chore(health): v1.7.0 发布验收（生产 E2E 全绿 + 旧档迁移 PASS + 玩家数据 2 份未动 + 回滚保留）"
     ]
   },
   "phase": "v1.8.0 安卓 APK 已构建并自验（.apk/xiangqi-1.8.0.apk，真机安装待用户复核）；8080 仍 v1.7.0；下一步：真机验收（杀进程重开存档仍在/导出/导入/离线）+ 浏览器版 v1.8.0 发布确认 + T-08 横屏",
@@ -491,8 +491,8 @@
       }
     },
     "snapshots": null,
-    "gitHead": "6167279（v1.8 提交前 HEAD）",
-    "generatedAt": "2026-12-05T05:17:51.373Z"
+    "gitHead": "65635b6",
+    "generatedAt": "2026-12-05T05:21:55.726Z"
   },
   "versions": {
     "xiangqi-master": "1.8.0",
@@ -570,6 +570,6 @@
   ],
   "stats": {
     "lines": 105,
-    "tokenEstimate": 4513
+    "tokenEstimate": 4505
   }
 }
