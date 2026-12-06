@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-05T17:21:45+08:00",
+  "generatedAt": "2026-12-06T11:14:01+08:00",
   "git": {
-    "head": "d731478",
+    "head": "6e87787",
     "branch": "master",
     "dirty": true,
     "lastCommits": [
+      "6e87787 chore(feedback): F-20261205-08 关闭（任务 T-20261205-06）+ 根因/证据落盘",
+      "8564c96 fix(play): 悔棋一次整局跳回开局根因修复 + 多回合回归门禁（F-20261205-08 v1.9.1）",
+      "e8ec06b chore(health): v1.9.0 浏览器候选 8000 E2E 全绿 + 预览信息（8080 仍 v1.7.0）",
       "d731478 chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）",
-      "7da4c6f feat(audio): 程序化古风 BGM + settings v5 背景音乐开关",
-      "14af92e feat(game): v1.9 悔棋修复（下线悔棋之约）+ 每步限时倒计时（契约 §24）",
-      "57655af fix(apk): 荣耀 MagicOS 启动闪退（hideSystemBars 时序 NPE）+ 诊断日志 + 启动时序构建守卫",
-      "36ad5a7 chore(handoff): v1.8.0 交接包刷新（APK 已验待真机 / 浏览器版 v1.8.0 待发布确认 / T-08 顺延）"
+      "7da4c6f feat(audio): 程序化古风 BGM + settings v5 背景音乐开关"
     ]
   },
-  "phase": "v1.9.0 APK 已构建（2026-12-05）：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE，诊断版日志确诊）→ 真机确认可玩；v1.9.0 下线「悔棋之约」修复悔棋 + 每步限时倒计时（快20/标30/长60 秒）+ 程序化古风 BGM（settings v5）；213 测试 / 69 快照 / 浏览器 E2E / verify 6-6 全绿；真机复核与分发待办；8080 仍 v1.7.0",
+  "phase": "v1.9.1 套件升级到 game-forge 0.7.1：forge check 0 error（determinism 误报修复/keyFiles 12）+ 213 测试全绿；v1.9.0 APK 真机复核与分发仍待办",
   "goals": [
     {
       "id": "G1",
@@ -253,12 +253,12 @@
     }
   ],
   "nextActions": [
-    "v1.9.0 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版 v1.9.0 发布确认 → T-08 横屏适配",
-    "v1.9.0 APK 真机复核：覆盖安装 → 1-3 阶点悔棋只回退（不再重开）→ 每步倒计时与超时判负 → 背景音乐开关/听感 → 杀进程重开存档仍在 → 导出/导入/离线",
-    "玩家分发：/sdcard/Download/DSH-Go/棋圣象棋/v1.9.0-APK-发布/（APK + 更新说明 + SHA256SUMS + 关键截图）；旧 v1.8.0/v1.8.1/v1.8.2 APK 可留作历史",
-    "浏览器版 v1.9.0 发布 8080（用户确认后构建候选 → 8000 预览 E2E → npm run deploy；回滚目标 v1.7.0 .releases/v-2026-12-04T18-25-05-340）",
-    "T-08 横屏适配（批次 C 收尾，契约 §20）：play.js 布局参数化 + 方向切换 + landscape 快照/E2E",
-    "数据回收：玩家回传 xiangqi-对局数据.json → npm run import-player-data -- <files> → tuning-report；累计 ≥20 局认真局后再评估 L6-L10 校准"
+    "L2 按 RFC-20261205-02 迁移验收环路：verify 去重复 test/snapshot、快照双跑改增量（snapshot-check 缓存语义）、联系表按需、state/AGENTS 压缩 ≤8k，迁移后按效率基线 §5/§6 复测两轮",
+    "v1.9.0/v1.9.1 APK 真机复核（悔棋/每步倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
+    "T-08 横屏适配（批次 C 收尾，契约 §20）",
+    "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准",
+    "七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）",
+    "game-forge/xiangqi 二次回归：snapshot-check 真实项目 cold/warm 数字写回模板"
   ],
   "risks": [
     "【v1.9.0 真机未验】v1.8.2 已真机确认可玩（修复启动闪退）；v1.9.0 新增悔棋/每步倒计时/BGM 待用户真机复核；BGM 为程序化合成、听感主观，可用设置关闭",
@@ -432,6 +432,12 @@
       "title": "v1.9：悔棋修复（下线悔棋之约）+ 每步限时倒计时 + 程序化古风 BGM",
       "status": "done",
       "owner": "lead"
+    },
+    {
+      "id": "T-20261205-06",
+      "title": "F-20261205-08 悔棋多回合跳回开局：根因修复+多步回归门禁",
+      "status": "done",
+      "owner": null
     }
   ],
   "health": {
@@ -439,7 +445,7 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "206/206（新增 pack 3 + apk-native 1 + progress 存档导出 1）"
+        "detail": "213/213（本机 13.8s）；无误报"
       },
       "verify": {
         "ok": true,
@@ -513,25 +519,29 @@
       "apk": {
         "ok": true,
         "detail": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工"
+      },
+      "forgeKit": {
+        "ok": true,
+        "detail": "game-forge 0.7.1 升级兼容：npm run forge -- check ok（0 error）；game-determinism 通过（music.js 注释误报已清理，乐句仍为固定种子 LCG）；keyFiles 收敛 12；aibench 32 局面 PASS"
+      },
+      "forgeKitGate": {
+        "ok": true,
+        "detail": "新增可复用：L1 snapshot-check 构建指纹缓存（无变更轮 0 渲染，--force 全量）可按 RFC-20261205-02 接入 verify 去重；本仓库 verify 尚未迁移"
       }
     },
     "snapshots": null,
-    "gitHead": "65635b6",
-    "generatedAt": "2026-12-05T05:21:55.726Z"
+    "gitHead": "6e87787",
+    "generatedAt": "2026-12-06T03:14:01.165Z"
   },
   "versions": {
-    "xiangqi-master": "1.9.0",
+    "xiangqi-master": "1.9.1",
     "node": "24",
-    "toolkit": "game-forge 0.7.0"
+    "toolkit": "game-forge 0.7.1"
   },
   "keyFiles": [
     {
       "path": "docs/CONTRACT.md",
       "role": "冻结接口契约（v1.4 增量在 §14）"
-    },
-    {
-      "path": "docs/ROADMAP-v1.1.md",
-      "role": "第二轮路线图：数据校准 + 人格化成长 + 公平收藏"
     },
     {
       "path": "src/rules/index.js",
@@ -576,10 +586,6 @@
     {
       "path": "src/ai/coach.js",
       "role": "v1.4 军师点拨：buildHintLesson/analyzeHint 纯函数（契约 §14.1）"
-    },
-    {
-      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md",
-      "role": "v1.4.0 预览实测反馈 10 项 → v1.5 三批任务/根因/证据/验收"
     }
   ],
   "evidence": [],
@@ -595,6 +601,6 @@
   ],
   "stats": {
     "lines": 105,
-    "tokenEstimate": 4166
+    "tokenEstimate": 4045
   }
 }

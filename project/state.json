@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05T09:21:45.049Z",
-  "phase": "v1.9.0 APK 已构建（2026-12-05）：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE，诊断版日志确诊）→ 真机确认可玩；v1.9.0 下线「悔棋之约」修复悔棋 + 每步限时倒计时（快20/标30/长60 秒）+ 程序化古风 BGM（settings v5）；213 测试 / 69 快照 / 浏览器 E2E / verify 6-6 全绿；真机复核与分发待办；8080 仍 v1.7.0",
+  "updatedAt": "2026-12-06T03:14:01.168Z",
+  "phase": "v1.9.1 套件升级到 game-forge 0.7.1：forge check 0 error（determinism 误报修复/keyFiles 12）+ 213 测试全绿；v1.9.0 APK 真机复核与分发仍待办",
   "goals": [
     {
       "id": "G1",
@@ -239,12 +239,12 @@
     }
   ],
   "nextActions": [
-    "v1.9.0 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版 v1.9.0 发布确认 → T-08 横屏适配",
-    "v1.9.0 APK 真机复核：覆盖安装 → 1-3 阶点悔棋只回退（不再重开）→ 每步倒计时与超时判负 → 背景音乐开关/听感 → 杀进程重开存档仍在 → 导出/导入/离线",
-    "玩家分发：/sdcard/Download/DSH-Go/棋圣象棋/v1.9.0-APK-发布/（APK + 更新说明 + SHA256SUMS + 关键截图）；旧 v1.8.0/v1.8.1/v1.8.2 APK 可留作历史",
-    "浏览器版 v1.9.0 发布 8080（用户确认后构建候选 → 8000 预览 E2E → npm run deploy；回滚目标 v1.7.0 .releases/v-2026-12-04T18-25-05-340）",
-    "T-08 横屏适配（批次 C 收尾，契约 §20）：play.js 布局参数化 + 方向切换 + landscape 快照/E2E",
-    "数据回收：玩家回传 xiangqi-对局数据.json → npm run import-player-data -- <files> → tuning-report；累计 ≥20 局认真局后再评估 L6-L10 校准"
+    "L2 按 RFC-20261205-02 迁移验收环路：verify 去重复 test/snapshot、快照双跑改增量（snapshot-check 缓存语义）、联系表按需、state/AGENTS 压缩 ≤8k，迁移后按效率基线 §5/§6 复测两轮",
+    "v1.9.0/v1.9.1 APK 真机复核（悔棋/每步倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
+    "T-08 横屏适配（批次 C 收尾，契约 §20）",
+    "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准",
+    "七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）",
+    "game-forge/xiangqi 二次回归：snapshot-check 真实项目 cold/warm 数字写回模板"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T05:21:55.726Z",
-  "gitHead": "65635b6",
+  "generatedAt": "2026-12-06T03:14:01.165Z",
+  "gitHead": "6e87787",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "206/206（新增 pack 3 + apk-native 1 + progress 存档导出 1）"
+      "detail": "213/213（本机 13.8s）；无误报"
     },
     "verify": {
       "ok": true,
@@ -80,6 +80,14 @@
     "apk": {
       "ok": true,
       "detail": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工"
+    },
+    "forgeKit": {
+      "ok": true,
+      "detail": "game-forge 0.7.1 升级兼容：npm run forge -- check ok（0 error）；game-determinism 通过（music.js 注释误报已清理，乐句仍为固定种子 LCG）；keyFiles 收敛 12；aibench 32 局面 PASS"
+    },
+    "forgeKitGate": {
+      "ok": true,
+      "detail": "新增可复用：L1 snapshot-check 构建指纹缓存（无变更轮 0 渲染，--force 全量）可按 RFC-20261205-02 接入 verify 去重；本仓库 verify 尚未迁移"
     }
   }
 }

@@ -1,7 +1,7 @@
 // src/game/music.js — 程序化古风背景音乐（零音频资产，WebAudio 合成）。
 // v1.9（F-20261205-06）：五声音阶（宫商角徵羽）+ 古筝式拨弦 + 低音持续音，16 小节循环，音量克制不抢音效。
 // Node / 无 AudioContext / 未解锁（ctx suspended）环境全部 no-op，不抛错、不碰 document（隐藏监听有保护）。
-// 确定性：乐句只由固定种子 LCG 生成（禁止 Math.random / Date.now 影响乐句），可单测。
+// 确定性：乐句只由固定种子 LCG 生成（不使用随机数与当前时间），可单测（src/game/music.test 见 test/music.test.js）。
 const PENTATONIC = Object.freeze([0, 2, 4, 7, 9]); // 宫商角徵羽（半音偏移）
 const MELODY_DEGREES = Object.freeze([0, 2, 4, 7, 9, 12, 14, 16, 19, 21]); // 两个八度内的可用音级
 const BASS_DEGREES = Object.freeze([0, 7, 9, 4]); // 低音持续音循环（宫/徵/羽/角）

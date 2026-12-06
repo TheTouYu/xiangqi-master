@@ -9,10 +9,6 @@
       "role": "冻结接口契约（v1.4 增量在 §14）"
     },
     {
-      "path": "docs/ROADMAP-v1.1.md",
-      "role": "第二轮路线图：数据校准 + 人格化成长 + 公平收藏"
-    },
-    {
       "path": "src/rules/index.js",
       "role": "规则引擎（perft 对拍；冻结）"
     },
@@ -55,10 +51,6 @@
     {
       "path": "src/ai/coach.js",
       "role": "v1.4 军师点拨：buildHintLesson/analyzeHint 纯函数（契约 §14.1）"
-    },
-    {
-      "path": "docs/PLAYER-FEEDBACK-2026-12-04.md",
-      "role": "v1.4.0 预览实测反馈 10 项 → v1.5 三批任务/根因/证据/验收"
     }
   ],
   "handoff": {
