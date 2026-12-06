@@ -276,6 +276,8 @@ xmltree: versionCode=10900 versionName="1.9.0" minSdkVersion=24 targetSdkVersion
 
 ## 12. 变更记录
 
+- **2026-12-06 · v1.9.2 时间控制重做**：总时间包干（5/15/30 分，无加秒）、每步上限（开局 3 步 30 秒，之后 1/2/3 分钟）、
+  总时间用尽不判负改为每步保底 30 秒；契约 §25。APK 壳/签名/权限无变化，同签名覆盖安装不丢存档。
 - **2026-12-05 · v1.8.2 真机启动闪退修复**：荣耀 70（MagicOS / Android 14）安装 v1.8.0 后打开即闪退。真机诊断版日志实锤
   `hideSystemBars()` 在 `setContentView()` 之前调用时，荣耀定制 `PhoneWindow.getInsetsController()` 对未安装 decor 抛 NPE。
   修复：调用移到 `setContentView` 之后 + `peekDecorView()` 判空 + try/catch；新增启动期兜底错误页（不再裸闪退）与

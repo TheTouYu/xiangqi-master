@@ -4,9 +4,10 @@
 > 每个新会话先读 HANDOFF.md → 本文件 → project/state.json，再跑 `npm run forge:status`。
 > v1.7.0 已上线 8080（2026-12-05 02:25）：AI 玩家反馈修复（L10 排序 bug / L9 长将）+ 战败复盘 + 时间档 3 档 + 段位积分；
 > 批次 C 仅剩横屏 T-08（下会话第一任务）。玩家实测反馈与逐条方案见 `docs/PLAYER-FEEDBACK-2026-12-04.md`。
-> **v1.9.0 安卓 APK 已构建（2026-12-05，玩家正式渠道）**：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE）；
-> v1.9.0 修复悔棋（下线「悔棋之约」，1-3 阶悔棋恒为悔棋）+ 每步限时倒计时（快 20/标 30/长 60 秒）+ 程序化古风 BGM；
-> 213 测试 / 69 快照 / 浏览器 E2E / verify 全绿；真机复核与分发待办，8080 仍 v1.7.0；详见 `docs/ANDROID-APK.md` / 契约 §24。
+> **v1.9.x 安卓 APK（玩家正式渠道）**：v1.8.2 修复荣耀真机启动闪退（hideSystemBars 时序 NPE）；
+> v1.9.0 修复悔棋（下线「悔棋之约」）+ 每步限时倒计时 + 程序化古风 BGM；v1.9.2 时间控制重做
+> （总时间 5/15/30 分包干不判负 + 开局 3 步 30s / 常规 1/2/3 分 + 总时间用尽每步保底 30s，契约 §25）；
+> 214 测试 / 69 快照 / 浏览器 E2E / verify 全绿；APK v1.9.2 构建分发待办，8080 仍 v1.7.0；详见 `docs/ANDROID-APK.md`。
 
 ## 0. 会话开局（必做）
 
@@ -130,11 +131,21 @@
        场景自适应 / 页面隐藏暂停 / Node no-op）；settings v5 增 `music`（默认开，迁移链 v5←v4←…←v1）。
     5) 验证：213 测试 / 69 永久快照（all 双跑 sha256 零差异、单场景=all）/ 浏览器 E2E 全绿（含 BGM running、悔棋只回退、
        每步倒计时与 moveTimeout）/ verify 6-6 / APK `.apk/xiangqi-1.9.0.apk`（sha256 9fe52840…, versionCode 10900）。
+14. **v1.9.2 时间控制重做（契约 §25，2026-12-06，F-20261206-01）**：
+    1) 起因：玩家试玩反馈「时间控制像用脚填的数值」——总时间池与每步上限两套计时互相打架（正常 1-3 分钟思考被
+       20/30/60 秒上限压死；总时间池按「上限−加秒」提前见底）。
+    2) 新规则：总时间照常扣除（快 5 / 标 15 / 长 30 分钟，每方，**无加秒**）；每步上限只防单步长考（玩家前 3 个回合
+       每步 30 秒，第 4 步起按档位 1/2/3 分钟）；**总时间用尽不判负**，改每步保底 30 秒，保底单步再超时才判负。
+    3) 代码：`src/config.js` TIME_CONTROLS 增 `moveLimit/openingMoves/openingMoveLimit/floorLimit`、删 `inc`；
+       `play.js` `tickClock` 不再 `finishGame('timeout')`，新增 `onPoolEmpty/currentMoveLimit`，HUD 保底态与 debug 面同步；
+       选关页标签改「5分/15分/30分」。
+    4) 验证：214 测试 / 69 永久快照（新增 `time-floor`；`result-timeout` 下线）/ 浏览器 E2E（用完不结算 → 保底 → moveTimeout）/ verify。
+    5) APK v1.9.2 待构建分发；8080 仍 v1.7.0。
 
 ## 4. 验收（每次提交前）
 
 ```bash
-npm test                                      # 当前 213 项，全绿（rules/ai/app/ui/coach/progress/review/pack/apk-native/music/apk-shell）
+npm test                                      # 当前 214 项，全绿（rules/ai/app/ui/coach/progress/review/pack/apk-native/music/apk-shell）
 node tools/snapshot.mjs --scenario all --dpr 2 # 69 场景 → shots/contact.png，用 read_image 亲眼看（固定 deviceId/today，可复现）
 node tools/browser-verify.mjs                  # 真浏览器 E2E（dev 5175；生产用 --url http://127.0.0.1:8080/）
 npm run bench -- --frames 90 --dpr 2           # 无头渲染基线（并发会话下 ~6-7ms/帧，>12ms 需解释）

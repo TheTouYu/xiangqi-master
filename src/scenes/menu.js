@@ -36,9 +36,9 @@ export const HELP_SECTIONS = [
   },
   {
     title: '时间',
-    body: '可选 ' + TIME_CONTROLS.map((t) => t.name + '（' + Math.floor(t.main / 60) + '+' + t.inc + ' 秒）').join(' / ')
-      + '。每步另有倒计时：' + TIME_CONTROLS.map((t) => t.name + ' ' + (t.moveLimit || 0) + ' 秒').join(' / ')
-      + '；总时间或每步倒计时用尽即判负。',
+    body: '总时间可选 ' + TIME_CONTROLS.map((t) => t.name + '（' + Math.round(t.main / 60) + ' 分钟）').join(' / ')
+      + '；每步另有倒计时上限 ' + TIME_CONTROLS.map((t) => (t.moveLimit / 60) + ' 分钟').join(' / ')
+      + '，开局前 3 步每步 30 秒；总时间用尽后不判负，改为每步保底 30 秒，单步再超时才判负。',
   },
   {
     title: '本局收获',

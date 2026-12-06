@@ -1,7 +1,7 @@
 {
   "name": "xiangqi-master",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "type": "module",
   "description": "弈境·中国象棋 — 十阶棋力挑战。GameForge 引擎 + 原创中国象棋 AI。",
   "scripts": {

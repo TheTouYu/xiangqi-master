@@ -48,13 +48,18 @@ export function actionLabel(id) {
 
 export const ACTION_IDS = ['undo', 'hint', 'resign', 'exit'];
 
-// v1.7-B（契约 §18.1）：标准时间限制 3 档。AI 对局双方独立时间池 + 每步加秒。
-// v1.9（契约 §18.6）：moveLimit = 玩家每步限时（秒）——HUD 倒计时，超时判负；快棋 20 / 标准 30 / 长考 60。
+// v1.9.2（契约 §25，覆盖 §18.1/§24.2）：时间控制重做——总时间包干 + 每步上限 + 开局/保底。
+//   main              每方总时间（秒）：5 / 15 / 30 分钟，照常扣除，用尽不判负。
+//   moveLimit         常规每步上限（秒）：1 / 2 / 3 分钟，只防单步超长思考。
+//   openingMoves      开局阶段步数（玩家自己的第 1..N 步）；
+//   openingMoveLimit  开局每步上限（秒）：三档统一 30 秒；
+//   floorLimit        总时间用尽后每步保底（秒）：30 秒，单步再超时才判负。
+// 旧版 inc（每步 +3/+5/+10 加秒）与「总时间超时判负」已下线（玩家试玩反馈 F-20261206-01）。
 // pointMult：v1.7-C 段位积分的胜利倍率（快棋升得快、长考打得细）。
 export const TIME_CONTROLS = Object.freeze([
-  { id: 'fast', name: '快棋', short: '快', main: 300, inc: 3, moveLimit: 20, pointMult: 1.3 },
-  { id: 'standard', name: '标准', short: '标', main: 900, inc: 5, moveLimit: 30, pointMult: 1.0 },
-  { id: 'long', name: '长考', short: '长', main: 1800, inc: 10, moveLimit: 60, pointMult: 0.75 },
+  { id: 'fast', name: '快棋', short: '快', main: 300, moveLimit: 60, openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 1.3 },
+  { id: 'standard', name: '标准', short: '标', main: 900, moveLimit: 120, openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 1.0 },
+  { id: 'long', name: '长考', short: '长', main: 1800, moveLimit: 180, openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 0.75 },
 ]);
 export const DEFAULT_TIME_CONTROL = 'standard';
 

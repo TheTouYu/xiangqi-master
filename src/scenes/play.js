@@ -24,9 +24,10 @@ import { drawForecastLayer, revealStepCount, normalizeForecastSteps } from '../r
 import { buildReview } from '../game/review.js';
 import { drawReviewPanel, reviewButtonRects, REVIEW_PANEL } from '../render/review-panel.js';
 
-// v1.7-B（契约 §18.3）：双方独立时间池；clock[side] = { main 剩余秒, inc 加秒, initial 初始, used 已用 }。
+// v1.9.2（契约 §25）：双方独立总时间池；clock[side] = { main 剩余秒, initial 初始, used 已用 }。
+// 旧版每步加秒（inc）已下线：总时间照常扣除，单步思考另由「开局上限 / 档位上限 / 保底」约束。
 function makeClock(tc) {
-  return { main: tc.main, inc: tc.inc, initial: tc.main, used: 0 };
+  return { main: tc.main, initial: tc.main, used: 0 };
 }
 // v1.5-A：第 4 阶「落子无悔」首次说明卡只弹一次（持久化，可在设置关闭）。
 const GUIDE_KEY = 'guide.noUndo.v1';
@@ -98,8 +99,8 @@ export function createPlayScene(game) {
   let historyChecks = [];
   let timeControl = timeControlById(DEFAULT_TIME_CONTROL);
   let clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
-  // v1.9（契约 §18.6）：每步限时倒计时——玩家单步剩余秒数；开局 / AI 落子 / 悔棋时重置为时间档 moveLimit。
-  let moveLimit = timeControl.moveLimit || 0;
+  // v1.9.2（契约 §25）：每步上限倒计时——开局 3 步 30 秒 / 档位 1-3 分钟 / 总时间用尽后保底 30 秒。
+  let moveLimit = timeControl.openingMoveLimit || 0;
   let moveLeft = moveLimit;
   let moveWarnLevel = 0;
   let aiToken = 0;
@@ -330,9 +331,9 @@ export function createPlayScene(game) {
   function hudSubParts() {
     const parts = [];
     if (level) parts.push(level.name);
-    // v1.7-B：当前时间档（如「快棋 5+3」），让玩家一眼看到本局时限。
+    // v1.9.2：当前时间档（如「快棋 5分 · 每步60s」），让玩家一眼看到本局时限。
     if (timeControl) {
-      parts.push(timeControl.name + ' ' + Math.floor(timeControl.main / 60) + '+' + timeControl.inc
+      parts.push(timeControl.name + ' ' + Math.round(timeControl.main / 60) + '分'
         + ' · 每步' + (timeControl.moveLimit || 0) + 's');
     }
     if (profile && profile.styleLabel) parts.push(profile.styleLabel);
@@ -424,7 +425,7 @@ export function createPlayScene(game) {
     if (mode === 'over') return;
     mode = 'over';
     overlayT = 0;
-    // v1.9：时间类判负也播报「超时」大字（每步限时 / 总时间池）。
+    // v1.9.2：时间类判负播报「超时」大字（现主要为每步超时；timeout 仅旧记录/调试兼容）。
     if (reason === 'timeout' || reason === 'moveTimeout') pushBattleFx(battleFx, { kind: 'timeout' });
     // v1.5-B：终局战报（绝杀/和棋）先播 0.62s，结算仪式延迟入场，避免大字与落印重叠
     ceremonyT = -(resultAnnounceDelay || 0);
@@ -559,9 +560,7 @@ export function createPlayScene(game) {
     if (givesCheck && pos.turn === 'red') checkedCount += 1; // v1.5-B：本局被将军次数（涟漪条件）
     historyChecks.push(givesCheck);
     moveLog.push({ side: moverSide, notation, check: givesCheck, from, to, captured });
-    // v1.7-B：走子后给走子方加秒（标准时间控制规则）。
-    const moverClock = clock[moverSide];
-    if (moverClock) moverClock.main += moverClock.inc;
+    // v1.9.2：每步加秒已下线（总时间照常扣除），走子不再回补时间。
     coach = null;
     coachT = 0;
     forecastForced = null;
@@ -621,9 +620,20 @@ export function createPlayScene(game) {
     return false;
   }
 
-  /** v1.9（契约 §18.6）：每步限时——重置玩家本步倒计时（开局 / AI 落子后 / 悔棋后）。 */
+  /** v1.9.2（契约 §25）：当前这一步的玩家上限——总时间用尽后保底 30s；
+   *  玩家前 3 步（自己的回合）30s；之后按档位 1/2/3 分钟。 */
+  function currentMoveLimit() {
+    const tc = timeControl || {};
+    const floor = tc.floorLimit || 30;
+    if (clock.red.main <= 0) return floor;
+    const redMoves = moveLog.reduce((n, m) => n + (m.side === 'red' ? 1 : 0), 0);
+    if (redMoves < (tc.openingMoves || 0)) return tc.openingMoveLimit || floor;
+    return tc.moveLimit || floor;
+  }
+
+  /** v1.9.2：重置玩家本步倒计时（开局 / AI 落子后 / 悔棋后）。 */
   function resetMoveClock() {
-    moveLimit = (timeControl && timeControl.moveLimit) || 0;
+    moveLimit = currentMoveLimit();
     moveLeft = moveLimit;
     moveWarnLevel = 0;
   }
@@ -648,13 +658,25 @@ export function createPlayScene(game) {
     if (moveLeft <= 0) finishGame('lose', 'moveTimeout');
   }
 
-  /** v1.7-B：扣当前行棋方时间；耗尽 → 超时判负（对方胜）。 */
+  /** v1.7-B：扣当前行棋方总时间；v1.9.2：耗尽不再判负，改进入「每步保底」模式（§18.3 timeout 作废）。 */
   function tickClock(side, dt) {
     const c = clock[side];
-    if (!c || c.main <= 0 || result) return;
+    if (!c || result) return;
     c.used += dt;
+    if (c.main <= 0) return;
     c.main = Math.max(0, c.main - dt);
-    if (c.main <= 0) finishGame(side === 'red' ? 'lose' : 'win', 'timeout');
+    if (c.main <= 0) onPoolEmpty(side);
+  }
+
+  /** v1.9.2：总时间用尽 → 本步立即获得完整保底时长，之后每步保底；不判负。 */
+  function onPoolEmpty(side) {
+    const floor = (timeControl && timeControl.floorLimit) || 30;
+    if (side === 'red') {
+      moveLimit = floor;
+      moveLeft = floor;
+      moveWarnLevel = 0;
+      say('总时间用尽 · 每步保底 ' + floor + ' 秒', 3.2);
+    }
   }
 
   function requestAiMove() {
@@ -1826,11 +1848,12 @@ export function createPlayScene(game) {
       clock: fmtClock(clock.red.main),
       active: pos.turn === 'red' && mode !== 'over',
       check: isInCheck(pos, 'red'),
-      low: clock.red.main <= 30,
-      critical: clock.red.main <= 10,
-      inc: timeControl.inc,
-      // v1.9：每步限时倒计时（只在玩家回合走，≤10s 橙 / ≤5s 红字呼吸）
-      move: { left: moveLeft, limit: moveLimit, active: moveClockActive() },
+      low: clock.red.main > 0 && clock.red.main <= 30,
+      critical: clock.red.main > 0 && clock.red.main <= 10,
+      floor: clock.red.main <= 0,
+      floorLimit: timeControl.floorLimit,
+      // v1.9.2：每步上限倒计时（只在玩家回合走，≤10s 橙 / ≤5s 红字呼吸）
+      move: { left: moveLeft, limit: moveLimit, active: moveClockActive(), floor: clock.red.main <= 0 },
     });
     drawPlayerCard(ctx, 'black', 184, 50, 164, {
       name: profile ? profile.master : '电脑',
@@ -1838,9 +1861,10 @@ export function createPlayScene(game) {
       clock: fmtClock(clock.black.main),
       active: pos.turn === 'black' && mode !== 'over',
       check: isInCheck(pos, 'black'),
-      low: clock.black.main <= 30,
-      critical: clock.black.main <= 10,
-      inc: timeControl.inc,
+      low: clock.black.main > 0 && clock.black.main <= 30,
+      critical: clock.black.main > 0 && clock.black.main <= 10,
+      floor: clock.black.main <= 0,
+      floorLimit: timeControl.floorLimit,
       thinking: mode === 'thinking',
     });
 
@@ -1917,12 +1941,12 @@ export function createPlayScene(game) {
       ctx.fillStyle = criticalMove ? '#ff5a3c' : (lowMove ? '#ff9a62' : 'rgba(175,156,124,0.72)');
       ctx.font = '8px "CJK", serif';
       ctx.textAlign = 'right';
-      ctx.fillText('步 ' + Math.ceil(left) + 's', x + w - 10, y + 26);
+      ctx.fillText((opts.move.floor ? '保底 ' : '步 ') + Math.ceil(left) + 's', x + w - 10, y + 26);
       ctx.globalAlpha = 1;
-    } else if (opts.inc > 0) {
-      ctx.fillStyle = low ? 'rgba(255,154,98,0.75)' : 'rgba(175,156,124,0.65)';
+    } else if (opts.floor) {
+      ctx.fillStyle = 'rgba(255,154,98,0.75)';
       ctx.font = '8px "CJK", serif';
-      ctx.fillText('+' + opts.inc + 's', x + w - 10, y + 26);
+      ctx.fillText('保底 ' + (opts.floorLimit || 30) + 's', x + w - 10, y + 26);
     }
     if (dots) {
       ctx.fillStyle = '#d9a441';
@@ -3022,6 +3046,7 @@ export function createPlayScene(game) {
         limit: moveLimit,
         left: Math.max(0, moveLeft),
         active: moveClockActive(),
+        floor: clock.red.main <= 0,
         warnLevel: moveWarnLevel,
       };
     },
@@ -3048,11 +3073,17 @@ export function createPlayScene(game) {
         clockBlack: fmtClock(clock.black.main),
         clockRedMain: Math.round(clock.red.main),
         clockBlackMain: Math.round(clock.black.main),
-        clockLow: (pos.turn === 'red' ? clock.red.main : clock.black.main) <= 30,
+        clockLow: (() => {
+          const m = pos.turn === 'red' ? clock.red.main : clock.black.main;
+          return m > 0 && m <= 30;
+        })(),
         timeControl: timeControl.id,
         timeControlName: timeControl.name,
         timeMain: timeControl.main,
-        timeInc: timeControl.inc,
+        timeMoveLimit: timeControl.moveLimit,
+        timeOpeningLimit: timeControl.openingMoveLimit,
+        timeFloorLimit: timeControl.floorLimit,
+        timeFloor: clock.red.main <= 0,
         moveLimit,
         moveLeft: Math.max(0, moveLeft),
         moveActive: moveClockActive(),
@@ -3061,31 +3092,42 @@ export function createPlayScene(game) {
     /** v1.7-B（契约 §18.3）：时间控制状态（快照/E2E 用）。 */
     timeInfo() {
       return {
-        control: { id: timeControl.id, name: timeControl.name, main: timeControl.main, inc: timeControl.inc, moveLimit: timeControl.moveLimit || 0 },
-        move: { limit: moveLimit, left: Math.max(0, moveLeft), active: moveClockActive() },
-        red: { main: Math.round(clock.red.main), inc: clock.red.inc, initial: clock.red.initial, used: Math.round(clock.red.used) },
-        black: { main: Math.round(clock.black.main), inc: clock.black.inc, initial: clock.black.initial, used: Math.round(clock.black.used) },
+        control: {
+          id: timeControl.id,
+          name: timeControl.name,
+          main: timeControl.main,
+          moveLimit: timeControl.moveLimit,
+          openingMoves: timeControl.openingMoves,
+          openingMoveLimit: timeControl.openingMoveLimit,
+          floorLimit: timeControl.floorLimit,
+          pointMult: timeControl.pointMult,
+        },
+        move: { limit: moveLimit, left: Math.max(0, moveLeft), active: moveClockActive(), floor: clock.red.main <= 0 },
+        red: { main: Math.round(clock.red.main), initial: clock.red.initial, used: Math.round(clock.red.used), floor: clock.red.main <= 0 },
+        black: { main: Math.round(clock.black.main), initial: clock.black.initial, used: Math.round(clock.black.used), floor: clock.black.main <= 0 },
         active: result ? null : (pos.turn === 'red' ? 'red' : 'black'),
         lowSide: (() => {
           if (result) return null;
-          if (clock.red.main <= 30 && pos.turn === 'red') return 'red';
-          if (clock.black.main <= 30 && pos.turn === 'black') return 'black';
+          if (clock.red.main > 0 && clock.red.main <= 30 && pos.turn === 'red') return 'red';
+          if (clock.black.main > 0 && clock.black.main <= 30 && pos.turn === 'black') return 'black';
           return null;
         })(),
       };
     },
-    /** 快照/E2E：直接设定双方剩余时间（秒）。 */
+    /** 快照/E2E：直接设定双方剩余时间（秒）；随后按当前阶段重置每步上限（含保底模式）。 */
     setClock(redMain, blackMain) {
       const r = Number(redMain);
       const b = Number(blackMain);
       if (Number.isFinite(r)) clock.red.main = Math.max(0, Math.min(timeControl.main * 4, r));
       if (Number.isFinite(b)) clock.black.main = Math.max(0, Math.min(timeControl.main * 4, b));
+      resetMoveClock();
       return debug.timeInfo();
     },
     /** 快照/E2E：切换时间档并重置时间池（不重开棋局）。 */
     setTimeControl(id) {
       timeControl = timeControlById(id);
       clock = { red: makeClock(timeControl), black: makeClock(timeControl) };
+      resetMoveClock();
       return debug.timeInfo();
     },
     /** v1.7-C（契约 §19.3）：结算段位积分/升段信息（快照/E2E 用）。 */

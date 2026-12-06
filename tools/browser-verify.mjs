@@ -969,7 +969,7 @@ async function main() {
   await shot('11-levels-segments');
   await page.evaluate(() => { window.__APP__.settings.setTimeControl('standard'); });
 
-  // ---- v1.7-B 时间档：快棋 5+3 → 走子加秒 → 超时判负 → 记录 timeControl ----
+  // ---- v1.9.2 时间档：快棋 5 分包干 → 总时间用尽转每步保底 30s → 单步超时判负 ----
   await page.evaluate(() => {
     const app = window.__APP__;
     app.progress.reset('all');
@@ -986,10 +986,10 @@ async function main() {
   });
   console.log('时间档（快棋）:', JSON.stringify({ control: tInfo.ti.control, move: tInfo.ti.move, clockRed: tInfo.hud.clockRed, timeControl: tInfo.hud.timeControl }));
   if (!tInfo.ti || !tInfo.ti.control || tInfo.ti.control.id !== 'fast') errors.push('快棋时间档未生效: ' + JSON.stringify(tInfo.ti && tInfo.ti.control));
-  if (tInfo.ti.control.main !== 300 || tInfo.ti.control.inc !== 3) errors.push('快棋参数应为 300+3: ' + JSON.stringify(tInfo.ti.control));
-  if (tInfo.ti.control.moveLimit !== 20) errors.push('快棋每步限时应为 20 秒: ' + JSON.stringify(tInfo.ti.control));
-  if (!tInfo.ti.move || tInfo.ti.move.limit !== 20 || tInfo.ti.move.active !== true) errors.push('快棋每步倒计时状态异常: ' + JSON.stringify(tInfo.ti.move));
-  if (tInfo.hud.moveLimit !== 20 || tInfo.hud.moveActive !== true) errors.push('HUD 每步倒计时字段异常: ' + JSON.stringify({ limit: tInfo.hud.moveLimit, left: tInfo.hud.moveLeft, active: tInfo.hud.moveActive }));
+  if (tInfo.ti.control.main !== 300 || tInfo.ti.control.moveLimit !== 60) errors.push('快棋参数应为总时间 300s / 每步 60s: ' + JSON.stringify(tInfo.ti.control));
+  if (tInfo.ti.control.openingMoveLimit !== 30 || tInfo.ti.control.floorLimit !== 30) errors.push('快棋开局/保底应为 30 秒: ' + JSON.stringify(tInfo.ti.control));
+  if (!tInfo.ti.move || tInfo.ti.move.limit !== 30 || tInfo.ti.move.active !== true) errors.push('快棋开局每步倒计时应为 30 秒: ' + JSON.stringify(tInfo.ti.move));
+  if (tInfo.hud.moveLimit !== 30 || tInfo.hud.moveActive !== true) errors.push('HUD 每步倒计时字段异常: ' + JSON.stringify({ limit: tInfo.hud.moveLimit, left: tInfo.hud.moveLeft, active: tInfo.hud.moveActive }));
   if (!/^0[45]:\d{2}$/.test(tInfo.hud.clockRed)) errors.push('快棋 HUD 时钟应为 05:xx/04:xx: ' + tInfo.hud.clockRed);
   if (tInfo.ti.red.main < 295 || tInfo.ti.red.main > 300) errors.push('快棋初始剩余时间应≈300s: ' + tInfo.ti.red.main);
   const tAdd = await page.evaluate(() => {
@@ -997,21 +997,31 @@ async function main() {
     dbg.setClock(300, 300);
     dbg.playUserMove(64, 67);
     const afterRed = dbg.timeInfo();
-    dbg.playUserMove(1, 20); // 黑方走一步，让红方行棋（随后扣红方时间触发超时）
-    return { red: afterRed.red.main, inc: afterRed.red.inc, turn: afterRed.active };
+    dbg.playUserMove(1, 20); // 黑方走一步，让红方行棋（随后扣红方总时间验证保底）
+    return { red: afterRed.red.main, turn: afterRed.active };
   });
-  console.log('走子加秒:', JSON.stringify({ red: tAdd.red, inc: tAdd.inc, turn: tAdd.turn }));
-  if (tAdd.red !== 303) errors.push('快棋走子后应加 3 秒（期望 303）: ' + tAdd.red);
+  console.log('走子计时（无加秒）:', JSON.stringify({ red: tAdd.red, turn: tAdd.turn }));
+  if (!(tAdd.red > 295 && tAdd.red <= 300)) errors.push('走子不应回补时间（期望 ≈300）: ' + tAdd.red);
   await page.evaluate(() => { window.__GAME__.scene.debug.setClock(0.01, 100); });
-  await page.waitForFunction(() => window.__GAME__.scene.debug.resultInfo().reason === 'timeout', { timeout: 4000 }).catch(() => errors.push('时间耗尽后未触发超时结算'));
+  await page.waitForTimeout(800);
+  const tFloor = await page.evaluate(() => {
+    const dbg = window.__GAME__.scene.debug;
+    return { info: dbg.resultInfo(), ti: dbg.timeInfo(), move: dbg.moveClockInfo(), hud: dbg.hudInfo() };
+  });
+  console.log('总时间用尽（保底）:', JSON.stringify({ kind: tFloor.info.kind, red: tFloor.ti.red, move: tFloor.move, timeFloor: tFloor.hud.timeFloor }));
+  if (tFloor.info.kind !== null) errors.push('总时间用尽不应判负: ' + JSON.stringify(tFloor.info));
+  if (!tFloor.ti.red.floor || tFloor.ti.move.limit !== 30 || tFloor.move.floor !== true) errors.push('总时间用尽后未进入每步保底 30 秒: ' + JSON.stringify({ red: tFloor.ti.red, move: tFloor.move }));
+  await shot('11-time-floor');
+  await page.evaluate(() => { window.__GAME__.scene.debug.setMoveClock(0.05); });
+  await page.waitForFunction(() => window.__GAME__.scene.debug.resultInfo().reason === 'moveTimeout', { timeout: 4000 }).catch(() => errors.push('保底时间耗尽未触发每步超时判负'));
   const tTimeout = await page.evaluate(() => ({ info: window.__GAME__.scene.debug.resultInfo(), last: window.__APP__.progress.matchHistory.slice(-1)[0] }));
-  console.log('超时结算:', JSON.stringify({ kind: tTimeout.info.kind, reason: tTimeout.info.reason, tc: tTimeout.last && tTimeout.last.tc }));
-  if (tTimeout.info.kind !== 'lose' || tTimeout.info.reason !== 'timeout') errors.push('超时判负异常: ' + JSON.stringify(tTimeout.info));
+  console.log('保底超时结算:', JSON.stringify({ kind: tTimeout.info.kind, reason: tTimeout.info.reason, tc: tTimeout.last && tTimeout.last.tc }));
+  if (tTimeout.info.kind !== 'lose' || tTimeout.info.reason !== 'moveTimeout') errors.push('保底超时判负异常: ' + JSON.stringify(tTimeout.info));
   if (!tTimeout.last || tTimeout.last.tc !== 'fast') errors.push('对局历史未记录 timeControl: ' + JSON.stringify(tTimeout.last));
   await shot('11-time-timeout');
   await page.evaluate(() => { window.__APP__.settings.setTimeControl('standard'); });
 
-  // ---- v1.9 每步限时：HUD 倒计时 → 倒计时耗尽 → 每步超时判负 ----
+  // ---- v1.9.2 每步上限：HUD 倒计时（开局 30s / 档位 120s）→ 耗尽 → 每步超时判负 ----
   await page.evaluate(() => {
     const app = window.__APP__;
     app.settings.setTimeControl('standard');
@@ -1023,10 +1033,11 @@ async function main() {
     dbg.setAutoAi(false);
     dbg.setAnimating(false);
     dbg.loadFen(fen);
-    return { move: dbg.moveClockInfo(), hud: dbg.hudInfo() };
+    return { move: dbg.moveClockInfo(), hud: dbg.hudInfo(), ti: dbg.timeInfo() };
   }, 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1');
-  console.log('每步限时基线:', JSON.stringify(moveBase));
-  if (moveBase.move.limit !== 30 || moveBase.move.left > 30) errors.push('标准档每步限时应为 30 秒: ' + JSON.stringify(moveBase.move));
+  console.log('每步上限基线:', JSON.stringify({ move: moveBase.move, control: moveBase.ti && moveBase.ti.control }));
+  if (moveBase.ti.control.moveLimit !== 120) errors.push('标准档常规每步上限应为 120 秒: ' + JSON.stringify(moveBase.ti.control));
+  if (moveBase.move.limit !== 30 || moveBase.move.left > 30) errors.push('标准档开局每步应为 30 秒: ' + JSON.stringify(moveBase.move));
   if (moveBase.move.active !== true) errors.push('红方行棋时每步倒计时应生效: ' + JSON.stringify(moveBase.move));
   if (moveBase.hud.moveLimit !== 30 || moveBase.hud.moveActive !== true) errors.push('HUD 缺少每步倒计时字段: ' + JSON.stringify({ limit: moveBase.hud.moveLimit, active: moveBase.hud.moveActive }));
   await page.evaluate(() => { window.__GAME__.scene.debug.setMoveClock(0.05); });

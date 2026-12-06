@@ -69,11 +69,10 @@ function timeBarRect(i) {
   return { x: TIMEBAR.x + k * (TIME_SEG_W + TIMEBAR_GAP), y: TIMEBAR.y, w: TIME_SEG_W, h: TIMEBAR.h };
 }
 
-/** 「5+3」式档位摘要（契约 §18.3：显示 5分+3秒 等；行内取紧凑写法）。 */
+/** 「5分」式档位摘要（v1.9.2 契约 §25：总时间包干，无加秒；行内取紧凑写法）。 */
 function timeMainLabel(control) {
   const main = Math.round((Number(control && control.main) || 0) / 60);
-  const inc = Math.max(0, Math.round(Number(control && control.inc) || 0));
-  return main + '+' + inc;
+  return main + '分';
 }
 
 /** 时间档积分倍率文案（×1.3 / ×1.0 / ×0.75）。 */
@@ -1041,7 +1040,9 @@ export function createLevelSelectScene(game) {
         id: current.id,
         name: current.name,
         main: current.main,
-        inc: current.inc,
+        moveLimit: current.moveLimit,
+        openingMoveLimit: current.openingMoveLimit,
+        floorLimit: current.floorLimit,
         mult: current.pointMult,
         label: timeMainLabel(current),
         multLabel: timeMultLabel(current),
@@ -1050,7 +1051,9 @@ export function createLevelSelectScene(game) {
         id: c.id,
         name: c.name,
         main: c.main,
-        inc: c.inc,
+        moveLimit: c.moveLimit,
+        openingMoveLimit: c.openingMoveLimit,
+        floorLimit: c.floorLimit,
         mult: c.pointMult,
         label: timeMainLabel(c),
         multLabel: timeMultLabel(c),

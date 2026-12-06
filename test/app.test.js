@@ -655,7 +655,7 @@ test('v1.9 悔棋：第 4 阶起仍是「落子无悔」（点击只打开说明
   assert.equal(scene.debug.status().moveCount, 1, '落子无悔不得悔棋');
 });
 
-test('v1.9 每步限时：标准档每步 30 秒，倒计时用尽 → 每步超时判负', async () => {
+test('v1.9.2 每步上限：标准档开局每步 30 秒，倒计时用尽 → 每步超时判负', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   app.settings.setTimeControl('standard');
@@ -665,7 +665,7 @@ test('v1.9 每步限时：标准档每步 30 秒，倒计时用尽 → 每步超
   scene.debug.setAutoAi(false);
   scene.debug.loadFen(INITIAL_FEN);
   const clock0 = scene.debug.moveClockInfo();
-  assert.equal(clock0.limit, 30, '标准档每步限时 30 秒');
+  assert.equal(clock0.limit, 30, '标准档开局每步 30 秒');
   assert.equal(clock0.left, 30);
   assert.equal(clock0.active, true, '红方行棋时倒计时生效');
   scene.debug.setMoveClock(0.05);
@@ -677,7 +677,7 @@ test('v1.9 每步限时：标准档每步 30 秒，倒计时用尽 → 每步超
   assert.equal(info.reasonText, '每步限时用尽 · 本局判负');
 });
 
-test('v1.9 每步倒计时：AI 落子后重置为完整上限，悔棋后也重置', async () => {
+test('v1.9.2 每步倒计时：AI 落子后重置为完整上限（开局 30 秒），悔棋后也重置', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   app.settings.setTimeControl('fast');
@@ -691,15 +691,15 @@ test('v1.9 每步倒计时：AI 落子后重置为完整上限，悔棋后也重
   assert.ok(scene.debug.moveClockInfo().left <= 3.5, '倒计时可被压低');
   scene.debug.playUserMove(70, 67); // 红走完 → 黑方，倒计时暂停
   assert.equal(scene.debug.moveClockInfo().active, false, '黑方行棋时不扣玩家每步倒计时');
-  scene.debug.playUserMove(7, 24); // 黑走完 → 红方新的一步，重置为 20 秒
+  scene.debug.playUserMove(7, 24); // 黑走完 → 红方新的一步（仍在开局 3 步内），重置为 30 秒
   const afterAi = scene.debug.moveClockInfo();
-  assert.equal(afterAi.limit, 20, '快棋每步限时 20 秒');
-  assert.equal(afterAi.left, 20, 'AI 落子后重置为完整上限');
+  assert.equal(afterAi.limit, 30, '快棋开局每步 30 秒');
+  assert.equal(afterAi.left, 30, 'AI 落子后重置为完整上限');
   scene.debug.setMoveClock(7);
   tapAt(game, 57, 566); // 悔棋：回退到红方行棋并重置倒计时
   assert.equal(scene.debug.status().moveCount, 0);
   const undoLef = scene.debug.moveClockInfo().left;
-  assert.ok(undoLef > 19.9 && undoLef <= 20, '悔棋后每步倒计时重置为 20 秒：' + undoLef);
+  assert.ok(undoLef > 29.9 && undoLef <= 30, '悔棋后每步倒计时重置为 30 秒：' + undoLef);
 });
 
 test('v1.2 progress：未读/标记已读/时间线/导出/重开记录', () => {
@@ -1432,7 +1432,7 @@ test('v1.5-B 结算：单局最多 1 件外观 + 下一件外观进度', async (
   assert.ok(ri.nextCosmetic && ri.nextCosmetic.id, '收获弹层应展示下一件外观');
 });
 
-test('v1.7-B 时间档：快棋 5+3 开局、HUD 与走子加秒', async () => {
+test('v1.9.2 时间控制：快棋总时间 5 分、开局每步 30 秒、无加秒', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   assert.equal(app.startMatch(2, { timeControl: 'fast' }), true);
@@ -1441,18 +1441,25 @@ test('v1.7-B 时间档：快棋 5+3 开局、HUD 与走子加秒', async () => {
   const ti = scene.debug.timeInfo();
   assert.equal(ti.control.id, 'fast');
   assert.equal(ti.control.main, 300);
-  assert.equal(ti.control.inc, 3);
+  assert.equal(ti.control.moveLimit, 60, '快棋常规每步 1 分钟');
+  assert.equal(ti.control.openingMoves, 3);
+  assert.equal(ti.control.openingMoveLimit, 30, '开局每步 30 秒');
+  assert.equal(ti.control.floorLimit, 30, '总时间用尽保底 30 秒');
   assert.equal(ti.red.main, 300);
   assert.equal(ti.black.main, 300);
+  assert.equal(ti.move.limit, 30, '第 1 步按开局上限 30 秒');
   const hud = scene.debug.hudInfo();
   assert.equal(hud.clockRed, '05:00');
   assert.equal(hud.timeControl, 'fast');
   assert.equal(hud.timeMain, 300);
-  assert.equal(hud.timeInc, 3);
+  assert.equal(hud.timeMoveLimit, 60);
+  assert.equal(hud.timeOpeningLimit, 30);
+  assert.equal(hud.timeFloorLimit, 30);
+  assert.equal(hud.moveLimit, 30);
   scene.debug.setClock(300, 300);
   assert.equal(scene.debug.playUserMove(64, 67), true);
   const after = scene.debug.timeInfo();
-  assert.equal(after.red.main, 303, '走子后给走子方加秒');
+  assert.ok(after.red.main > 299.5 && after.red.main <= 300, '走子不回补时间（无加秒）：' + after.red.main);
   scene.debug.setThinking(true);
   for (let i = 0; i < 60; i += 1) game.step(1 / 60);
   const thinking = scene.debug.timeInfo();
@@ -1460,9 +1467,10 @@ test('v1.7-B 时间档：快棋 5+3 开局、HUD 与走子加秒', async () => {
   assert.ok(thinking.black.used >= 1, '已用时间应记录');
   scene.debug.setTimeControl('long');
   assert.equal(scene.debug.timeInfo().control.main, 1800);
+  assert.equal(scene.debug.moveClockInfo().limit, 30, '切档后仍按开局 30 秒');
 });
 
-test('v1.7-B 时间档：超时判负 + 对局记录 timeControl', async () => {
+test('v1.9.2 时间控制：总时间用尽不判负 → 每步保底 30 秒；单步超时才判负', async () => {
   const { game, app } = await boot();
   app.progress.reset('all');
   assert.equal(app.startMatch(2, { timeControl: 'long' }), true);
@@ -1470,23 +1478,54 @@ test('v1.7-B 时间档：超时判负 + 对局记录 timeControl', async () => {
   scene.debug.setAutoAi(false);
   scene.debug.setClock(0.02, 100);
   for (let i = 0; i < 5; i += 1) game.step(1 / 60);
-  const info = scene.debug.resultInfo();
+  let info = scene.debug.resultInfo();
+  assert.equal(info.kind, null, '总时间用尽不得判负');
+  const ti = scene.debug.timeInfo();
+  assert.equal(ti.red.main, 0);
+  assert.equal(ti.red.floor, true, '红方应进入保底模式');
+  assert.equal(ti.move.limit, 30, '保底模式每步 30 秒');
+  assert.equal(scene.debug.hudInfo().timeFloor, true, 'HUD 应标记保底模式');
+  // 保底 30 秒走完 → 单步超时判负
+  scene.debug.setMoveClock(0.05);
+  for (let i = 0; i < 10; i += 1) game.step(1 / 60);
+  info = scene.debug.resultInfo();
   assert.equal(info.kind, 'lose');
-  assert.equal(info.reason, 'timeout');
-  assert.equal(info.reasonTitle, '超时判负');
+  assert.equal(info.reason, 'moveTimeout');
+  assert.equal(info.reasonTitle, '每步超时');
   const hist = app.progress.matchHistory;
   const last = hist[hist.length - 1];
   assert.equal(last.tc, 'long');
   assert.equal(last.k, 'lose');
 });
 
-test('v1.7-B 三档时间控制参数唯一来源', async () => {
+test('v1.9.2 三档时间控制参数唯一来源', async () => {
   const mod = await import('../src/config.js');
   assert.deepEqual(mod.TIME_CONTROLS.map((c) => c.id), ['fast', 'standard', 'long']);
-  assert.deepEqual(mod.TIME_CONTROLS.map((c) => [c.main, c.inc]), [[300, 3], [900, 5], [1800, 10]]);
+  assert.deepEqual(mod.TIME_CONTROLS.map((c) => [c.main, c.moveLimit]), [[300, 60], [900, 120], [1800, 180]]);
+  assert.deepEqual(mod.TIME_CONTROLS.map((c) => [c.openingMoves, c.openingMoveLimit, c.floorLimit]), [[3, 30, 30], [3, 30, 30], [3, 30, 30]]);
   assert.deepEqual(mod.TIME_CONTROLS.map((c) => c.pointMult), [1.3, 1.0, 0.75]);
   assert.equal(mod.DEFAULT_TIME_CONTROL, 'standard');
   assert.equal(mod.timeControlById('bogus').id, 'standard');
+});
+
+test('v1.9.2 时间控制：前 3 步每步 30 秒，第 4 步起恢复档位上限（快棋 60 秒）', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  assert.equal(app.startMatch(2, { timeControl: 'fast' }), true);
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  assert.equal(scene.debug.moveClockInfo().limit, 30, '第 1 步开局上限 30 秒');
+  const seq = [[54, 45], [0, 9], [45, 36], [1, 18], [36, 27], [2, 22]];
+  for (let i = 0; i < seq.length; i += 1) {
+    assert.equal(scene.debug.playUserMove(seq[i][0], seq[i][1]), true, '着法应合法：' + seq[i][0] + '→' + seq[i][1]);
+    // 前 5 手（红方前 3 个回合）保持开局上限；第 6 手是黑方回应，下一次红方落子前已恢复档位上限
+    assert.equal(scene.debug.moveClockInfo().limit, i === seq.length - 1 ? 60 : 30, '开局上限切换时机错误（i=' + i + '）');
+  }
+  assert.equal(scene.debug.status().moveCount, 6);
+  assert.equal(scene.debug.moveClockInfo().limit, 60, '第 4 步起快棋每步 1 分钟');
+  scene.undo();
+  assert.equal(scene.debug.moveClockInfo().limit, 30, '悔棋回到前 3 步后恢复开局上限');
 });
 
 test('v1.7-A 复盘：战败后打开复盘、步进、跳胜负手、军师指点摆拍、关闭', async () => {

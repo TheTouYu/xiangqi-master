@@ -608,7 +608,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'time-move-countdown', title: '对局 · 每步限时倒计时（HUD「步 24s」+ 时间档每步上限）',
+    name: 'time-move-countdown', title: '对局 · 每步上限倒计时（开局 30 秒，HUD「步 24s」）',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('standard');
@@ -815,7 +815,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'battle-timeout', title: '战报 · 超时「超时」大字（v1.7 真实时间档：红方 00:00 时间用尽判负）',
+    name: 'battle-timeout', title: '战报 · 超时「超时」大字（每步超时判负复用）',
     setup(app, game) {
       app.progress.reset('all');
       const scene = freshPlay(app, game);
@@ -929,7 +929,7 @@ const SCENARIOS = [
   // v1.7-B/C/D（批次 C + 复盘）：时间档 / 段位积分 / 战败复盘
   // =========================================================================
   {
-    name: 'time-fast', title: '对局 · 快棋 5 分 + 加秒 3 秒 + 每步限时 20 秒（HUD 双方独立时钟）',
+    name: 'time-fast', title: '对局 · 快棋 5 分包干 + 开局 30 秒 / 每步 1 分钟（HUD 双方独立时钟）',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('fast');
@@ -940,7 +940,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'time-standard', title: '对局 · 标准 15 分 + 加秒 5 秒 + 每步限时 30 秒',
+    name: 'time-standard', title: '对局 · 标准 15 分包干 + 开局 30 秒 / 每步 2 分钟',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('standard');
@@ -951,7 +951,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'time-long', title: '对局 · 长考 30 分 + 加秒 10 秒 + 每步限时 60 秒',
+    name: 'time-long', title: '对局 · 长考 30 分包干 + 开局 30 秒 / 每步 3 分钟',
     setup(app, game) {
       app.progress.reset('all');
       app.settings.setTimeControl('long');
@@ -974,15 +974,15 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'result-timeout', title: '结算 · 超时判负（时间用尽 · 本局判负）',
+    name: 'time-floor', title: '对局 · 总时间用尽后每步保底 30 秒（不判负，红方 00:00 + 保底 30s）',
     setup(app, game) {
       app.progress.reset('all');
+      app.settings.setTimeControl('fast');
       const scene = freshPlay(app, game);
       scene.debug.setLevel(3);
       scene.debug.loadFen(INITIAL_FEN);
-      scene.debug.finish('lose', true, 'timeout');
-      scene.debug.setAutoRewards(false);
-      frames(game, 110);
+      scene.debug.setClock(0, 120);
+      frames(game, 20);
     },
   },
   {

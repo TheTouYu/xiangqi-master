@@ -1141,10 +1141,13 @@ test('选关页：10 阶三段进度（罗马数字/points/已通关/锁定提�
   assert.equal(byId.get(4).unlocked, false);
   assert.equal(byId.get(4).points, 0);
 
-  // v1.7-B 时间档：3 档、当前档高亮、5+3 等与倍率文案
+  // v1.9.2 时间档：3 档、当前档高亮、5分/15分/30分 与倍率文案
   assert.deepEqual(tcInfo.options.map((o) => o.id), ['fast', 'standard', 'long']);
   assert.equal(tcInfo.current.id, 'fast');
-  assert.deepEqual(tcInfo.options.map((o) => o.label), ['5+3', '15+5', '30+10']);
+  assert.deepEqual(tcInfo.options.map((o) => o.label), ['5分', '15分', '30分']);
+  assert.deepEqual(tcInfo.options.map((o) => o.moveLimit), [60, 120, 180]);
+  assert.deepEqual(tcInfo.options.map((o) => o.openingMoveLimit), [30, 30, 30]);
+  assert.deepEqual(tcInfo.options.map((o) => o.floorLimit), [30, 30, 30]);
   assert.deepEqual(tcInfo.options.map((o) => o.multLabel), ['×1.3', '×1.0', '×0.75']);
   let prevSeg = null;
   for (const o of tcInfo.options) {
@@ -1182,7 +1185,7 @@ test('选关页：10 阶三段进度（罗马数字/points/已通关/锁定提�
   assert.equal(game.sceneName, 'levels', '切换时间档不应离开选关页');
   assert.equal(app.match || null, null, '切换时间档不应开始对局');
   assert.equal(scene.debug.timeControlInfo().current.id, 'long');
-  assert.equal(scene.debug.timeControlInfo().current.label, '30+10');
+  assert.equal(scene.debug.timeControlInfo().current.label, '30分');
   // 再切回快棋，点第 3 阶行 → startMatch 使用当前档
   const fastRect = scene.debug.timeControlInfo().options[0].rect;
   tapAt(game, fastRect.x + fastRect.w / 2, fastRect.y + fastRect.h / 2);

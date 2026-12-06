@@ -809,6 +809,7 @@ export function drawReviewPanel(ctx, model) -> { panel, board, curve, buttons, h
 ## 18. v1.7-B 增量契约：标准时间限制 3 档（向后兼容）
 
 > 主题：对 AI 对局支持 3 档标准时间控制 + 双方独立时间池 + 走子加秒 + 超时判负；HUD 双方时钟。
+> **v1.9.2 起时间规则以 §25 为准**：加秒与总时间超时判负已下线，改为总时间包干 + 每步上限 + 保底 30 秒。
 > 决策默认值（按 docs/PLAYER-FEEDBACK-2026-12-04.md §6 建议）：5+3 / 15+5 / 30+10；旧档默认「标准」。
 
 ### 18.1 src/config.js（Lead）
@@ -953,6 +954,7 @@ export function layoutFor(landscape) -> { landscape, VIEW, BOARD, LAYOUT, square
 
 - `app.startMatch(levelId, { timeControl })`（缺省用 settings.timeControl）；play 以 `app.match.timeControl` 或 settings 初始化；`timeControlById` 非法回退标准。
 - clock：`{ main, inc, initial, used }`；对局进行中只扣当前行棋方（confirm/结算暂停），走子后给走子方加秒；耗尽 → `finishGame(对侧胜,'timeout')`；`result.seconds = 双方 used 之和`；matchHistory 每项 `tc`。
+  **（v1.9.2 起被 §25 覆盖：无 inc、耗尽不判负改保底 30s。）**
 - `RESULT_REASONS.timeout`；HUD 副标题显示「快棋 5+3」；低时间 ≤30s 橙呼吸、≤10s 红放大；玩家卡内 `+Ns` 小字。
 - `play.debug`：`timeInfo()` / `setClock(redMain, blackMain)` / `setTimeControl(id)`；`hudInfo()` 增量 `clockRedMain/clockBlackMain/clockLow/timeControl/timeControlName/timeMain/timeInc`；`resultInfo()` 增量 `timeControl/timeControlName/clockRed/clockBlack`。
 - settings v4：KEY=`settings.v4`，`timeControl` 默认 `standard`，旧档（v1-v3）自动迁移。
@@ -1103,3 +1105,56 @@ npm run feedback-report                                       # 玩家看得懂�
 - **v1.9.1 回归门禁（F-20261205-08）**：悔棋回归必须摆 **≥2 个回合** 再点击，并断言「4 手 → 悔棋 → 2 手且 FEN
   等于上一回合自己行棋前」；只摆 1 回合的测试不能作为回归证据（buggy 与正确行为在退化场景下重合）。
   修复类提交必须保留「修复前跑红 → 修复后跑绿」的记录（见 docs/EXPERIENCE-ACCEPTANCE.md §2 流程规则）。
+
+---
+
+## 25. v1.9.2 增量契约：时间控制重做（覆盖 §18.1/§18.3/§24.2 的时间规则）
+
+> 起因：v1.9 真机试玩反馈 F-20261206-01「时间控制像用脚填的数值」——总时间池与每步上限两套计时互相打架：
+> 1-3 分钟的正常思考被 20/30/60 秒上限压死，总时间池又按「上限−加秒」提前见底。
+> 本版按玩家口述重定：总时间照常扣、每步上限只防单步长考、总时间用尽不判负改为每步保底 30 秒。
+> 本节未列出的字段/行为沿用 §18/§24。
+
+### 25.1 src/config.js（Lead）
+
+```js
+export const TIME_CONTROLS = Object.freeze([
+  { id: 'fast',     name: '快棋', short: '快', main: 300,  moveLimit: 60,  openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 1.3 },
+  { id: 'standard', name: '标准', short: '标', main: 900,  moveLimit: 120, openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 1.0 },
+  { id: 'long',     name: '长考', short: '长', main: 1800, moveLimit: 180, openingMoves: 3, openingMoveLimit: 30, floorLimit: 30, pointMult: 0.75 },
+]);
+```
+
+- `main` 每方总时间（秒），照常扣除；`moveLimit` 常规每步上限；`openingMoves/openingMoveLimit` 开局前 N 个玩家回合每步 30 秒；
+  `floorLimit` 总时间用尽后每步保底。**删除 `inc`（每步加秒）**；`pointMult` 与 `DEFAULT_TIME_CONTROL` 不变。
+
+### 25.2 play.js 计时（Lead）
+
+- clock：`{ main, initial, used }`（无 inc）。只扣行棋方总时间；`main=0` **不再** `finishGame('timeout')`。
+- 每步上限（玩家）在 `resetMoveClock()` 按优先级取：
+  1) 玩家 `clock.red.main <= 0` → `floorLimit`（保底 30s）；
+  2) 玩家已走 `< openingMoves` 步（自己的回合）→ `openingMoveLimit`（30s）；
+  3) 否则 → `moveLimit`（60/120/180s）。
+  倒计时只在 `mode='idle' && pos.turn='red'` 时走；确认弹层/结算/引导卡/落子无悔说明面板暂停；AI 落子/悔棋/开局重置；
+  归零 → `finishGame('lose','moveTimeout')`。
+- 总时间用尽：`onPoolEmpty(side)` 标记保底态；红方本步立即获得 `floorLimit` 秒并 toast「总时间用尽 · 每步保底 30 秒」，
+  之后每步按 `floorLimit`。AI 同样不判负（其单步搜索 ≤2.9s，保底不构成实际限制）。
+- HUD：玩家卡「步 Ns」（保底态「保底 30s」）；AI 卡保底态显示「保底 30s」；低时间告警仅 `main>0` 时生效；
+  副标题「快棋 5分 · 每步60s」。
+- 悔棋/复盘不返还总时间；重开重置时间池与每步上限。
+- `RESULT_REASONS.timeout` 文案保留仅用于旧记录/调试兼容，正常对局不再产生。
+
+### 25.3 调试面（快照/E2E）
+
+- `timeInfo().control = { id, name, main, moveLimit, openingMoves, openingMoveLimit, floorLimit, pointMult }`；
+  `timeInfo().red/black = { main, initial, used, floor }`；`timeInfo().move = { limit, left, active, floor }`。
+- `hudInfo()`：移除 `timeInc`；新增 `timeMoveLimit / timeOpeningLimit / timeFloorLimit / timeFloor`。
+- `setClock()` 后按当前阶段 `resetMoveClock()`；`setTimeControl()` 同样重置；`moveClockInfo()` 增 `floor`。
+
+### 25.4 验收
+
+- 单测：三档参数；开局前 3 步 30s → 第 4 步恢复档位上限；总时间用尽不判负 + 保底 30s；保底单步超时判负；记录 `timeControl`。
+- 永久快照：`time-fast/time-standard/time-long` 标题改为「X 分包干 + 开局 30 秒 / 每步 N 分钟」；新增 `time-floor`
+  （总时间用尽 + 保底 30s）；`result-timeout` 下线（总时间超时已不存在）。
+- 浏览器 E2E：快棋参数、无加秒、总时间用尽进入保底（不结算）→ 保底耗尽触发 `moveTimeout`。
+
