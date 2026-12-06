@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-06T11:42:48+08:00",
+  "generatedAt": "2026-12-06T11:43:03+08:00",
   "git": {
-    "head": "35bcae2",
+    "head": "754906c",
     "branch": "master",
-    "dirty": true,
+    "dirty": false,
     "lastCommits": [
+      "754906c chore(feedback): F-20261206-01 关联 retro R-20261206-01",
+      "1b3bdfe chore(handoff): v1.9.2 交接包（时间控制重做已交付，APK 已分发，真机试玩待办）",
       "35bcae2 chore(project): v1.9.2 retro R-20261206-01（时间控制重做 + 摩擦记录）",
       "2489471 chore(project): v1.9.2 任务/反馈关闭与状态刷新（T-20261206-01 / F-20261206-01）",
-      "02dceb4 feat(time): v1.9.2 时间控制重做——总时间包干 + 每步上限 + 保底30s（F-20261206-01）",
-      "fba110b chore(handoff): 交接包对齐提交后状态（dirty 否）",
-      "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新"
+      "02dceb4 feat(time): v1.9.2 时间控制重做——总时间包干 + 每步上限 + 保底30s（F-20261206-01）"
     ]
   },
   "phase": "v1.9.2 时间控制重做（F-20261206-01）：总时间 5/15/30 分包干（无加秒）+ 每步上限（开局 3 步 30s，第 4 步起 1/2/3 分）+ 总时间用尽不判负改每步保底 30s；214 测试 / 69 快照（双跑零差异）/ 浏览器 E2E / verify 6-6 全绿；APK v1.9.2 已构建并分发 /sdcard/Download/DSH-Go/棋圣象棋/v1.9.2-APK-发布；真机试玩待办",
@@ -613,6 +613,6 @@
   ],
   "stats": {
     "lines": 105,
-    "tokenEstimate": 4230
+    "tokenEstimate": 4226
   }
 }
