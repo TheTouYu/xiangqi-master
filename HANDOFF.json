@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-06T11:14:01+08:00",
+  "generatedAt": "2026-12-06T11:15:38+08:00",
   "git": {
-    "head": "6e87787",
+    "head": "1beeb1b",
     "branch": "master",
-    "dirty": true,
+    "dirty": false,
     "lastCommits": [
+      "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新",
       "6e87787 chore(feedback): F-20261205-08 关闭（任务 T-20261205-06）+ 根因/证据落盘",
       "8564c96 fix(play): 悔棋一次整局跳回开局根因修复 + 多回合回归门禁（F-20261205-08 v1.9.1）",
       "e8ec06b chore(health): v1.9.0 浏览器候选 8000 E2E 全绿 + 预览信息（8080 仍 v1.7.0）",
-      "d731478 chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）",
-      "7da4c6f feat(audio): 程序化古风 BGM + settings v5 背景音乐开关"
+      "d731478 chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）"
     ]
   },
   "phase": "v1.9.1 套件升级到 game-forge 0.7.1：forge check 0 error（determinism 误报修复/keyFiles 12）+ 213 测试全绿；v1.9.0 APK 真机复核与分发仍待办",
@@ -601,6 +601,6 @@
   ],
   "stats": {
     "lines": 105,
-    "tokenEstimate": 4045
+    "tokenEstimate": 4055
   }
 }
