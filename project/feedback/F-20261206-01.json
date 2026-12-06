@@ -16,7 +16,9 @@
   "relatedTasks": [
     "T-20261206-01"
   ],
-  "relatedRetros": [],
+  "relatedRetros": [
+    "R-20261206-01"
+  ],
   "evidence": [],
   "fingerprint": "v19时间控制数值失真每步上限与总时间池叠加不合理需按5/15/30分钟局重排每步1/2/3分钟+开局3步30秒+尾盘每步补30秒#ux",
   "notes": [
