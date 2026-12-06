@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-06T03:14:01.168Z",
-  "phase": "v1.9.1 套件升级到 game-forge 0.7.1：forge check 0 error（determinism 误报修复/keyFiles 12）+ 213 测试全绿；v1.9.0 APK 真机复核与分发仍待办",
+  "updatedAt": "2026-12-06T03:42:27.295Z",
+  "phase": "v1.9.2 时间控制重做（F-20261206-01）：总时间 5/15/30 分包干（无加秒）+ 每步上限（开局 3 步 30s，第 4 步起 1/2/3 分）+ 总时间用尽不判负改每步保底 30s；214 测试 / 69 快照（双跑零差异）/ 浏览器 E2E / verify 6-6 全绿；APK v1.9.2 已构建并分发 /sdcard/Download/DSH-Go/棋圣象棋/v1.9.2-APK-发布；真机试玩待办",
   "goals": [
     {
       "id": "G1",
@@ -236,15 +236,21 @@
       "title": "v1.9.0 APK 真机复核（悔棋/每步倒计时/BGM/杀进程重开存档仍在）+ 玩家分发",
       "status": "active",
       "priority": 39
+    },
+    {
+      "id": "G40",
+      "title": "v1.9.2 时间控制重做（契约 §25）：总时间包干不判负 + 每步上限（开局 3 步 30s / 1-2-3 分）+ 保底 30s；214 测试 / E2E / verify 全绿；APK 1.9.2 构建并分发",
+      "status": "done",
+      "priority": 40
     }
   ],
   "nextActions": [
-    "L2 按 RFC-20261205-02 迁移验收环路：verify 去重复 test/snapshot、快照双跑改增量（snapshot-check 缓存语义）、联系表按需、state/AGENTS 压缩 ≤8k，迁移后按效率基线 §5/§6 复测两轮",
-    "v1.9.0/v1.9.1 APK 真机复核（悔棋/每步倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
+    "v1.9.2 APK 真机试玩：前 3 步「步 30s」→ 第 4 步起「步 60s」；总时间用尽显示「保底 30s」不结算；保底单步超时判负 → 收集玩家反馈",
+    "数据回收：玩家回传对局 JSON → npm run import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准",
     "T-08 横屏适配（批次 C 收尾，契约 §20）",
-    "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准",
-    "七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）",
-    "game-forge/xiangqi 二次回归：snapshot-check 真实项目 cold/warm 数字写回模板"
+    "浏览器版 v1.9.2 发布 8080（用户确认后构建候选 → 8000 预览 E2E → npm run deploy；回滚目标 v1.7.0）",
+    "L2 迁移验收环路（RFC-20261205-02）：verify 去重复 test/snapshot、快照双跑改增量、state/AGENTS 压缩",
+    "七侠 v0.2 M0→M1 垂直切片（跨项目经验上浮验证）"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",
@@ -267,13 +273,13 @@
     "玩家正式渠道=APK；8080 仅开发预览/同 WiFi 数据通道，发布仍只走 npm run deploy 且需用户确认"
   ],
   "knownRisks": [
-    "【v1.9.0 真机未验】v1.8.2 已真机确认可玩（修复启动闪退）；v1.9.0 新增悔棋/每步倒计时/BGM 待用户真机复核；BGM 为程序化合成、听感主观，可用设置关闭",
-    "【每步限时参数】快 20/标 30/长 60 秒为默认值，可能偏紧或偏松；唯一来源 src/config.js TIME_CONTROLS.moveLimit，调整后需重跑快照与 E2E",
+    "【v1.9.2 真机未验】时间控制重做（无加秒 / 总时间用尽改每步保底 30s）待真机试玩；重点核对开局 3 步 30s、第 4 步起 1/2/3 分、用尽不结算、保底单步超时判负",
+    "【时间参数】总时间 5/15/30 分、每步 1/2/3 分、开局与保底 30s 为玩家口述默认值，可能仍偏紧或偏松；唯一来源 src/config.js TIME_CONTROLS，改后需重跑快照与 E2E",
     "【APK 启动期红线】hideSystemBars 等 WindowInsets 调用必须在 setContentView 后 + peekDecorView 判空（荣耀 MagicOS NPE 事故）；构建守卫 verifyStartupSafety 与 test/apk-shell.test.js 已就位",
     "【端口 fallback】18765 被占用会回退 18766-18770，此时 origin 变化旧存档暂不可见（数据不删），属极端情况",
-    "【浏览器迁移】8080 仍 v1.7.0；浏览器版导出包为 settings v4，导入 APK 后按 v5 迁移（honor 字段忽略）不丢档；浏览器版 v1.9.0 待发布",
+    "【浏览器迁移】8080 仍 v1.7.0；浏览器版 v1.9.2 发布待确认；APK 存档包与浏览器导出/导入互通不变",
     "【T-08 未做】横屏适配顺延（契约 §20 草案）；APK 目前锁定竖屏，竖屏基线 360×640 不变",
-    "【AI 样本】L8/L9 相邻阶样本小（L10>L9 稳定），需 ≥20 局真实认真局再校准；本轮未改 AI 参数"
+    "【AI 样本】L8/L9 相邻阶样本小（L10>L9 稳定），需 >=20 局真实认真局再校准；本轮未改 AI 参数"
   ],
   "metrics": {
     "version": "1.9.0",

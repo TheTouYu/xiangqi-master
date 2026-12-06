@@ -12,8 +12,10 @@
     "balance"
   ],
   "severity": "high",
-  "status": "planned",
-  "relatedTasks": [],
+  "status": "fixed",
+  "relatedTasks": [
+    "T-20261206-01"
+  ],
   "relatedRetros": [],
   "evidence": [],
   "fingerprint": "v19时间控制数值失真每步上限与总时间池叠加不合理需按5/15/30分钟局重排每步1/2/3分钟+开局3步30秒+尾盘每步补30秒#ux",
@@ -22,5 +24,11 @@
       "at": "2026-12-06T11:19:23+08:00",
       "text": "待用户确认 3 个参数问题（总池与每步上限关系/开局3步语义/尾盘+30s 语义）后建任务卡"
     }
-  ]
+  ],
+  "resolution": {
+    "summary": "v1.9.2 已重做时间控制：总时间 5/15/30 分照常扣（无加秒），每步上限开局 3 步 30s、第 4 步起 1/2/3 分；总时间用尽不判负改每步保底 30s，保底单步再超时才判负；HUD/菜单/契约/测试/快照/E2E 同步",
+    "commit": "02dceb4",
+    "verifiedBy": "npm test 214 全绿 / snapshot 69 双跑 sha256 零差异 / browser E2E 零错误 / npm run verify 6-6",
+    "at": "2026-12-06T11:42:17+08:00"
+  }
 }
