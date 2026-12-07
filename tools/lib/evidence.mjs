@@ -58,7 +58,8 @@ export function fingerprintFiles(root, files) {
 export function renderInputs(root) {
   const files = [];
   for (const dir of ['src', 'public']) files.push(...walkFiles(root, dir));
-  for (const rel of ['tools/snapshot.mjs', 'tools/lib/common.mjs', 'tools/lib/evidence.mjs', 'package.json']) {
+  files.push(...walkFiles(root, 'tools/lib'));
+  for (const rel of ['tools/snapshot.mjs', 'package.json']) {
     try {
       statSync(join(root, rel));
       files.push(rel);

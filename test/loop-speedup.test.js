@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { copyTree } from '../tools/lib/copy.mjs';
 import { fingerprintFiles } from '../tools/lib/evidence.mjs';
 import { validateSnapshotEvidence, validateTestEvidence } from '../tools/lib/evidence-check.mjs';
 
@@ -134,5 +135,23 @@ test('快照缓存：热跑 0 渲染、--force 全量、产物缺失失效、联
     assert.equal(repaired.rendered, 1);
   } finally {
     rmSync(out, { recursive: true, force: true });
+  }
+});
+
+
+test('跨平台复制：copyTree 递归复制且支持非 ASCII 路径（cpSync 在 Windows 会崩）', () => {
+  const base = mkdtempSync(join(tmpdir(), 'xq-copy-游戏-'));
+  const target = mkdtempSync(join(tmpdir(), 'xq-copy-dst-'));
+  try {
+    mkdirSync(join(base, 'a', 'b'), { recursive: true });
+    writeFileSync(join(base, 'a', 'b', 'x.js'), 'export const x = 1;');
+    writeFileSync(join(base, 'root.txt'), 'root');
+    const count = copyTree(base, join(target, 'out'));
+    assert.equal(count, 2);
+    assert.equal(readFileSync(join(target, 'out', 'a', 'b', 'x.js'), 'utf8'), 'export const x = 1;');
+    assert.equal(readFileSync(join(target, 'out', 'root.txt'), 'utf8'), 'root');
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+    rmSync(target, { recursive: true, force: true });
   }
 });

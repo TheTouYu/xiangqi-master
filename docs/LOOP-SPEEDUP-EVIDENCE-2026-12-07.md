@@ -19,13 +19,20 @@
 
 | 组件 | 迁移前 | 迁移后 | 说明 |
 | --- | --- | --- | --- |
-| 全量测试 | npm test 8.9s（另一次 verify 内重跑 8.9s） | test:report 9.4s（只跑 1 次） | 217 tests / 217 pass；verify 不再重跑 |
+| 全量测试 | npm test 8.9s（另一次 verify 内重跑 8.9s） | test:report 9.3s（只跑 1 次） | 218 tests / 218 pass；verify 不再重跑 |
 | 快照 all dpr2 | 25.8s（每次生成 35MB contact.png） | 冷 16.6s · 热 0.39s（0 渲染） | 联系表默认不生成；--contact 才付 |
 | verify | 45.7s（重跑 test 8.9 + snapshot dpr1 8.3 + 缺 dist 时端口重试 25） | 1.2s（只校验证据） | 证据缺失/过期会红并给修复命令 |
 | 全量验收（冷） | ~53s（test + 25.8 快照 + verify 内重复） | 29.0s（含 bench 0.45/aibench 1.26） | 约 -45% |
 | 全量验收（热） | 同冷（无缓存） | 11.0s（test 9.4 + 快照 0.39 + verify 1.2） | 约 -79% |
 
 注：快照 dpr1 冷跑单独为 8.3s（迁移前 verify 的重复成本之一）；bench 2.04ms/帧、aibench 32 局面 PASS/1.26s。
+
+## 2.1 追加修复：Windows 下 fs.cpSync 原生崩溃（dist 不完整）
+
+- 现象：`node tools/build.mjs` 在 Windows + Node v24.9 下以 **-1073740791 (0xC0000409 STATUS_STACK_BUFFER_OVERRUN)** 退出，dist 只复制了 index.html/styles.css 两个文件；stardust-survivors 的 `node --test test/build-output.test.js` 也因此整文件失败。
+- 判据（最小复现）：源或目标路径含非 ASCII（`Desktop/游戏/...`）时 cpSync(recursive) 崩；纯 ASCII 临时树（60 文件）稳定；单文件 cpSync 稳定；`cpSync('.', ...)` 偶发能过，不能当安全依据。
+- 修复：新增 `tools/lib/copy.mjs`（readdir + copyFileSync 显式遍历），`tools/build.mjs` 与 `tools/build-apk.mjs` 全部替换 cpSync；单元测试 `跨平台复制：copyTree` 覆盖中文路径。
+- 验证：修复后 build 70 文件、exit 0；dist 完整后 verify 的 LAN 检查通过；game-forge 模板 `templates/game/tools/build.mjs` 仍用 cpSync（L1 需同样修复，否则 Windows 用户构建必崩）。
 
 ## 3. 两轮复测（按 docs/EFFICIENCY-PROFILE-2026-12-05.md §5/§6 口径）
 
@@ -35,6 +42,8 @@
 | 第 2 轮（热） | 9.44s（217/217） | 0.39s（缓存命中，0 渲染） | 1.21s（97 检查全绿） | 11.04s |
 
 两轮均未重复执行同一 suite；第 2 轮快照直接复用第 1 轮 sha256（输入指纹一致）。
+
+追加 copyTree 回归用例后复测：test 218/218（9.33s）、快照冷 17.9s、verify 1.45s（dist 完整后 LAN 真跑）。
 
 ## 4. 失败路径（证明不是假绿）
 

@@ -32,7 +32,6 @@ import {
   chmodSync,
   constants as fsConstants,
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -43,6 +42,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { copyTree } from './lib/copy.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -420,11 +420,11 @@ function prepareWebAssets() {
   const wwwDir = join(BUILD_DIR, 'assets', 'www');
   rmSync(wwwDir, { recursive: true, force: true });
   mkdirSync(wwwDir, { recursive: true });
-  cpSync(realDist, wwwDir, { recursive: true });
+  copyTree(realDist, wwwDir);
   // 壳自带资源（native-bridge.js 垫片）放 assets 根，不进 assets/www，不会被 HTTP 服务暴露
   const shellAssets = join(SHELL_DIR, 'assets');
   if (existsSync(shellAssets)) {
-    cpSync(shellAssets, join(BUILD_DIR, 'assets'), { recursive: true });
+    copyTree(shellAssets, join(BUILD_DIR, 'assets'));
   }
   const stats = countTree(wwwDir);
   ok('assets/www: ' + stats.count + ' 个文件, ' + formatBytes(stats.bytes) + '（来源: ' + realDist + '）');
@@ -459,7 +459,7 @@ async function prepareResources(distDir) {
   const resDir = join(BUILD_DIR, 'res');
   rmSync(resDir, { recursive: true, force: true });
   mkdirSync(resDir, { recursive: true });
-  cpSync(join(SHELL_DIR, 'res'), resDir, { recursive: true });
+  copyTree(join(SHELL_DIR, 'res'), resDir);
 
   const icon512 = firstExisting([join(ROOT, 'public', 'icon-512.png'), join(distDir, 'public', 'icon-512.png')]);
   const icon192 = firstExisting([join(ROOT, 'public', 'icon-192.png'), join(distDir, 'public', 'icon-192.png')]);

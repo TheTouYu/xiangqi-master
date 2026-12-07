@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // 生产构建：dist/ = 可独立静态部署的完整游戏（内置引擎副本，不依赖 /forge/ 挂载）。
 //   node tools/build.mjs
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { FORGE, ROOT, nowIso } from './lib/common.mjs';
+import { copyTree } from './lib/copy.mjs';
 
 const OUT = resolve(process.env.BUILD_OUT || join(ROOT, 'dist'));
 const VENDOR = join(OUT, 'vendor', 'engine');
 
 function copy(from, to) {
   if (!existsSync(from)) { console.warn('跳过（不存在）: ' + from); return; }
-  cpSync(from, to, { recursive: true });
+  const copied = copyTree(from, to);
+  if (copied === 0) console.warn('空目录: ' + from);
 }
 
 function main() {
