@@ -4,9 +4,10 @@
 //
 //   node tools/snapshot.mjs [--scenario all|menu,levels,...] [--dpr 2]
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHeadlessApp, parseArgs, nowIso, gitShortHash } from './lib/common.mjs';
+import { sha256File, renderInputs } from './lib/evidence.mjs';
 
 const VERSION = 1;
 const ROOT = resolve(process.cwd());
@@ -1102,91 +1103,209 @@ function needsDeterministicReset(name) {
   return PLAY_SCENARIO_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
+const CACHE_VERSION = 1;
+const CACHE_FILE = '.snapshot-cache.json';
+
+function readJson(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch (error) { return null; }
+}
+
+function sameList(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** 联系表：2 列网格 + 中文标签；只在 --contact 时生成（35MB 级人眼产物，默认不付）。 */
+async function writeContactSheet(outDir, shots, dpr, log = () => {}) {
+  const cols = 2;
+  const rows = Math.ceil(shots.length / cols);
+  const cw = 360 * dpr;
+  const ch = 640 * dpr;
+  const gap = 16;
+  const labelH = 34;
+  const sheet = createCanvas(cols * cw + gap * (cols + 1), rows * (ch + labelH) + gap * (rows + 1));
+  const sctx = sheet.getContext('2d');
+  sctx.fillStyle = '#0c0a08';
+  sctx.fillRect(0, 0, sheet.width, sheet.height);
+  for (let i = 0; i < shots.length; i += 1) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = gap + col * (cw + gap);
+    const y = gap + row * (ch + labelH + gap);
+    const img = await loadImage(shots[i].file);
+    sctx.drawImage(img, x, y, cw, ch);
+    sctx.fillStyle = '#e6d4b0';
+    sctx.font = '16px "CJK", serif';
+    sctx.textAlign = 'left';
+    sctx.fillText((i + 1) + '. ' + shots[i].title + '  (' + shots[i].name + ')', x + 4, y + ch + 24);
+    sctx.strokeStyle = 'rgba(217,164,65,0.3)';
+    sctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+  }
+  const contactPath = join(outDir, 'contact.png');
+  writeFileSync(contactPath, await sheet.encode('png'));
+  log('  ✓ contact → ' + contactPath);
+  return contactPath;
+}
+
+function cacheUsable(cache, fingerprint, dpr, names, outDir) {
+  if (!cache || cache.schemaVersion !== CACHE_VERSION || cache.tool !== 'snapshot') return false;
+  if (cache.fingerprint !== fingerprint || cache.dpr !== dpr) return false;
+  if (!sameList(cache.scenarios, names)) return false;
+  const meta = cache.meta;
+  if (!meta || !Array.isArray(meta.scenarios) || meta.scenarios.length !== names.length) return false;
+  for (const scenario of meta.scenarios) {
+    if (!scenario || scenario.error || !scenario.sha256) return false;
+    const file = join(outDir, scenario.name + '.png');
+    try {
+      if (!existsSync(file) || sha256File(file) !== scenario.sha256) return false;
+    } catch (error) {
+      return false;
+    }
+  }
+  return true;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2), {
     scenario: { type: 'string', default: 'all' },
     dpr: { type: 'number', default: 2 },
     out: { type: 'string', default: '' },
+    contact: { type: 'boolean', default: false },
+    force: { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
     help: { type: 'boolean', default: false },
-  }, 'node tools/snapshot.mjs [--scenario all] [--dpr 2]');
-  if (args.help) { console.log('用法: node tools/snapshot.mjs [--scenario all|menu,levels,...] [--dpr 1|2]'); return; }
+  }, 'node tools/snapshot.mjs [--scenario all] [--dpr 2] [--contact] [--force] [--json]');
+  const log = args.json ? () => {} : (...items) => console.log(...items);
+  if (args.help) {
+    console.log('用法: node tools/snapshot.mjs [--scenario all|menu,levels,...] [--dpr 1|2] [--contact] [--force] [--json]');
+    console.log('  --contact  额外生成 shots/contact.png 联系表（人眼查看用，大文件；默认不生成）');
+    console.log('  --force    忽略构建指纹缓存，强制全量渲染');
+    console.log('  --json     输出机器可读摘要（cached/rendered/scenarios/contact/ms）');
+    return;
+  }
+  const started = Date.now();
   const outDir = args.out ? resolve(args.out) : SHOT_DIR;
   mkdirSync(outDir, { recursive: true });
   const dpr = Math.max(1, Math.min(3, Math.round(args.dpr || 2)));
   const list = scenarioList(args.scenario);
   if (!list.length) { console.error('未知场景:', args.scenario); process.exit(1); }
+  const names = list.map((scenario) => scenario.name);
+  const inputs = renderInputs(ROOT);
+  const metaPath = join(outDir, 'meta.json');
+  const cachePath = join(outDir, CACHE_FILE);
+  const cache = readJson(cachePath);
 
-  const boot = await createHeadlessApp({ dpr });
-  const { game } = boot;
-  const app = game.app;
-  // v1.5-B 确定性：默认固定设备/日期（seed* 函数会再设一次），保证 HUD「今日手风」等随机字段可复现。
-  app.deviceId = 'shot-device';
-  app.today = () => '2026-12-03';
-  const meta = { version: VERSION, dpr, now: nowIso(), git: gitShortHash(), width: 360, height: 640, scenarios: [] };
-  const shots = [];
+  let meta;
+  let rendered = 0;
+  const cached = !args.force && cacheUsable(cache, inputs.hash, dpr, names, outDir);
 
-  for (const scenario of list) {
-    try {
-      // v1.5-B 确定性：每个场景从 time=0 开始，避免 --scenario all 累积的 game.time 影响
-      // 场景内脉动/入场动画像素（单场景与 all 产物必须逐字节一致）。
-      game.time = 0;
-      if (needsDeterministicReset(scenario.name)) {
-        app.progress.reset('all');
-        try { game.save.delete('guide.noUndo.v1'); } catch (err) { /* 无本地存档时忽略 */ }
-      }
-      scenario.setup(app, game);
-      const canvas = game.canvas;
-      const png = await canvas.encode('png');
-      const file = join(outDir, scenario.name + '.png');
-      writeFileSync(file, png);
-      const debugApi = game.scene && game.scene.debug;
-      const status = debugApi && typeof debugApi.status === 'function' ? debugApi.status() : null;
-      shots.push({ file, title: scenario.title, name: scenario.name });
-      meta.scenarios.push({ name: scenario.name, title: scenario.title, file, status });
-      console.log('  ✓ ' + scenario.name + ' → ' + file);
-    } catch (error) {
-      console.error('  ✗ ' + scenario.name + ': ' + (error && error.stack || error));
-      meta.scenarios.push({ name: scenario.name, error: String(error && error.message || error) });
-    }
-  }
-
-  // 联系表：2 列网格 + 中文标签
-  if (shots.length) {
-    try {
-      const cols = 2;
-      const rows = Math.ceil(shots.length / cols);
-      const cw = 360 * dpr;
-      const ch = 640 * dpr;
-      const gap = 16;
-      const labelH = 34;
-      const sheet = createCanvas(cols * cw + gap * (cols + 1), rows * (ch + labelH) + gap * (rows + 1));
-      const sctx = sheet.getContext('2d');
-      sctx.fillStyle = '#0c0a08';
-      sctx.fillRect(0, 0, sheet.width, sheet.height);
-      for (let i = 0; i < shots.length; i += 1) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = gap + col * (cw + gap);
-        const y = gap + row * (ch + labelH + gap);
-        const img = await loadImage(shots[i].file);
-        sctx.drawImage(img, x, y, cw, ch);
-        sctx.fillStyle = '#e6d4b0';
-        sctx.font = '16px "CJK", serif';
-        sctx.textAlign = 'left';
-        sctx.fillText((i + 1) + '. ' + shots[i].title + '  (' + shots[i].name + ')', x + 4, y + ch + 24);
-        sctx.strokeStyle = 'rgba(217,164,65,0.3)';
-        sctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
-      }
+  if (cached) {
+    meta = {
+      ...cache.meta,
+      now: nowIso(),
+      git: gitShortHash(),
+      inputsFingerprint: inputs.hash,
+      cached: true,
+    };
+    meta.scenarios = meta.scenarios.map((scenario) => ({ ...scenario, file: join(outDir, scenario.name + '.png') }));
+    delete meta.contact;
+    let contactHash = cache.contactHash || null;
+    if (args.contact) {
+      const shots = meta.scenarios.map((scenario) => ({ file: scenario.file, title: scenario.title, name: scenario.name }));
       const contactPath = join(outDir, 'contact.png');
-      writeFileSync(contactPath, await sheet.encode('png'));
-      meta.contact = contactPath;
-      console.log('  ✓ contact → ' + contactPath);
-    } catch (error) {
-      console.warn('contact sheet failed:', error && error.message);
+      if (contactHash && existsSync(contactPath) && sha256File(contactPath) === contactHash) {
+        meta.contact = contactPath;
+        log('  ✓ contact 复用 → ' + contactPath);
+      } else {
+        meta.contact = await writeContactSheet(outDir, shots, dpr, log);
+        contactHash = sha256File(meta.contact);
+      }
     }
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2));
+    writeFileSync(cachePath, JSON.stringify({ ...cache, contactHash, meta }, null, 2) + '\n');
+    log('  ✓ 缓存命中：' + names.length + ' 场景 0 渲染（输入指纹 ' + inputs.hash.slice(0, 12) + '；--force 全量）');
+  } else {
+    const boot = await createHeadlessApp({ dpr });
+    const { game } = boot;
+    const app = game.app;
+    // v1.5-B 确定性：默认固定设备/日期（seed* 函数会再设一次），保证 HUD「今日手风」等随机字段可复现。
+    app.deviceId = 'shot-device';
+    app.today = () => '2026-12-03';
+    meta = {
+      version: VERSION,
+      dpr,
+      now: nowIso(),
+      git: gitShortHash(),
+      width: 360,
+      height: 640,
+      inputsFingerprint: inputs.hash,
+      cached: false,
+      scenarios: [],
+    };
+    const shots = [];
+
+    for (const scenario of list) {
+      try {
+        // v1.5-B 确定性：每个场景从 time=0 开始，避免 --scenario all 累积的 game.time 影响
+        // 场景内脉动/入场动画像素（单场景与 all 产物必须逐字节一致）。
+        game.time = 0;
+        if (needsDeterministicReset(scenario.name)) {
+          app.progress.reset('all');
+          try { game.save.delete('guide.noUndo.v1'); } catch (err) { /* 无本地存档时忽略 */ }
+        }
+        scenario.setup(app, game);
+        const canvas = game.canvas;
+        const png = await canvas.encode('png');
+        const file = join(outDir, scenario.name + '.png');
+        writeFileSync(file, png);
+        const debugApi = game.scene && game.scene.debug;
+        const status = debugApi && typeof debugApi.status === 'function' ? debugApi.status() : null;
+        shots.push({ file, title: scenario.title, name: scenario.name });
+        meta.scenarios.push({ name: scenario.name, title: scenario.title, file, sha256: sha256File(file), status });
+        rendered += 1;
+        log('  ✓ ' + scenario.name + ' → ' + file);
+      } catch (error) {
+        console.error('  ✗ ' + scenario.name + ': ' + (error && error.stack || error));
+        meta.scenarios.push({ name: scenario.name, error: String(error && error.message || error) });
+      }
+    }
+
+    if (args.contact && shots.length) {
+      try {
+        meta.contact = await writeContactSheet(outDir, shots, dpr, log);
+      } catch (error) {
+        console.warn('contact sheet failed:', error && error.message);
+      }
+    }
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2));
+    writeFileSync(cachePath, JSON.stringify({
+      schemaVersion: CACHE_VERSION,
+      tool: 'snapshot',
+      fingerprint: inputs.hash,
+      dpr,
+      scenarios: names,
+      contactHash: meta.contact && existsSync(meta.contact) ? sha256File(meta.contact) : null,
+      meta,
+    }, null, 2) + '\n');
+    log('完成：' + names.length + ' 场景 · meta → ' + metaPath);
   }
-  writeFileSync(join(outDir, 'meta.json'), JSON.stringify(meta, null, 2));
-  console.log('完成：' + list.length + ' 场景 · meta → ' + join(outDir, 'meta.json'));
+
+  const failed = meta.scenarios.filter((scenario) => scenario.error);
+  const summary = {
+    ok: failed.length === 0,
+    cached,
+    rendered,
+    scenarios: meta.scenarios.length,
+    dpr,
+    contact: meta.contact || null,
+    meta: metaPath,
+    fingerprint: inputs.hash,
+    ms: Date.now() - started,
+  };
+  if (args.json) console.log(JSON.stringify(summary, null, 2));
+  if (failed.length) {
+    console.error('存在失败场景：' + failed.map((scenario) => scenario.name).join(', '));
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error) => {

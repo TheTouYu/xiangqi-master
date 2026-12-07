@@ -55,8 +55,8 @@
   ],
   "handoff": {
     "maxLines": 160,
-    "journalTail": 2,
-    "nextActions": 6,
+    "journalTail": 1,
+    "nextActions": 5,
     "includeRetro": true
   },
   "health": {

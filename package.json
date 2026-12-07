@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node tools/dev-server.mjs",
     "test": "node --test test/*.test.js",
+    "test:report": "node tools/test-evidence.mjs",
     "simulate": "node tools/simulate.mjs",
     "calibrate": "node tools/calibrate.mjs",
     "aibench": "node tools/aibench.mjs",

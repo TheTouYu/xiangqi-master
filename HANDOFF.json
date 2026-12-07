@@ -2,252 +2,72 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-06T11:15:38+08:00",
+  "generatedAt": "2026-12-07T19:34:06+08:00",
   "git": {
-    "head": "1beeb1b",
-    "branch": "master",
-    "dirty": false,
+    "head": "fba110b",
+    "branch": "feat/loop-speedup-20261207",
+    "dirty": true,
     "lastCommits": [
+      "fba110b chore(handoff): 交接包对齐提交后状态（dirty 否）",
       "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新",
       "6e87787 chore(feedback): F-20261205-08 关闭（任务 T-20261205-06）+ 根因/证据落盘",
       "8564c96 fix(play): 悔棋一次整局跳回开局根因修复 + 多回合回归门禁（F-20261205-08 v1.9.1）",
-      "e8ec06b chore(health): v1.9.0 浏览器候选 8000 E2E 全绿 + 预览信息（8080 仍 v1.7.0）",
-      "d731478 chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）"
+      "e8ec06b chore(health): v1.9.0 浏览器候选 8000 E2E 全绿 + 预览信息（8080 仍 v1.7.0）"
     ]
   },
-  "phase": "v1.9.1 套件升级到 game-forge 0.7.1：forge check 0 error（determinism 误报修复/keyFiles 12）+ 213 测试全绿；v1.9.0 APK 真机复核与分发仍待办",
+  "phase": "v1.9.2 归约轮：迭代环路迁移（RFC-20261205-02）——verify 只校验证据、快照增量缓存、联系表按需、回接上下文压缩",
   "goals": [
     {
-      "id": "G1",
-      "title": "中国象棋规则引擎（perft 对拍）",
-      "status": "done",
-      "priority": 1
-    },
-    {
-      "id": "G2",
-      "title": "10 级 AI（Worker 非阻塞）",
-      "status": "done",
-      "priority": 2
-    },
-    {
-      "id": "G3",
-      "title": "生产级 UI + 解锁 + 局域网部署",
-      "status": "done",
-      "priority": 3
-    },
-    {
-      "id": "G4",
-      "title": "双通道验收 + 原子发布工具链",
-      "status": "done",
-      "priority": 4
-    },
-    {
-      "id": "G5",
-      "title": "P1 数据闭环：本地记录/难度票/导出 + LAN POST /api/feedback + tuning-report 均已交付（v1.3）",
-      "status": "done",
-      "priority": 5
-    },
-    {
-      "id": "G6",
-      "title": "P1.5 AI 人格化与受限成长（评分带/手风/复盘学习）",
-      "status": "done",
-      "priority": 6
-    },
-    {
-      "id": "G7",
-      "title": "P2 公平收藏（progress v2/称号/皮肤/成就/棋缘页/棋士录）",
-      "status": "done",
-      "priority": 7
-    },
-    {
-      "id": "G8",
-      "title": "v1.2 收获感知 + 悔棋之约 + AI 首轮强化（v1.2.0 已发布）",
-      "status": "done",
-      "priority": 8
-    },
-    {
-      "id": "G9",
-      "title": "v1.3 AI 再强化：引擎评估热路径 + 短时限根全窗 + L6-L10 重调（configVersion=4，playoff 65%）",
-      "status": "done",
-      "priority": 9
-    },
-    {
-      "id": "G10",
-      "title": "v1.3 棋士成长可视化：选关页行内成长态 + 成长详情面板 + 顶部成长总览（契约 §13）",
-      "status": "done",
-      "priority": 10
-    },
-    {
-      "id": "G11",
-      "title": "v1.3.0 发布 8080（2026-12-03 原子切换 + 浏览器 E2E 复核 + 数据通道启用）",
-      "status": "done",
-      "priority": 11
+      "id": "G40",
+      "title": "v1.9.2 迭代环路迁移（RFC-20261205-02）：verify 证据校验 + 快照缓存 + 联系表按需 + 回接 <=8k",
+      "status": "active",
+      "priority": 0
     },
     {
       "id": "G12",
-      "title": "v1.3 上线观察 + 收集 ≥20 局新认真局 → 下一轮 L6-L10 数据驱动校准",
+      "title": "v1.3 线上观察 + >=20 局新数据 -> L6-L10 校准",
       "status": "active",
       "priority": 12
     },
     {
-      "id": "G13",
-      "title": "v1.4 军师点拨：提示固定第 10 阶（HINT_LEVEL_ID=10）+ src/ai/coach.js 中文教学 lesson + worker coach 通道 + 底部面板",
-      "status": "done",
-      "priority": 13
-    },
-    {
-      "id": "G14",
-      "title": "v1.4 外观：可读性修复（字衬/字晕/对比度门禁）+ 8 棋盘/8 棋子/6 头像框 + 收藏页三分类 + 主菜单/档案印章头像框",
-      "status": "done",
-      "priority": 14
-    },
-    {
-      "id": "G15",
-      "title": "v1.4 落子无悔：NO_UNDO_FROM_LEVEL=4 + 正向引导文案 + 菜单/选关页披露（1-3 阶保留悔棋之约）",
-      "status": "done",
-      "priority": 15
-    },
-    {
-      "id": "G16",
-      "title": "v1.4 预览体验反馈归档：11 条 feedback + docs/PLAYER-FEEDBACK-2026-12-04.md（逐条根因/证据/方案/验收）+ 9 张 v1.5 任务卡",
-      "status": "done",
-      "priority": 16
-    },
-    {
-      "id": "G17",
-      "title": "v1.5 批次 A（P0 修复）已实施并终验：无悔引导/HUD 头像框/将军提示/手风重复/开局空态 + 悔棋之约二次确认可关闭 + 和棋原因与棋谱导出 + 体验门禁 40 场景/feedback-report",
-      "status": "done",
-      "priority": 17
-    },
-    {
-      "id": "G18",
-      "title": "v1.5 批次 B（体验）：军师 3 步棋盘推演 + 战报大字/特效/抖动 + 3 特效皮肤 + 外观解锁稀缺性",
-      "status": "done",
-      "priority": 18
-    },
-    {
       "id": "G19",
-      "title": "v1.5 批次 C（系统）：时间限制 3 档 + AI 每阶 3 段×3 时间档积分 + 横屏适配",
+      "title": "v1.5-C 系统：时间 3 档 + 段位积分 + 横屏",
       "status": "active",
       "priority": 19
     },
     {
-      "id": "G20",
-      "title": "v1.5-A 终验：147 测试 / 40 快照场景（单跑=all 字节一致）/ 8000 E2E 全绿 / verify 81 检查 / aibench 零变化 / bench 3.98ms",
-      "status": "done",
-      "priority": 20
-    },
-    {
-      "id": "G21",
-      "title": "v1.5.0 发布 8080（2026-12-04 原子切换 .releases/v-2026-12-04T13-52-05-391 + 生产浏览器 E2E 全绿 + 存档刷新/老档迁移实测）",
-      "status": "done",
-      "priority": 21
-    },
-    {
       "id": "G22",
-      "title": "v1.5.0 首日线上观察 + 玩家存档兼容保障（刷新不丢/老档自动迁移已实测；异常可原子回滚 v1.3.0）",
+      "title": "v1.5.0 首日观察 + 存档兼容保障",
       "status": "active",
       "priority": 22
     },
     {
-      "id": "G23",
-      "title": "交接：HANDOFF.md / retro×2 / health / 任务关闭 / 发布包归档，供新会话直接开工批次 B",
-      "status": "done",
-      "priority": 23
-    },
-    {
-      "id": "G24",
-      "title": "v1.5-B 终验：164 测试 / 53 永久快照场景（单场景=all 逐字节一致）/ 浏览器 E2E（dev+8000 构建）全绿 / aibench 0/32 / verify 6/6 / bench 4.85ms",
-      "status": "done",
-      "priority": 24
-    },
-    {
-      "id": "G25",
-      "title": "v1.6.0 8000 预览构建（.releases/preview-v1.6.0）+ 玩家复核确认发布",
-      "status": "done",
-      "priority": 25
-    },
-    {
-      "id": "G26",
-      "title": "v1.6.0 发布 8080（2026-12-05 00:05 原子切换 .releases/v-2026-12-04T16-05-02-943 + 生产 E2E 全绿 + v1.5.0 旧档迁移/刷新持久化实测）",
-      "status": "done",
-      "priority": 26
-    },
-    {
       "id": "G27",
-      "title": "v1.6.0 首日线上观察 + 玩家反馈收集（8080 data/feedback.jsonl 现有 2 份真实上传）+ 异常回滚预案",
+      "title": "v1.6.0 首日观察 + 玩家反馈收集 + 回滚预案",
       "status": "active",
       "priority": 27
     },
     {
-      "id": "G28",
-      "title": "v1.7-B 时间档 3 档（5+3/15+5/30+10）：双方时间池/加秒/超时判负/HUD 双时钟/选关页选择；契约 §18",
-      "status": "done",
-      "priority": 28
-    },
-    {
-      "id": "G29",
-      "title": "v1.7-C 段位积分 progress v3：每阶 I/II/III×100 分 + 时间倍率 + 失败不降段 + III 段解锁；AI 子段 band 内；契约 §19",
-      "status": "done",
-      "priority": 29
-    },
-    {
-      "id": "G30",
-      "title": "v1.7.0 候选验收：200 测试 / 65 永久快照 / 浏览器 E2E 全绿（选关段时间档/段位、超时、快棋 3 胜通关、复盘）",
-      "status": "done",
-      "priority": 30
-    },
-    {
-      "id": "G31",
-      "title": "v1.7.0 发布 8080（.releases/v-2026-12-04T18-25-05-340 原子切换 + 生产 E2E 全绿 + 旧档迁移实测 + 玩家数据 2 份未动）",
-      "status": "done",
-      "priority": 31
-    },
-    {
-      "id": "G32",
-      "title": "v1.8 APK 打包流水线：WebView 壳 + 固定端口 18765 本地资源服务 + XiangqiNative 桥 + 一键签名构建（tools/android、tools/build-apk.mjs、docs/ANDROID-APK.md）",
-      "status": "done",
-      "priority": 32
-    },
-    {
-      "id": "G33",
-      "title": "v1.8 存档包 xiangqi-pack-v1（feedback 快照 + 完整存档/设置）+ 浏览器/APK 导出导入 + 棋缘 APK 模式导入入口（契约 §23）",
-      "status": "done",
-      "priority": 33
-    },
-    {
-      "id": "G34",
-      "title": "v1.8 APK 验收：apksigner v2/v3 PASS / badging 正确 / assets 含导出导入 / 桌面 socket 对拍 PASS / 206 测试 / verify 6-6 / 候选 8000 E2E 全绿 / 66 场景 dpr2 双跑零差异",
-      "status": "done",
-      "priority": 34
-    },
-    {
       "id": "G35",
-      "title": "v1.8 APK 真机验收与分发（v1.8.0 暴露荣耀启动闪退→v1.8.2 修复；剩余 杀进程存档/导出/导入/离线 随 v1.9.0 复核）",
+      "title": "v1.8 APK 真机验收与分发",
       "status": "active",
       "priority": 35
     },
     {
       "id": "G36",
-      "title": "浏览器版 v1.8.0 发布 8080（候选已验，待用户确认；发布后浏览器玩家可导出存档包迁移到 APK）",
+      "title": "浏览器版 v1.8.0 发布 8080（待用户确认）",
       "status": "active",
       "priority": 36
     },
     {
-      "id": "G37",
-      "title": "v1.8.2 荣耀真机启动闪退修复（hideSystemBars 移到 setContentView 后 + peekDecorView 判空；诊断版 APK 日志确诊；verifyStartupSafety 构建守卫 + test/apk-shell.test.js）",
-      "status": "done",
-      "priority": 37
-    },
-    {
       "id": "G38",
-      "title": "v1.9 悔棋修复（下线悔棋之约：1-3 阶悔棋恒为悔棋）+ 每步限时倒计时（20/30/60s + moveTimeout 判负）+ 程序化古风 BGM（settings v5 music）",
+      "title": "v1.9 悔棋修复 + 每步限时倒计时 + BGM",
       "status": "done",
       "priority": 38
     },
     {
       "id": "G39",
-      "title": "v1.9.0 APK 真机复核（悔棋/每步倒计时/BGM/杀进程重开存档仍在）+ 玩家分发",
+      "title": "v1.9.0 APK 真机复核 + 玩家分发",
       "status": "active",
       "priority": 39
     }
@@ -257,8 +77,7 @@
     "v1.9.0/v1.9.1 APK 真机复核（悔棋/每步倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
     "T-08 横屏适配（批次 C 收尾，契约 §20）",
     "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准",
-    "七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）",
-    "game-forge/xiangqi 二次回归：snapshot-check 真实项目 cold/warm 数字写回模板"
+    "七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）"
   ],
   "risks": [
     "【v1.9.0 真机未验】v1.8.2 已真机确认可玩（修复启动闪退）；v1.9.0 新增悔棋/每步倒计时/BGM 待用户真机复核；BGM 为程序化合成、听感主观，可用设置关闭",
@@ -271,7 +90,6 @@
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-05-R-20261205-03.md",
     "project/journal/2026-12-05-R-20261205-04.md"
   ],
   "decisions": [
@@ -438,6 +256,12 @@
       "title": "F-20261205-08 悔棋多回合跳回开局：根因修复+多步回归门禁",
       "status": "done",
       "owner": null
+    },
+    {
+      "id": "T-20261207-01",
+      "title": "L2 迁移 RFC-20261205-02：verify 去重 + 快照增量/联系表按需 + 回接上下文 ≤8k",
+      "status": "claimed",
+      "owner": "lead"
     }
   ],
   "health": {
@@ -445,98 +269,102 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "213/213（本机 13.8s）；无误报"
+        "detail": "217/217（本机 8.5s，npm run test:report 证据）"
       },
       "verify": {
         "ok": true,
-        "detail": "npm run verify PASS（v1.8.0）：6/6 全绿（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）"
+        "detail": "97 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot"
       },
       "snapshot": {
         "ok": true,
-        "detail": "66 场景 + contact.png dpr2（新增 collection-native）；两次独立 --scenario all 双跑 sha256 零差异；修复 collection-profile* 时间戳排序不稳定"
+        "detail": "69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染"
+      },
+      "loopSpeedup": {
+        "ok": true,
+        "detail": "verify 1.3s；快照冷 16.6s/热 0.39s；联系表默认不生成（--contact 按需）"
       },
       "browser": {
         "ok": true,
-        "detail": "v1.8.0 候选 .candidates/v1.8.0 经 8000 E2E 全绿：Worker 模式、无页面脚本错误、时间档/段位/复盘/v1.5-B 全量；--skip-upload 未写玩家数据"
+        "detail": "v1.8.0 候选 E2E 全绿（本机本轮未重跑浏览器；真机验收另行）"
       },
       "bench": {
         "ok": true,
-        "detail": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
-        "avgMs": 5.88
+        "detail": "2.04ms/帧（dpr2 90 帧，2026-12-07 桌面；<12ms 门禁）",
+        "avgMs": 2.04
       },
       "build": {
         "ok": true,
-        "detail": "v1.8.0 APK：.apk/xiangqi-1.8.0.apk（518352B，sha256 bc6f0ba5…b31a），v2/v3 签名 PASS；8080 仍 v1.7.0 未动"
+        "detail": "npm run build 0.9s；dist 供 LAN/APK 使用"
       },
       "dataPersistence": {
         "ok": true,
-        "detail": "v1.8 存档包导入导出单测通过（进度/设置恢复）；APK 固定端口 18765 保证 origin 稳定——真机「杀进程重开」待用户验收"
+        "detail": "存档包导入导出单测通过；APK 固定端口 18765，杀进程重开待真机复核"
       },
       "aiCalibrate": {
         "ok": true,
-        "detail": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）"
+        "detail": "PASS 42.0s/120s（v1.7-A；本轮 AI 未改，未重跑）"
       },
       "aiBench": {
         "ok": true,
-        "detail": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）"
+        "detail": "32 局面 PASS，move 0（2026-12-07 复跑）"
       },
       "aiPlayoff": {
         "ok": true,
-        "detail": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%"
+        "detail": "20 局得分率 72.5%（v1.7-A；本轮未重跑）"
       },
       "lanFeedback": {
         "ok": true,
-        "detail": "data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件"
+        "detail": "2 份玩家真实上传未动；POST /api/feedback 本轮 verify 通过"
       },
       "release": {
         "ok": true,
-        "detail": "2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容"
+        "detail": "8080 仍 v1.7.0；回滚目标 v1.6.0 保留"
       },
       "uiSkins": {
         "ok": true,
-        "detail": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板"
+        "detail": "ui 28 项：外观/对比度/段位/时间档/复盘面板"
       },
       "coachHint": {
         "ok": true,
-        "detail": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化"
+        "detail": "3 步推演 + phase 文案断言；默认 findBestMove 零变化"
       },
       "feedback": {
         "ok": true,
-        "detail": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）"
+        "detail": "v1.4 反馈 11 条：A/B 批关闭 8；C 批 3 条 planned"
       },
       "determinism": {
         "ok": true,
-        "detail": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留"
+        "detail": "69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）"
       },
       "preview": {
         "ok": true,
-        "detail": "8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版"
+        "detail": "8000 预览 v1.7.0（IP 随 DHCP 变化）"
       },
       "review": {
         "ok": true,
-        "detail": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试"
+        "detail": "复盘 8 单测 + 面板绘制/热区/确定性"
       },
       "apk": {
         "ok": true,
-        "detail": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工"
+        "detail": "apksigner v2/v3 PASS；真机安装/分发待人工"
       },
       "forgeKit": {
         "ok": true,
-        "detail": "game-forge 0.7.1 升级兼容：npm run forge -- check ok（0 error）；game-determinism 通过（music.js 注释误报已清理，乐句仍为固定种子 LCG）；keyFiles 收敛 12；aibench 32 局面 PASS"
+        "detail": "game-forge 0.8.0 · forge check ok（0 error；2 条 head 漂移 warning 改后即消）"
       },
       "forgeKitGate": {
         "ok": true,
-        "detail": "新增可复用：L1 snapshot-check 构建指纹缓存（无变更轮 0 渲染，--force 全量）可按 RFC-20261205-02 接入 verify 去重；本仓库 verify 尚未迁移"
+        "detail": "本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）"
       }
     },
     "snapshots": null,
-    "gitHead": "6e87787",
-    "generatedAt": "2026-12-06T03:14:01.165Z"
+    "gitHead": "fba110b",
+    "generatedAt": "2026-12-07T11:33:45.992Z"
   },
   "versions": {
     "xiangqi-master": "1.9.1",
     "node": "24",
-    "toolkit": "game-forge 0.7.1"
+    "toolkit": "game-forge 0.8.0"
   },
   "keyFiles": [
     {
@@ -600,7 +428,7 @@
     "生产红线"
   ],
   "stats": {
-    "lines": 105,
-    "tokenEstimate": 4055
+    "lines": 97,
+    "tokenEstimate": 2987
   }
 }

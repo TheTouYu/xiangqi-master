@@ -1,93 +1,97 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-06T03:15:38.363Z",
-  "gitHead": "1beeb1b",
+  "generatedAt": "2026-12-07T11:33:45.992Z",
+  "gitHead": "fba110b",
   "ok": true,
   "checks": {
     "test": {
       "ok": true,
-      "detail": "213/213（本机 13.8s）；无误报"
+      "detail": "217/217（本机 8.5s，npm run test:report 证据）"
     },
     "verify": {
       "ok": true,
-      "detail": "npm run verify PASS（v1.8.0）：6/6 全绿（文件含 APK 门禁/引擎导出面/206 测试/66 截图 dpr1/LAN 数据通道/feedback-report）"
+      "detail": "97 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot"
     },
     "snapshot": {
       "ok": true,
-      "detail": "66 场景 + contact.png dpr2（新增 collection-native）；两次独立 --scenario all 双跑 sha256 零差异；修复 collection-profile* 时间戳排序不稳定"
+      "detail": "69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染"
+    },
+    "loopSpeedup": {
+      "ok": true,
+      "detail": "verify 1.3s；快照冷 16.6s/热 0.39s；联系表默认不生成（--contact 按需）"
     },
     "browser": {
       "ok": true,
-      "detail": "v1.8.0 候选 .candidates/v1.8.0 经 8000 E2E 全绿：Worker 模式、无页面脚本错误、时间档/段位/复盘/v1.5-B 全量；--skip-upload 未写玩家数据"
+      "detail": "v1.8.0 候选 E2E 全绿（本机本轮未重跑浏览器；真机验收另行）"
     },
     "bench": {
       "ok": true,
-      "detail": "无头 canvas dpr2 90 帧 5.88ms（<12ms 门禁）",
-      "avgMs": 5.88
+      "detail": "2.04ms/帧（dpr2 90 帧，2026-12-07 桌面；<12ms 门禁）",
+      "avgMs": 2.04
     },
     "build": {
       "ok": true,
-      "detail": "v1.8.0 APK：.apk/xiangqi-1.8.0.apk（518352B，sha256 bc6f0ba5…b31a），v2/v3 签名 PASS；8080 仍 v1.7.0 未动"
+      "detail": "npm run build 0.9s；dist 供 LAN/APK 使用"
     },
     "dataPersistence": {
       "ok": true,
-      "detail": "v1.8 存档包导入导出单测通过（进度/设置恢复）；APK 固定端口 18765 保证 origin 稳定——真机「杀进程重开」待用户验收"
+      "detail": "存档包导入导出单测通过；APK 固定端口 18765，杀进程重开待真机复核"
     },
     "aiCalibrate": {
       "ok": true,
-      "detail": "v1.7-A 修复后 PASS 42.0s/120s；L9→L10 3-2 未反转；WARN L4→L5 67% / L6→L7 1-2 / L7→L8 2-4（小样本观察）"
+      "detail": "PASS 42.0s/120s（v1.7-A；本轮 AI 未改，未重跑）"
     },
     "aiBench": {
       "ok": true,
-      "detail": "npm run aibench PASS 32 局面 · move 2/32（v1.7-A 修复后同分并列 2 处，基线已更新；末次复跑 0/32）"
+      "detail": "32 局面 PASS，move 0（2026-12-07 复跑）"
     },
     "aiPlayoff": {
       "ok": true,
-      "detail": "v1.7-A 修复后 PASS 20 局：新 13 / 旧 4 / 和 3，得分率 72.5%、决出胜率 76.5%；分阶 L10 100%"
+      "detail": "20 局得分率 72.5%（v1.7-A；本轮未重跑）"
     },
     "lanFeedback": {
       "ok": true,
-      "detail": "data/feedback.jsonl 发布前后保持 2 份玩家真实上传（feedbackCount 2→2）；生产 E2E 自动 --skip-upload 未写入；8000 候选使用独立预览文件"
+      "detail": "2 份玩家真实上传未动；POST /api/feedback 本轮 verify 通过"
     },
     "release": {
       "ok": true,
-      "detail": "2026-12-05 02:25 发布 v1.7.0：npm run deploy --keep=8 原子切换；回滚目标 v1.6.0(.releases/v-2026-12-04T16-05-02-943) 保留；8000 预览服仍运行同内容"
+      "detail": "8080 仍 v1.7.0；回滚目标 v1.6.0 保留"
     },
     "uiSkins": {
       "ok": true,
-      "detail": "test/ui.test.js 28 项：外观/对比度/特效/设置布局 + levels 页段位/时间档布局/像素门禁 + 复盘面板"
+      "detail": "ui 28 项：外观/对比度/段位/时间档/复盘面板"
     },
     "coachHint": {
       "ok": true,
-      "detail": "lesson.steps 3 步结构化推演（回放校验/确定性）；phase 文案中局/残局全文无「开局」；默认 findBestMove 零变化"
+      "detail": "3 步推演 + phase 文案断言；默认 findBestMove 零变化"
     },
     "feedback": {
       "ok": true,
-      "detail": "v1.4 预览 11 条反馈：A 批关闭 5 条 + B 批关闭 3 条（F-03/04/06）；剩 C 批 3 条（F-08/09/10 planned）"
+      "detail": "v1.4 反馈 11 条：A/B 批关闭 8；C 批 3 条 planned"
     },
     "determinism": {
       "ok": true,
-      "detail": "v1.7 永久快照确定性：13 个新增场景两个独立进程 sha256 逐字节一致（determinism PASS，65 场景套件）；修复 random deviceId / 累积 game.time 两处非确定性的机制保留"
+      "detail": "69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）"
     },
     "preview": {
       "ok": true,
-      "detail": "8000 预览服运行中：v1.7.0（http://192.168.5.10:8000/，与 8080 同内容）；8080 已为发布版"
+      "detail": "8000 预览 v1.7.0（IP 随 DHCP 变化）"
     },
     "review": {
       "ok": true,
-      "detail": "src/game/review.js 单测 8 项 + test/ui.test.js 复盘面板绘制/热区/确定性 + play.debug.reviewInfo 集成测试"
+      "detail": "复盘 8 单测 + 面板绘制/热区/确定性"
     },
     "apk": {
       "ok": true,
-      "detail": "apksigner/badging/unzip/zipalign PASS；桌面 JVM socket 对拍与 AssetPaths 29 项自检 PASS；真机安装待人工"
+      "detail": "apksigner v2/v3 PASS；真机安装/分发待人工"
     },
     "forgeKit": {
       "ok": true,
-      "detail": "game-forge 0.7.1 升级兼容：npm run forge -- check ok（0 error）；game-determinism 通过（music.js 注释误报已清理，乐句仍为固定种子 LCG）；keyFiles 收敛 12；aibench 32 局面 PASS"
+      "detail": "game-forge 0.8.0 · forge check ok（0 error；2 条 head 漂移 warning 改后即消）"
     },
     "forgeKitGate": {
       "ok": true,
-      "detail": "新增可复用：L1 snapshot-check 构建指纹缓存（无变更轮 0 渲染，--force 全量）可按 RFC-20261205-02 接入 verify 去重；本仓库 verify 尚未迁移"
+      "detail": "本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）"
     }
   }
 }

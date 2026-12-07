@@ -29,9 +29,10 @@
 
 ```bash
 npm run dev            # 开发服务器 http://127.0.0.1:5175/（手机同局域网可访问）
-npm test               # 规则 perft + AI 人格/成长/强化 + 应用仪式/收藏/成长视图/数据通道测试（94 项）
-npm run snapshot       # 无头截图 18 场景 → shots/contact.png
-npm run verify         # 文件结构 + 导出面 + 测试 + 截图 一键自检
+npm test               # 规则 perft + AI 人格/成长/强化 + 应用仪式/收藏/成长视图/数据通道（217 项）
+npm run test:report    # 同上全量 1 次，落 shots/test-report.json/.tap（验收证据，供 verify 校验）
+npm run snapshot       # 无头截图 69 场景 → shots/*.png + meta.json（sha256）；contact.png 需 --contact 按需生成
+npm run verify         # 文件结构 + 导出面 + 证据校验（不重跑 test/snapshot）+ LAN + feedback-report
 npm run bench          # 无头渲染性能粗测（app 层）
 npm run simulate -- --red 3 --black 1   # AI 自对弈，验证强度序与对局流程
 npm run build          # 生成可独立部署的 dist/（内置引擎副本）

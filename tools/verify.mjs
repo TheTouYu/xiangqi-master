@@ -1,14 +1,22 @@
 #!/usr/bin/env node
 // 交付自检：文件/引擎导出/AI 合法着法/规则 perft/无头截图，汇总 shots/verify.json。
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { nowIso, gitShortHash } from './lib/common.mjs';
+import { renderInputs, testInputs } from './lib/evidence.mjs';
+import { validateSnapshotEvidence, validateTestEvidence } from './lib/evidence-check.mjs';
 
 const ROOT = resolve(process.cwd());
 const OUT = join(ROOT, 'shots');
 const results = [];
 const checks = [];
+
+/** Windows 下 ESM 动态 import 必须走 file:// URL；盘符绝对路径会报 protocol 'c:'。 */
+function load(modulePath) {
+  return import(pathToFileURL(modulePath).href);
+}
 
 function check(name, ok, detail = '') {
   checks.push({ name, ok: !!ok, detail });
@@ -130,6 +138,24 @@ async function checkFeedbackReport() {
   }
 }
 
+function readJsonFile(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch (error) { return null; }
+}
+
+/** 测试证据：只校验 npm run test:report 的产物（TAP + JSON 摘要），不重跑测试。 */
+function checkTestEvidence() {
+  const report = readJsonFile(join(OUT, 'test-report.json'));
+  const items = validateTestEvidence(report, testInputs(ROOT).hash, { tapPath: join(OUT, 'test-report.tap') });
+  for (const item of items) check(item.name, item.ok, item.detail);
+}
+
+/** 快照证据：只校验 shots/meta.json 的场景清单 + sha256 + 输入指纹，不重跑渲染。 */
+function checkSnapshotEvidence() {
+  const meta = readJsonFile(join(OUT, 'meta.json'));
+  const items = validateSnapshotEvidence(meta, renderInputs(ROOT).hash, { outDir: OUT });
+  for (const item of items) check(item.name, item.ok, item.detail);
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   console.log('弈境·中国象棋 verify');
@@ -158,69 +184,73 @@ async function main() {
 
   console.log('[2/6] 引擎导出面');
   try {
-    const rules = await import(join(ROOT, 'src/rules/index.js'));
+    const rules = await load(join(ROOT, 'src/rules/index.js'));
     const need = ['createPosition', 'parseFen', 'toFen', 'generateMoves', 'isLegalMove', 'applyMove', 'makeMove', 'unmakeMove', 'getGameStatus', 'positionKey', 'detectDraw', 'moveToChinese', 'pieceLabel', 'isInCheck', 'isSquareAttacked', 'findKing', 'clonePosition'];
     for (const name of need) check('rules.' + name, typeof rules[name] === 'function');
     const start = rules.createPosition();
     const legal = rules.generateMoves(start);
     check('规则: 起始局面合法着法 = 44', legal.length === 44, '实际 ' + legal.length);
-    const ai = await import(join(ROOT, 'src/ai/index.js'));
+    const ai = await load(join(ROOT, 'src/ai/index.js'));
     for (const name of ['findBestMove', 'getLevel', 'evaluate']) check('ai.' + name, typeof ai[name] === 'function');
     check('ai.LEVELS 长度 = 10', Array.isArray(ai.LEVELS) && ai.LEVELS.length === 10, '实际 ' + (ai.LEVELS && ai.LEVELS.length));
     const pick = ai.findBestMove(start, 2, { seed: 7 });
     const legalCheck = pick && pick.move && legal.some((m) => m.from === pick.move.from && m.to === pick.move.to);
     check('AI: 起始局面返回合法着法', legalCheck, JSON.stringify(pick && pick.move));
     check('ai: levels 身份/评分带', Array.isArray(ai.LEVELS) && ai.LEVELS.every((l) => typeof l.master === 'string' && Array.isArray(l.band)));
-    const persona = await import(join(ROOT, 'src/ai/persona.js'));
+    const persona = await load(join(ROOT, 'src/ai/persona.js'));
     check('ai.persona: buildProfile', typeof persona.buildProfile === 'function');
-    const growth = await import(join(ROOT, 'src/ai/growth.js'));
+    const growth = await load(join(ROOT, 'src/ai/growth.js'));
     check('ai.growth: learnFromLoss/summary', typeof growth.learnFromLoss === 'function' && typeof growth.summary === 'function');
-    const aiLevels = await import(join(ROOT, 'src/ai/levels.js'));
+    const aiLevels = await load(join(ROOT, 'src/ai/levels.js'));
     check('ai.levels: configVersion ≥ 3（v1.2 起版本化调参）', aiLevels.LEVELS_CONFIG_VERSION >= 3, '实际 ' + aiLevels.LEVELS_CONFIG_VERSION);
     check('ai.levels: HINT_LEVEL_ID = 10（提示固定最强棋力）', aiLevels.HINT_LEVEL_ID === 10, '实际 ' + aiLevels.HINT_LEVEL_ID);
-    const aiCoach = await import(join(ROOT, 'src/ai/coach.js'));
+    const aiCoach = await load(join(ROOT, 'src/ai/coach.js'));
     check('ai.coach: buildHintLesson/analyzeHint 可教学讲解', typeof aiCoach.buildHintLesson === 'function' && typeof aiCoach.analyzeHint === 'function');
-    const configModule = await import(join(ROOT, 'src/config.js'));
+    const configModule = await load(join(ROOT, 'src/config.js'));
     check('config: NO_UNDO_FROM_LEVEL = 4（第 4 阶起落子无悔）', configModule.NO_UNDO_FROM_LEVEL === 4, '实际 ' + configModule.NO_UNDO_FROM_LEVEL);
-    const growthView = await import(join(ROOT, 'src/game/ai-growth-view.js'));
+    const growthView = await load(join(ROOT, 'src/game/ai-growth-view.js'));
     check('game.ai-growth-view: buildGrowthView/growthStage/summarizeGrowth',
       typeof growthView.buildGrowthView === 'function' && typeof growthView.growthStage === 'function' && typeof growthView.summarizeGrowth === 'function');
     const gv6 = growthView.buildGrowthView({ levelId: 6, day: '2026-12-03', deviceId: 'verify' });
     check('成长视图: L6 评级不越过下一阶下界', gv6 && gv6.rating.current < gv6.rating.nextBandMin, JSON.stringify(gv6 && gv6.rating));
-    const cosmetics = await import(join(ROOT, 'src/game/cosmetics.js'));
+    const cosmetics = await load(join(ROOT, 'src/game/cosmetics.js'));
     check('game.cosmetics: 8 棋盘/8 棋子/6 头像框/20 成就/6 称号',
       cosmetics.BOARDS.length === 8 && cosmetics.PIECES.length === 8 && cosmetics.FRAMES.length === 6
       && cosmetics.ACHIEVEMENTS.length === 20 && cosmetics.TITLES.length === 6);
     check('game.cosmetics: frame 类别接入 cosmeticDef/COSMETIC_TYPES',
       Array.isArray(cosmetics.COSMETIC_TYPES) && cosmetics.COSMETIC_TYPES.indexOf('frame') >= 0
       && !!cosmetics.cosmeticDef('frame.gold') && cosmetics.cosmeticDef('frame.gold').type === 'frame');
-    const skins = await import(join(ROOT, 'src/render/skins.js'));
+    const skins = await load(join(ROOT, 'src/render/skins.js'));
     check('render.skins: 皮肤 token', typeof skins.getBoardSkin === 'function' && typeof skins.getPieceSkin === 'function');
     check('render.skins: 可读性对比度门禁工具', typeof skins.contrastRatio === 'function' && typeof skins.pieceLabelContrast === 'function');
-    const coachPanel = await import(join(ROOT, 'src/render/coach-panel.js'));
+    const coachPanel = await load(join(ROOT, 'src/render/coach-panel.js'));
     check('render.coach-panel: drawCoachPanel/layoutCoachPanel', typeof coachPanel.drawCoachPanel === 'function' && typeof coachPanel.layoutCoachPanel === 'function');
-    const avatarFrames = await import(join(ROOT, 'src/render/avatar-frames.js'));
+    const avatarFrames = await load(join(ROOT, 'src/render/avatar-frames.js'));
     check('render.avatar-frames: 6 头像框 + drawAvatarFrame',
       Array.isArray(avatarFrames.FRAME_TOKENS) && avatarFrames.FRAME_TOKENS.length === 6
       && typeof avatarFrames.drawAvatarFrame === 'function' && typeof avatarFrames.frameTokenById === 'function');
-    const progressModule = await import(join(ROOT, 'src/game/progress.js'));
+    const progressModule = await load(join(ROOT, 'src/game/progress.js'));
     check('game.progress: v2 存档工厂', typeof progressModule.createProgress === 'function');
   } catch (error) {
     check('引擎导出面可加载', false, String(error && error.message || error));
   }
 
-  console.log('[3/6] 测试套件');
-  run('npm test', 'bash', ['-lc', 'node --test test/*.test.js'], { timeout: 300000 });
+  console.log('[3/6] 测试证据（npm run test:report 产出，不重跑）');
+  checkTestEvidence();
 
-  console.log('[4/6] 无头截图');
-  run('node tools/snapshot.mjs --dpr 1', 'node', ['tools/snapshot.mjs', '--dpr', '1'], { timeout: 180000 });
+  console.log('[4/6] 快照证据（node tools/snapshot.mjs --scenario all --dpr 2 产出，不重跑）');
+  checkSnapshotEvidence();
 
   console.log('[5/6] 数据通道（LAN POST /api/feedback）');
-  try {
-    const fb = await checkLanFeedback();
-    check('LAN 数据通道: POST /api/feedback 落盘 + 非法请求拒绝', fb.ok, fb.detail);
-  } catch (error) {
-    check('LAN 数据通道: POST /api/feedback', false, String(error && error.message || error));
+  if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
+    check('LAN 数据通道: 需要 dist/index.html', false, '缺少 dist/index.html：先运行 npm run build（full gate 含构建）');
+  } else {
+    try {
+      const fb = await checkLanFeedback();
+      check('LAN 数据通道: POST /api/feedback 落盘 + 非法请求拒绝', fb.ok, fb.detail);
+    } catch (error) {
+      check('LAN 数据通道: POST /api/feedback', false, String(error && error.message || error));
+    }
   }
 
   console.log('[6/6] 数据工具（feedback-report）');
