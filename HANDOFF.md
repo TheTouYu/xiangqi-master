@@ -1,4 +1,4 @@
-# HANDOFF · xiangqi-master · v1.9.2 归约轮：迭代环路迁移（RFC-20261205-02）——verify 只校验证据、快照增量缓存、联系表按需、回接上下文压缩
+# HANDOFF · xiangqi-master · v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核
 
 ## 0. 新会话开场白
 
@@ -7,13 +7,13 @@
 
 ## 1. 状态一句话
 
-xiangqi-master v1.9.1（game）· v1.9.2 归约轮：迭代环路迁移（RFC-20261205-02）——verify 只校验证据、快照增量缓存、联系表按需、回接上下文压缩
-- 目标：active 8 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch feat/loop-speedup-20261207 · head fba110b · 工作区 有未提交改动
+xiangqi-master v1.9.1（game）· v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核
+- 目标：active 7 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
+- 交接：branch feat/loop-speedup-20261207 · head bf5aa55 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
-1. 【进行中】G40 v1.9.2 迭代环路迁移（RFC-20261205-02）：verify 证据校验 + 快照缓存 + 联系表按需 + 回接 <=8k（P0）
+1. 【已完成】G40 v1.9.2 迭代环路迁移（RFC-20261205-02）：verify 证据校验 + 快照缓存 + 联系表按需 + 回接 <=8k（P0）
 2. 【进行中】G12 v1.3 线上观察 + >=20 局新数据 -> L6-L10 校准（P12）
 3. 【进行中】G19 v1.5-C 系统：时间 3 档 + 段位积分 + 横屏（P19）
 4. 【进行中】G22 v1.5.0 首日观察 + 存档兼容保障（P22）
@@ -25,21 +25,21 @@ xiangqi-master v1.9.1（game）· v1.9.2 归约轮：迭代环路迁移（RFC-20
 
 ### 下一步
 
-1. L2 按 RFC-20261205-02 迁移验收环路：verify 去重复 test/snapshot、快照双跑改增量（snapshot-check 缓存语义）、联系表按需、state/AGENTS 压缩 ≤8k，迁移后按效率基线 §5/§6 复测两轮
-2. v1.9.0/v1.9.1 APK 真机复核（悔棋/每步倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认
+1. 发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK
+2. v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认
 3. T-08 横屏适配（批次 C 收尾，契约 §20）
-4. 数据回收：玩家回传对局 JSON → import-player-data → tuning-report；累计 ≥20 局后评估 L6-L10 校准
-5. 七侠 v0.2 按 spec/11 走 M0→M1 垂直切片（跨项目经验上浮验证）
+4. 数据回收：玩家回传对局 JSON → import-player-data → tuning-report；>=20 局评估 L6-L10 校准
+5. game-forge/xiangqi 二次回归：用 game-forge 模板 snapshot-check 在真实项目录 cold/warm 数字写回模板
 
 ## 3. 最近迭代
 
-### 2026-12-05 · retro R-20261205-04
-- 摘要：v1.9 真机反馈闭环：①荣耀70 启动闪退（v1.8.0）用 1.8.1 诊断版 APK 写 MediaStore 日志确诊为 hideSystemBars 在 setContentView 前调用、MagicOS PhoneWindow.getInsetsController() decor 未装 NPE；1.8.2 修复（后移+peekDecorView 判空+try/catch+构建守卫+回归测试）真机确认可玩。②悔棋修复：下线悔棋之约（1-3 阶悔棋恒为悔棋），根因是设计而非偶发 bug。③每步限时倒计时（快20/标30/长60s，moveTimeout 判负）。④程序化五声音阶古风 BGM + settings v5 music 开关。验收：213 测试 / 69 快照（all 双跑零差异、单场景=all）/ 浏览器 E2E 全绿 / verify 6-6 / APK 1.9.0 自验 PASS。
-- 提交：4 个（6167279..HEAD）
-- 完成：chore(handoff): v1.8.0 交接包刷新（APK 已验待真机 / 浏览器版 v1.8.0 待发布确认 / T-08 顺延）；chore(release): v1.8.0 APK 构建验收与交付 + 快照确定性修复 + 交接（T-03/T-04 待真机验收与浏览器版发布）；feat(pack): v1.8 存档包导出/导入 + APK 原生模式棋缘入口 + 玩家回传合并工具（契约 §23）；feat(apk): v1.8 安卓离线壳（WebView + 固定端口本地服务 + XiangqiNative 桥）+ 一键签名构建
-- 摩擦：[tooling/med] 荣耀 MagicOS 的 PhoneWindow.getInsetsController() 在 decor 未安装时 NPE，只在真机暴露（AOSP 不抛），桌面自测/构建自检全过；已加 verifyStartupSafety 构建守卫 + test/apk-shell.test.js 回归；[tooling/med] 手机内无 adb/logcat 权限，靠诊断版 APK 把启动里程碑/崩溃栈写入 MediaStore 下载目录定位启动闪退；Diag 保留为开关（默认关闭，零 I/O）；[team/med] 派出的 audio-dev 50 分钟未落盘，Lead interrupt 后接管实现 BGM；后续队友任务需更小步、要求先落盘最小实现再打磨；[perception/med] 悔棋之约经 v1.5-A 二次确认方案仍未解决玩家认知，最终下线；玩家预期优先于设计坚持，反复出现的反馈应升级为设计回滚而非再加确认
+### 2026-12-07 · retro R-20261207-01
+- 摘要：L2 迭代环路迁移（RFC-20261205-02）：verify 只校验证据（97 检查 1.2s）、快照指纹缓存（冷 16.6s/热 0.39s/0 渲染）、联系表 --contact 按需（35MB 不再每轮付）、回接 17.6k→7.86k tok；两轮复测 27.25s / 11.04s；217 tests。
+- 提交：10 个（36ad5a7..HEAD）
+- 完成：feat(loop): 迭代环路迁移——verify 只校验证据 + 快照指纹缓存 + 联系表按需 + 回接 7.9k（RFC-20261205-02）；chore(handoff): 交接包对齐提交后状态（dirty 否）；chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新；chore(feedback): F-20261205-08 关闭（任务 T-20261205-06）+ 根因/证据落盘；fix(play): 悔棋一次整局跳回开局根因修复 + 多回合回归门禁（F-20261205-08 v1.9.1）；chore(health): v1.9.0 浏览器候选 8000 E2E 全绿 + 预览信息（8080 仍 v1.7.0）；chore(release): v1.9.0 版本、文档与交接（真机闪退修复/悔棋/每步限时/BGM）；feat(audio): 程序化古风 BGM + settings v5 背景音乐开关；feat(game): v1.9 悔棋修复（下线悔棋之约）+ 每步限时倒计时（契约 §24）；fix(apk): 荣耀 MagicOS 启动闪退（hideSystemBars 时序 NPE）+ 诊断日志 + 启动时序构建守卫
+- 摩擦：[tooling/med] verify 在 Windows 用 import(绝对路径) 必炸（ESM 要求 file://），新 clone 缺 dist 又让 LAN 检查空转 5 端口×5s——跨平台/冷环境必须先修，否则证据校验跑不到；[tooling/med] Node 24.9 无内置 json test reporter；node --test 默认发现会扫进 tools/android/test（缺 APK 产物必红）——证据入口必须显式列 test/*.test.js + TAP 解析；[context/med] 回接 17.6k 的大头不是 HANDOFF 而是 state 的 39 个 goals 与 AGENTS 版本历史；先迁冷存档再调 handoff 预算，一步到 7.86k；[product/med] 35MB contact.png 每轮生成约 9s 且只给人看；把人眼产物从门禁路径拆出去（--contact）收益最大
 - 决策：ADR-0001、ADR-0002、ADR-0003
-- 下一步：v1.9.0 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版 v1.9.0 发布确认 → T-08 横屏适配
+- 下一步：发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK；v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认；T-08 横屏适配（批次 C 收尾，契约 §20）；数据回收：玩家回传对局 JSON → import-player-data → tuning-report；>=20 局评估 L6-L10 校准；game-forge/xiangqi 二次回归：用 game-forge 模板 snapshot-check 在真实项目录 cold/warm 数字写回模板
 
 ## 4. 风险与技术债
 
@@ -60,7 +60,7 @@ xiangqi-master v1.9.1（game）· v1.9.2 归约轮：迭代环路迁移（RFC-20
 ## 6. 验证与健康
 
 - 检查：aiBench ok · 32 局面 PASS，move 0（2026-12-07 复跑）；aiCalibrate ok · PASS 42.0s/120s（v1.7-A；本轮 AI 未改，未重跑）；aiPlayoff ok · 20 局得分率 72.5%（v1.7-A；本轮未重跑）；apk ok · apksigner v2/v3 PASS；真机安装/分发待人工；bench ok · 2.04ms/帧（dpr2 90 帧，2026-12-07 桌面；<12ms 门禁）；browser ok · v1.8.0 候选 E2E 全绿（本机本轮未重跑浏览器；真机验收另行）；build ok · npm run build 0.9s；dist 供 LAN/APK 使用；coachHint ok · 3 步推演 + phase 文案断言；默认 findBestMove 零变化；dataPersistence ok · 存档包导入导出单测通过；APK 固定端口 18765，杀进程重开待真机复核；determinism ok · 69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）；feedback ok · v1.4 反馈 11 条：A/B 批关闭 8；C 批 3 条 planned；forgeKit ok · game-forge 0.8.0 · forge check ok（0 error；2 条 head 漂移 warning 改后即消）；forgeKitGate ok · 本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）；lanFeedback ok · 2 份玩家真实上传未动；POST /api/feedback 本轮 verify 通过；loopSpeedup ok · verify 1.3s；快照冷 16.6s/热 0.39s；联系表默认不生成（--contact 按需）；preview ok · 8000 预览 v1.7.0（IP 随 DHCP 变化）；release ok · 8080 仍 v1.7.0；回滚目标 v1.6.0 保留；review ok · 复盘 8 单测 + 面板绘制/热区/确定性；snapshot ok · 69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染；test ok · 217/217（本机 8.5s，npm run test:report 证据）；uiSkins ok · ui 28 项：外观/对比度/段位/时间档/复盘面板；verify ok · 97 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot
-- 健康数据 gitHead：fba110b（与当前 HEAD 一致）
+- 健康数据 gitHead：bf5aa55（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -89,9 +89,9 @@ xiangqi-master v1.9.1（game）· v1.9.2 归约轮：迭代环路迁移（RFC-20
 
 ## 9. 交接元数据
 
-- git：branch feat/loop-speedup-20261207 · head fba110b · dirty true
+- git：branch feat/loop-speedup-20261207 · head bf5aa55 · dirty true
 - versions：xiangqi-master 1.9.1 · node 24
 - toolkit：game-forge 0.8.0
-- generatedAt：2026-12-07T19:34:06+08:00
-- stats：lines 97 · tokenEstimate 2987
+- generatedAt：2026-12-07T19:36:39+08:00
+- stats：lines 97 · tokenEstimate 3040
 

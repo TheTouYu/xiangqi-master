@@ -4,7 +4,7 @@
   "title": "L2 迁移 RFC-20261205-02：verify 去重 + 快照增量/联系表按需 + 回接上下文 ≤8k",
   "role": "lead",
   "goal": "单轮完整验收从基线 464.9s 降下来：同一 suite 只跑一次、verify 只校验证据；快照无变更热跑≈0 渲染；联系表按需；HANDOFF+AGENTS+state 回接 ≤8k token",
-  "status": "claimed",
+  "status": "done",
   "owner": "lead",
   "scope": [
     "tools/**",
@@ -26,6 +26,6 @@
   "branch": "feat/loop-speedup-20261207",
   "worktree": null,
   "createdAt": "2026-12-07T19:26:57+08:00",
-  "updatedAt": "2026-12-07T19:27:03+08:00",
-  "result": null
+  "updatedAt": "2026-12-07T19:36:38+08:00",
+  "result": "v1.9.2 迁移交付：verify 只校验证据 1.2s（97 检查）、快照指纹缓存冷 16.6s/热 0.39s/0 渲染、contact --contact 按需、回接 17.6k→7.86k；217 tests；两轮复测 27.25s/11.04s；证据 docs/LOOP-SPEEDUP-EVIDENCE-2026-12-07.md"
 }
