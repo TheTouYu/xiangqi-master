@@ -448,6 +448,7 @@ const SCENARIOS = [
   {
     name: 'collection-profile', title: '棋缘 · 棋力档案',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedCollection(app);
       app.collectionTab = 'profile';
       app.go('collection');
@@ -457,6 +458,7 @@ const SCENARIOS = [
   {
     name: 'collection-skins', title: '棋缘 · 收藏与皮肤',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedCollection(app);
       app.collectionTab = 'skins';
       app.go('collection');
@@ -466,6 +468,7 @@ const SCENARIOS = [
   {
     name: 'collection-grove', title: '棋缘 · AI 棋士录',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedCollection(app);
       app.collectionTab = 'grove';
       app.go('collection');
@@ -475,6 +478,7 @@ const SCENARIOS = [
   {
     name: 'collection-honor', title: '棋缘 · 荣誉成就墙',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedCollection(app);
       app.collectionTab = 'honor';
       app.go('collection');
@@ -706,6 +710,7 @@ const SCENARIOS = [
   {
     name: 'collection-skins-pieces', title: '棋缘 · 收藏（8 套棋子皮肤）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedAllCosmetics(app);
       app.collectionTab = 'skins';
       app.go('collection');
@@ -717,6 +722,7 @@ const SCENARIOS = [
   {
     name: 'collection-skins-frames', title: '棋缘 · 收藏（6 个头像框 · 已装备）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedAllCosmetics(app);
       try {
         app.progress.equipCosmetic('frame.gold');
@@ -732,6 +738,7 @@ const SCENARIOS = [
   {
     name: 'collection-profile-frame', title: '棋缘 · 棋力档案（称号印章 + 头像框）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedAllCosmetics(app);
       try { app.progress.equipCosmetic('frame.star'); } catch (err) { /* 保持默认 */ }
       app.collectionTab = 'profile';
@@ -890,6 +897,7 @@ const SCENARIOS = [
   {
     name: 'collection-effects', title: '棋缘 · 收藏「特效」分类（闪击/墨溅/金印/涟漪 4 套播报特效）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       seedAllCosmetics(app);
       try { app.progress.equipCosmetic('fx.ink'); } catch (err) { /* 保持默认 */ }
       app.collectionTab = 'skins';
@@ -902,6 +910,7 @@ const SCENARIOS = [
   {
     name: 'collection-next-cosmetic', title: '棋缘 · 收藏「下一件外观」进度条（制造期待感）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       app.progress.reset('all');
       app.progress.recordMatch({ levelId: 1, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
       app.progress.recordMatch({ levelId: 2, kind: 'win', plies: 30, seconds: 60, undo: 0, hint: 0, day: '2026-12-01' });
@@ -1069,6 +1078,7 @@ const SCENARIOS = [
     // 注意：本场景必须保持在 SCENARIOS 末尾（setup 注入的全局 window 不清理，避免影响后续场景）。
     name: 'collection-native', title: '棋缘 · APK 原生模式（导出对局数据 / 导入存档）',
     setup(app, game) {
+      game.setScene('menu'); // 退出上一个场景：避免「离开页签清红点」把上一场景的已读状态带进截图（单场景=all）
       globalThis.window = {
         XiangqiNative: {
           getVersion: () => '1.8.0',
@@ -1101,6 +1111,22 @@ function scenarioList(arg) {
 const PLAY_SCENARIO_PREFIXES = ['game-', 'result-', 'no-undo', 'undo-', 'record-', 'hint', 'ai-thinking', 'play-', 'board-skin-', 'skin-', 'battle-', 'forecast-'];
 function needsDeterministicReset(name) {
   return PLAY_SCENARIO_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+/**
+ * 每个场景的规范化起点（单场景=all 的硬前提）：进度/引导/时间档/动效/收藏页签/场景入口全部回到默认，
+ * 再让 setup 自己 seed。实测缺口：只在部分前缀重置会让 settings（时间档/动效）和上一场景的
+ * 「离开页签标记已读」带进截图——game-forge snapshot-check 在 69 场景上抓到 9 个单跑≠all。
+ */
+function resetScenarioState(app, game) {
+  try { app.progress.reset('all'); } catch (error) { /* 旧档 */ }
+  try { game.save.delete('guide.noUndo.v1'); } catch (error) { /* 无存档 */ }
+  try { app.settings.setTimeControl('standard'); } catch (error) { /* 旧档 */ }
+  try { app.settings.setMotion(true); } catch (error) { /* 旧档 */ }
+  app.collectionTab = 'profile';
+  app.collectionCategory = null; // 收藏分类（board/pieces/frame/effect）会跨场景记忆，必须清掉
+  try { game.setScene('menu'); } catch (error) { /* 场景切换失败时保留当前 */ }
+  frames(game, 2);
 }
 
 const CACHE_VERSION = 1;
@@ -1182,7 +1208,12 @@ async function main() {
     console.log('  --json     输出机器可读摘要（cached/rendered/scenarios/contact/ms）');
     return;
   }
-  const started = Date.now();
+  const realNow = Date.now; // 计时用真实时钟：Date.now 稍后会被冻结以保证截图确定性
+  const started = realNow();
+  // 确定性：冻结 Date.now（app.today 已固定 2026-12-03）。recordWin/成就/外观用 Date.now 打时间戳，
+  // 相邻两次调用是否落在同一毫秒会改变时间线顺序——单跑冷/全跑热时不同，造成单场景≠all。
+  const FIXED_NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
+  Date.now = () => FIXED_NOW;
   const outDir = args.out ? resolve(args.out) : SHOT_DIR;
   mkdirSync(outDir, { recursive: true });
   const dpr = Math.max(1, Math.min(3, Math.round(args.dpr || 2)));
@@ -1248,10 +1279,8 @@ async function main() {
         // v1.5-B 确定性：每个场景从 time=0 开始，避免 --scenario all 累积的 game.time 影响
         // 场景内脉动/入场动画像素（单场景与 all 产物必须逐字节一致）。
         game.time = 0;
-        if (needsDeterministicReset(scenario.name)) {
-          app.progress.reset('all');
-          try { game.save.delete('guide.noUndo.v1'); } catch (err) { /* 无本地存档时忽略 */ }
-        }
+        resetScenarioState(app, game);
+        game.time = 0;
         scenario.setup(app, game);
         const canvas = game.canvas;
         const png = await canvas.encode('png');
@@ -1299,7 +1328,7 @@ async function main() {
     contact: meta.contact || null,
     meta: metaPath,
     fingerprint: inputs.hash,
-    ms: Date.now() - started,
+    ms: realNow() - started,
   };
   if (args.json) console.log(JSON.stringify(summary, null, 2));
   if (failed.length) {

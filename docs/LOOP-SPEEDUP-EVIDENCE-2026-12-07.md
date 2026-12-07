@@ -45,12 +45,25 @@
 
 追加 copyTree 回归用例后复测：test 218/218（9.33s）、快照冷 17.9s、verify 1.45s（dist 完整后 LAN 真跑）。
 
+完成确定性修复（resetScenarioState + 冻结 Date.now）后复测：test 218/218、快照冷 18.6s/热 0.39s（0 渲染）、verify 1.22s；外部 snapshot-check 71 命令 cold 84.8s → warm 0.31s（0 命令），0 failures。
+
 ## 4. 失败路径（证明不是假绿）
 
 - 缓存：删除任一场景 PNG → 下次 snapshot 回退全量（单测覆盖）；--force 强制全量。
 - 测试证据：改 src/测试/package.json → verify 报「测试证据绑定当前输入」失败并提示重跑 test:report（单测覆盖）。
 - 快照证据：改渲染输入 → verify 报「快照证据绑定当前输入」失败；改 PNG → 报 sha256 不一致；缺 meta/少场景/dpr≠2 → 各自失败（单测覆盖）。
 - contact 与场景集合绑定：用上一轮 all 的 contact 冒充单场景会被 contactHash 识别并重生成（实现内 contactHash 校验）。
+
+## 4.1 外部确定性门禁：game-forge snapshot-check 在真实 69 场景上的 cold/warm 与 9 个单跑≠all 的收敛
+
+- 命令：`node ../game-forge/templates/game/tools/snapshot-check.mjs --config xq-snapshots.json --json`（all×2 + 69 场景单跑 = 71 命令）。
+- **cold 84.8s → warm 0.31s（cached:true / 0 命令）**；缓存指纹含 src/public/tools/package.json，变更即全量。
+- 过程与修复（每一轮都由外部工具指出，不靠自证）：
+  1. 首次：4 个 collection-* 场景单跑≠all——「离开页签标记已读」把上一场景红点带进截图；修复：collection 场景 setup 前强制 `game.setScene('menu')`。
+  2. 第二次：9 个场景（result-timeout/points/clear、review-*、collection-next-cosmetic、collection-native）——settings（时间档/动效）、收藏分类、时间线时间戳跨场景泄漏；修复：snapshot.mjs 每个场景统一 `resetScenarioState`（progress/guide/timeControl/motion/collectionTab/collectionCategory/场景入口）。
+  3. 第三次：2 个——收藏分类改为 null 清空；collection-native 的时间线顺序受 Date.now 毫秒碰撞影响；修复：冻结 `Date.now` 到固定时刻（与 app.today 一致）。
+  4. 第四次：**0 failures**，全 69 场景 all×2 稳定且单跑=all；缓存落盘，第二次 0 渲染。
+- 结论：项目原先声称的「单场景=all 逐字节一致」只覆盖了部分场景；外部门禁把缺口从 4 收到 9 再收到 0，说明「确定性」必须由可重放的第三方检查证明。
 
 ## 5. 跨平台修复（本轮在 Windows 暴露，Linux 不触发）
 

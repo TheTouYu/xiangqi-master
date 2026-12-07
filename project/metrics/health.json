@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T11:40:40.502Z",
+  "generatedAt": "2026-12-07T11:55:34.363Z",
   "gitHead": "8a571c4",
   "ok": true,
   "checks": {
@@ -14,11 +14,11 @@
     },
     "snapshot": {
       "ok": true,
-      "detail": "69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染"
+      "detail": "69 场景 dpr2 + 每场景 sha256；单跑 18.6s / 热 0.39s（0 渲染）"
     },
     "loopSpeedup": {
       "ok": true,
-      "detail": "verify 1.45s；快照冷 17.9s/热 0.39s；联系表默认不生成（--contact 按需）"
+      "detail": "verify 1.22s；快照冷 18.6s/热 0.39s；联系表默认不生成（--contact 按需）"
     },
     "browser": {
       "ok": true,
@@ -71,7 +71,7 @@
     },
     "determinism": {
       "ok": true,
-      "detail": "69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）"
+      "detail": "外部 snapshot-check：71 命令 cold 84.8s → warm 0.31s，0 failures（单跑≠all 9→0）"
     },
     "preview": {
       "ok": true,

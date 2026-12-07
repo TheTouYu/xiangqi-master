@@ -73,6 +73,7 @@ npm run apk                                    # 发布建包（真机验收另�
 
 - 证据过期会红：测试输入变 → 重跑 `npm run test:report`；渲染输入变 → 重跑 `node tools/snapshot.mjs --scenario all --dpr 2`。不要为了求稳双跑。
 - 联系表按需：需要人眼总览时加 `--contact`（35MB，只给人看，不进门禁）。
+- 新增/修改永久场景后，用 game-forge 模板 `snapshot-check`（all×2 + 每场景单跑）复核；它抓到过 9 个单跑≠all（settings/分类/时间戳跨场景泄漏）。snapshot 已统一 `resetScenarioState` + 冻结 `Date.now`，场景 setup 不得依赖上一场景状态。
 - 改 AI 必须额外跑 calibrate + aibench + playoff；改 UI 必须贴截图路径；新功能/新状态必须进永久场景（清单见 docs/EXPERIENCE-ACCEPTANCE.md）。
 - 小步 commit（`feat(scope): ...`），不提交 `node_modules/ dist/ shots/ .releases/`。
 ## 5. AI 调参纪律

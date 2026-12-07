@@ -7,7 +7,7 @@
 - v1.8 新增 1 个场景（`collection-native`：APK 原生模式棋缘页，stub 注入 `window.XiangqiNative` 复现），共 66 个；
   契约 §23 / `test/apk-native.test.js`。APK 壳内 WebView 行为（文件选择器/分享）无法无头覆盖，需真机人工验收。
 - v1.9 调整：新增 `undo-low-level`（悔棋修复）/ `time-move-countdown` / `time-move-low` / `result-move-timeout`（每步限时）4 个；
-  随「悔棋之约」下线删除 `undo-honor-confirm`；共 **69 个**（单跑 + meta 每场景 sha256；单场景=all 由 sha256 校验，不再双跑）。
+  随「悔棋之约」下线删除 `undo-honor-confirm`；共 **69 个**（单跑 + meta 每场景 sha256；单场景=all 由外部门禁 game-forge `snapshot-check` 的 all×2+单跑复核，不再靠项目自证）。
 - 目的：**玩家可感知的瞬时状态必须有永久快照场景 + 汇报贴图**。
   逻辑测试/浏览器 E2E 全绿 ≠ 玩家看得见、看得懂；没有截图证据的功能视为未验收。
 - 场景名 = `tools/snapshot.mjs --scenario <name>` 的 `name`，也是截图文件名 `shots/<name>.png`。场景名冻结，不改名。
