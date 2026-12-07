@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-07T19:36:30+08:00",
+  "updatedAt": "2026-12-07T19:40:41+08:00",
   "phase": "v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核",
   "goals": [
     {
@@ -59,11 +59,11 @@
     }
   ],
   "nextActions": [
-    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK",
+    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）",
     "v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
     "T-08 横屏适配（批次 C 收尾，契约 §20）",
-    "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；>=20 局评估 L6-L10 校准",
-    "game-forge/xiangqi 二次回归：用 game-forge 模板 snapshot-check 在真实项目录 cold/warm 数字写回模板"
+    "game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归",
+    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK"
   ],
   "constraints": [
     "公平竞技：外观/称号/成长可视化只展示，不影响棋局规则/信息量；不做对局内动态放水/加难；联网仅局域网匿名可选",

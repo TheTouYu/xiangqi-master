@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-07T19:36:39+08:00",
+  "generatedAt": "2026-12-07T19:40:56+08:00",
   "git": {
-    "head": "bf5aa55",
+    "head": "8a571c4",
     "branch": "feat/loop-speedup-20261207",
     "dirty": true,
     "lastCommits": [
+      "8a571c4 fix(tools): copyTree 替换 cpSync（Windows 非 ASCII 路径 0xC0000409）+ 中文路径回归用例",
+      "7232cb8 chore(memory): 环路迁移 retro/health/handoff + 任务收口（verify 证据校验 / 快照缓存 / 回接 7.9k）",
       "bf5aa55 feat(loop): 迭代环路迁移——verify 只校验证据 + 快照指纹缓存 + 联系表按需 + 回接 7.9k（RFC-20261205-02）",
       "fba110b chore(handoff): 交接包对齐提交后状态（dirty 否）",
-      "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新",
-      "6e87787 chore(feedback): F-20261205-08 关闭（任务 T-20261205-06）+ 根因/证据落盘",
-      "8564c96 fix(play): 悔棋一次整局跳回开局根因修复 + 多回合回归门禁（F-20261205-08 v1.9.1）"
+      "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新"
     ]
   },
   "phase": "v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核",
@@ -73,11 +73,11 @@
     }
   ],
   "nextActions": [
-    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK",
+    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）",
     "v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
     "T-08 横屏适配（批次 C 收尾，契约 §20）",
-    "数据回收：玩家回传对局 JSON → import-player-data → tuning-report；>=20 局评估 L6-L10 校准",
-    "game-forge/xiangqi 二次回归：用 game-forge 模板 snapshot-check 在真实项目录 cold/warm 数字写回模板"
+    "game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归",
+    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK"
   ],
   "risks": [
     "【v1.9.0 真机未验】v1.8.2 已真机确认可玩（修复启动闪退）；v1.9.0 新增悔棋/每步倒计时/BGM 待用户真机复核；BGM 为程序化合成、听感主观，可用设置关闭",
@@ -90,7 +90,7 @@
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-07-R-20261207-01.md"
+    "project/journal/2026-12-07-R-20261207-02.md"
   ],
   "decisions": [
     "ADR-0001",
@@ -269,11 +269,11 @@
     "checks": {
       "test": {
         "ok": true,
-        "detail": "217/217（本机 8.5s，npm run test:report 证据）"
+        "detail": "218/218（本机 9.3s，test:report 证据）"
       },
       "verify": {
         "ok": true,
-        "detail": "97 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot"
+        "detail": "97+ 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot"
       },
       "snapshot": {
         "ok": true,
@@ -281,7 +281,7 @@
       },
       "loopSpeedup": {
         "ok": true,
-        "detail": "verify 1.3s；快照冷 16.6s/热 0.39s；联系表默认不生成（--contact 按需）"
+        "detail": "verify 1.45s；快照冷 17.9s/热 0.39s；联系表默认不生成（--contact 按需）"
       },
       "browser": {
         "ok": true,
@@ -294,7 +294,7 @@
       },
       "build": {
         "ok": true,
-        "detail": "npm run build 0.9s；dist 供 LAN/APK 使用"
+        "detail": "dist 70 文件 exit 0；cpSync 已换 copyTree（Windows 非 ASCII 路径崩溃）"
       },
       "dataPersistence": {
         "ok": true,
@@ -355,11 +355,15 @@
       "forgeKitGate": {
         "ok": true,
         "detail": "本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）"
+      },
+      "crossPlatform": {
+        "ok": true,
+        "detail": "cpSync(recursive)+非 ASCII 路径 = 0xC0000409；build/apk 已换显式遍历；模板需同步"
       }
     },
     "snapshots": null,
-    "gitHead": "bf5aa55",
-    "generatedAt": "2026-12-07T11:36:19.685Z"
+    "gitHead": "8a571c4",
+    "generatedAt": "2026-12-07T11:40:40.502Z"
   },
   "versions": {
     "xiangqi-master": "1.9.1",
@@ -429,6 +433,6 @@
   ],
   "stats": {
     "lines": 97,
-    "tokenEstimate": 3040
+    "tokenEstimate": 2720
   }
 }
