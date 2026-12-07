@@ -9,7 +9,7 @@
 
 xiangqi-master v1.9.1（game）· v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核
 - 目标：active 7 个 · 开放 P0/P1 债务 1 个 · 健康数据 ok
-- 交接：branch feat/loop-speedup-20261207 · head 8a571c4 · 工作区 有未提交改动
+- 交接：branch feat/loop-speedup-20261207 · head 25cfad3 · 工作区 有未提交改动
 
 ## 2. 目标与下一步
 
@@ -28,18 +28,18 @@ xiangqi-master v1.9.1（game）· v1.9.2 迭代环路迁移完成（RFC-20261205
 1. 发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）
 2. v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认
 3. T-08 横屏适配（批次 C 收尾，契约 §20）
-4. game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归
-5. 发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK
+4. game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加中文路径回归
+5. game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归
 
 ## 3. 最近迭代
 
-### 2026-12-07 · retro R-20261207-02
-- 摘要：跨平台复制修复：fs.cpSync(recursive) 在 Windows + Node 24.9 非 ASCII 路径下 0xC0000409，build/apk 与 stardust build 均受影响；新增 tools/lib/copy.mjs（readdir+copyFileSync）替换，dist 70 文件 exit 0，verify 1.45s 全绿；218 tests。
-- 提交：2 个（bf5aa55..HEAD）
-- 完成：fix(tools): copyTree 替换 cpSync（Windows 非 ASCII 路径 0xC0000409）+ 中文路径回归用例；chore(memory): 环路迁移 retro/health/handoff + 任务收口（verify 证据校验 / 快照缓存 / 回接 7.9k）
-- 摩擦：[tooling/med] fs.cpSync(recursive) 在 Windows+Node24.9+非 ASCII 路径必崩（0xC0000409）；ASCII 临时树/单文件正常，cpSync(".") 偶发能过——不能作为跨平台原语，统一 walk+copyFileSync；[tooling/med] L1 模板 templates/game/tools/build.mjs 仍用 cpSync，Windows 用户首次构建即崩；本轮只在 L2 修，需回流 game-forge
+### 2026-12-07 · retro R-20261207-03
+- 摘要：外部确定性门禁收敛：game-forge snapshot-check 在 xiangqi 69 场景 71 命令 cold 84.8s/warm 0.31s，单跑≠all 从 4→9→2→0；修复 snapshot harness resetScenarioState（progress/guide/timeControl/motion/tab/category/scene）+ 冻结 Date.now（时间线排序）；218 tests，verify 1.22s。
+- 提交：2 个（8a571c4..HEAD）
+- 完成：fix(snapshot): 统一 resetScenarioState + 冻结 Date.now——外部门禁 9 个单跑≠all 收敛到 0；chore(memory): cpSync 修复 retro/health/handoff 对齐（218 tests，dist 完整）
+- 摩擦：[tooling/med] 项目自证「单场景=all」只覆盖写过的场景；外部 snapshot-check 连抓三批（红点/设置/时间戳），确定性必须可重放；[tooling/med] Date.now 毫秒碰撞会改成长时间线排序（recordWin 连续调用）；截图工具需冻结时钟，不能只固定 app.today；[tooling/med] collection 页签「离开标记已读」把上一场景红点带进截图；场景必须从规范化起点+干净入口开始
 - 决策：ADR-0001、ADR-0002、ADR-0003
-- 下一步：发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）；v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认；T-08 横屏适配（批次 C 收尾，契约 §20）；game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归
+- 下一步：发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）；v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认；T-08 横屏适配（批次 C 收尾，契约 §20）；game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加中文路径回归
 
 ## 4. 风险与技术债
 
@@ -59,8 +59,8 @@ xiangqi-master v1.9.1（game）· v1.9.2 迭代环路迁移完成（RFC-20261205
 
 ## 6. 验证与健康
 
-- 检查：aiBench ok · 32 局面 PASS，move 0（2026-12-07 复跑）；aiCalibrate ok · PASS 42.0s/120s（v1.7-A；本轮 AI 未改，未重跑）；aiPlayoff ok · 20 局得分率 72.5%（v1.7-A；本轮未重跑）；apk ok · apksigner v2/v3 PASS；真机安装/分发待人工；bench ok · 2.04ms/帧（dpr2 90 帧，2026-12-07 桌面；<12ms 门禁）；browser ok · v1.8.0 候选 E2E 全绿（本机本轮未重跑浏览器；真机验收另行）；build ok · dist 70 文件 exit 0；cpSync 已换 copyTree（Windows 非 ASCII 路径崩溃）；coachHint ok · 3 步推演 + phase 文案断言；默认 findBestMove 零变化；crossPlatform ok · cpSync(recursive)+非 ASCII 路径 = 0xC0000409；build/apk 已换显式遍历；模板需同步；dataPersistence ok · 存档包导入导出单测通过；APK 固定端口 18765，杀进程重开待真机复核；determinism ok · 69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）；feedback ok · v1.4 反馈 11 条：A/B 批关闭 8；C 批 3 条 planned；forgeKit ok · game-forge 0.8.0 · forge check ok（0 error；2 条 head 漂移 warning 改后即消）；forgeKitGate ok · 本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）；lanFeedback ok · 2 份玩家真实上传未动；POST /api/feedback 本轮 verify 通过；loopSpeedup ok · verify 1.45s；快照冷 17.9s/热 0.39s；联系表默认不生成（--contact 按需）；preview ok · 8000 预览 v1.7.0（IP 随 DHCP 变化）；release ok · 8080 仍 v1.7.0；回滚目标 v1.6.0 保留；review ok · 复盘 8 单测 + 面板绘制/热区/确定性；snapshot ok · 69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染；test ok · 218/218（本机 9.3s，test:report 证据）；uiSkins ok · ui 28 项：外观/对比度/段位/时间档/复盘面板；verify ok · 97+ 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot
-- 健康数据 gitHead：8a571c4（与当前 HEAD 一致）
+- 检查：aiBench ok · 32 局面 PASS，move 0（2026-12-07 复跑）；aiCalibrate ok · PASS 42.0s/120s（v1.7-A；本轮 AI 未改，未重跑）；aiPlayoff ok · 20 局得分率 72.5%（v1.7-A；本轮未重跑）；apk ok · apksigner v2/v3 PASS；真机安装/分发待人工；bench ok · 2.04ms/帧（dpr2 90 帧，2026-12-07 桌面；<12ms 门禁）；browser ok · v1.8.0 候选 E2E 全绿（本机本轮未重跑浏览器；真机验收另行）；build ok · dist 70 文件 exit 0；cpSync 已换 copyTree（Windows 非 ASCII 路径崩溃）；coachHint ok · 3 步推演 + phase 文案断言；默认 findBestMove 零变化；crossPlatform ok · cpSync(recursive)+非 ASCII 路径 = 0xC0000409；build/apk 已换显式遍历；模板需同步；dataPersistence ok · 存档包导入导出单测通过；APK 固定端口 18765，杀进程重开待真机复核；determinism ok · 外部 snapshot-check：71 命令 cold 84.8s → warm 0.31s，0 failures（单跑≠all 9→0）；feedback ok · v1.4 反馈 11 条：A/B 批关闭 8；C 批 3 条 planned；forgeKit ok · game-forge 0.8.0 · forge check ok（0 error；2 条 head 漂移 warning 改后即消）；forgeKitGate ok · 本仓库已迁：verify 证据校验 + snapshot 指纹缓存（RFC-20261205-02 完成）；lanFeedback ok · 2 份玩家真实上传未动；POST /api/feedback 本轮 verify 通过；loopSpeedup ok · verify 1.22s；快照冷 18.6s/热 0.39s；联系表默认不生成（--contact 按需）；preview ok · 8000 预览 v1.7.0（IP 随 DHCP 变化）；release ok · 8080 仍 v1.7.0；回滚目标 v1.6.0 保留；review ok · 复盘 8 单测 + 面板绘制/热区/确定性；snapshot ok · 69 场景 dpr2 + 每场景 sha256；单跑 18.6s / 热 0.39s（0 渲染）；test ok · 218/218（本机 9.3s，test:report 证据）；uiSkins ok · ui 28 项：外观/对比度/段位/时间档/复盘面板；verify ok · 97+ 检查全绿；只校验 TAP + 快照 sha256 证据，不重跑 test/snapshot
+- 健康数据 gitHead：25cfad3（与当前 HEAD 一致）
 
 ## 7. 仓库地图
 
@@ -89,9 +89,9 @@ xiangqi-master v1.9.1（game）· v1.9.2 迭代环路迁移完成（RFC-20261205
 
 ## 9. 交接元数据
 
-- git：branch feat/loop-speedup-20261207 · head 8a571c4 · dirty true
+- git：branch feat/loop-speedup-20261207 · head 25cfad3 · dirty true
 - versions：xiangqi-master 1.9.1 · node 24
 - toolkit：game-forge 0.8.0
-- generatedAt：2026-12-07T19:40:56+08:00
-- stats：lines 97 · tokenEstimate 2720
+- generatedAt：2026-12-07T19:56:07+08:00
+- stats：lines 97 · tokenEstimate 2766
 

@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "project": "xiangqi-master",
   "kind": "game",
-  "generatedAt": "2026-12-07T19:40:56+08:00",
+  "generatedAt": "2026-12-07T19:56:07+08:00",
   "git": {
-    "head": "8a571c4",
+    "head": "25cfad3",
     "branch": "feat/loop-speedup-20261207",
     "dirty": true,
     "lastCommits": [
+      "25cfad3 fix(snapshot): 统一 resetScenarioState + 冻结 Date.now——外部门禁 9 个单跑≠all 收敛到 0",
+      "bd08648 chore(memory): cpSync 修复 retro/health/handoff 对齐（218 tests，dist 完整）",
       "8a571c4 fix(tools): copyTree 替换 cpSync（Windows 非 ASCII 路径 0xC0000409）+ 中文路径回归用例",
       "7232cb8 chore(memory): 环路迁移 retro/health/handoff + 任务收口（verify 证据校验 / 快照缓存 / 回接 7.9k）",
-      "bf5aa55 feat(loop): 迭代环路迁移——verify 只校验证据 + 快照指纹缓存 + 联系表按需 + 回接 7.9k（RFC-20261205-02）",
-      "fba110b chore(handoff): 交接包对齐提交后状态（dirty 否）",
-      "1beeb1b chore(kit): 升级 game-forge 0.7.1 兼容——determinism 误报修复 + keyFiles 12 + 交接刷新"
+      "bf5aa55 feat(loop): 迭代环路迁移——verify 只校验证据 + 快照指纹缓存 + 联系表按需 + 回接 7.9k（RFC-20261205-02）"
     ]
   },
   "phase": "v1.9.2 迭代环路迁移完成（RFC-20261205-02）：verify 只校验证据、快照指纹缓存、联系表按需、回接 7.9k；待发布前补 browser E2E 与真机复核",
@@ -76,8 +76,8 @@
     "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK（dist 现完整）",
     "v1.9.0/v1.9.1 APK 真机复核（悔棋/倒计时/BGM/杀进程存档）→ 玩家分发 → 浏览器版发布确认",
     "T-08 横屏适配（批次 C 收尾，契约 §20）",
-    "game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归",
-    "发布前按 full gate 补 browser E2E（playwright chromium）并复核 APK"
+    "game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加中文路径回归",
+    "game-forge 模板 build.mjs 仍用 cpSync，Windows 必崩——带回 L1 修模板并加 ASCII/中文路径回归"
   ],
   "risks": [
     "【v1.9.0 真机未验】v1.8.2 已真机确认可玩（修复启动闪退）；v1.9.0 新增悔棋/每步倒计时/BGM 待用户真机复核；BGM 为程序化合成、听感主观，可用设置关闭",
@@ -90,7 +90,7 @@
     "D-001 真实玩家对局数据尚未产生第一批线上上传（通道已交付：LAN POST /api/feedback + tuning-report + 固定导出名）"
   ],
   "journal": [
-    "project/journal/2026-12-07-R-20261207-02.md"
+    "project/journal/2026-12-07-R-20261207-03.md"
   ],
   "decisions": [
     "ADR-0001",
@@ -277,11 +277,11 @@
       },
       "snapshot": {
         "ok": true,
-        "detail": "69 场景 dpr2；每场景 sha256 逐字节一致；输入未变热跑 0 渲染"
+        "detail": "69 场景 dpr2 + 每场景 sha256；单跑 18.6s / 热 0.39s（0 渲染）"
       },
       "loopSpeedup": {
         "ok": true,
-        "detail": "verify 1.45s；快照冷 17.9s/热 0.39s；联系表默认不生成（--contact 按需）"
+        "detail": "verify 1.22s；快照冷 18.6s/热 0.39s；联系表默认不生成（--contact 按需）"
       },
       "browser": {
         "ok": true,
@@ -334,7 +334,7 @@
       },
       "determinism": {
         "ok": true,
-        "detail": "69 场景 sha256 一致（单跑=all 由 meta 校验，不再双跑）"
+        "detail": "外部 snapshot-check：71 命令 cold 84.8s → warm 0.31s，0 failures（单跑≠all 9→0）"
       },
       "preview": {
         "ok": true,
@@ -362,8 +362,8 @@
       }
     },
     "snapshots": null,
-    "gitHead": "8a571c4",
-    "generatedAt": "2026-12-07T11:40:40.502Z"
+    "gitHead": "25cfad3",
+    "generatedAt": "2026-12-07T11:55:53.692Z"
   },
   "versions": {
     "xiangqi-master": "1.9.1",
@@ -433,6 +433,6 @@
   ],
   "stats": {
     "lines": 97,
-    "tokenEstimate": 2720
+    "tokenEstimate": 2766
   }
 }

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T11:55:34.363Z",
-  "gitHead": "8a571c4",
+  "generatedAt": "2026-12-07T11:55:53.692Z",
+  "gitHead": "25cfad3",
   "ok": true,
   "checks": {
     "test": {
