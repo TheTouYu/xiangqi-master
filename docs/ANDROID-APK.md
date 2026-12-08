@@ -217,7 +217,9 @@ xmltree: versionCode=10900 versionName="1.9.0" minSdkVersion=24 targetSdkVersion
 
 ## 8. 安装与真机验收（用户侧）
 
-- 安装：把 `.apk/xiangqi-1.9.0.apk` 拷到手机点击安装（首次需允许「安装未知应用」）；或 `adb install -r <apk>`。
+- **公开下载（2026-12-08 起）**：仓库已设为 public，玩家直接从
+  https://github.com/TheTouYu/xiangqi-master/releases/latest 下载 `xiangqi-<version>.apk`（Release 资产匿名可下）。
+- 本地安装：把 `.apk/xiangqi-<version>.apk`（当前 v1.10.0）拷到手机点击安装（首次需允许「安装未知应用」）；或 `adb install -r <apk>`。
 - 覆盖升级：直接装新 APK 即可（同签名），存档不丢；从浏览器版换到 APK 的玩家用「棋缘 → 导入存档」迁移。
 - 卸载前提醒玩家先「导出对局数据」：卸载会清 App 数据（WebView localStorage）→ 进度丢失。
 - 真机人工验收清单（契约 §23.7，无头环境无法覆盖）：

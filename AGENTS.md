@@ -37,6 +37,9 @@
   `node -e "fetch('http://127.0.0.1:8080/__health').then(r=>r.json()).then(console.log)"`；
   未存活则 `cd /root/workspace/xiangqi-master && npm run serve:lan`（需要 dist 已存在）。
 - 交付物目录：`/sdcard/Download/DSH-Go/棋圣象棋/`（zip/截图/二维码）。
+- **仓库已设为 public（2026-12-08，用户要求）**：APK 玩家下载渠道 =
+  https://github.com/TheTouYu/xiangqi-master/releases/latest （Release 资产匿名可下）。
+  公开仓库红线不变：keystore / signing.txt / 玩家原始数据仍在仓库外，不得提交。
 
 ## 2. 团队与写域
 
