@@ -424,7 +424,7 @@ test('cosmetics：称号随通关阶数晋升，成就条件确定性', () => {
   assert.equal(conditionProgress({ type: 'default' }, snap), null);
 });
 
-test('settings v5：音效/背景音乐/AI 复盘成长/今日手风/对局指引/对局动效开关持久化', () => {
+test('settings v6：音效/背景音乐/AI 复盘成长/今日手风/对局指引/对局动效/练习模式开关持久化', () => {
   const game = fakeSaveGame();
   const settings = createSettings(game);
   assert.equal(settings.sound, true);
@@ -433,20 +433,24 @@ test('settings v5：音效/背景音乐/AI 复盘成长/今日手风/对局指�
   assert.equal(settings.mood, true);
   assert.equal(settings.guide, true);
   assert.equal(settings.motion, true);
+  assert.equal(settings.practice, false, 'v1.10 练习模式默认关闭');
   assert.equal(settings.toggleMusic(), false);
   assert.equal(settings.toggleAiLearn(), false);
   assert.equal(settings.toggleMood(), false);
   assert.equal(settings.toggleGuide(), false);
   assert.equal(settings.toggleMotion(), false);
+  assert.equal(settings.togglePractice(), true, '练习模式可开启');
   const again = createSettings(game);
   assert.equal(again.music, false);
   assert.equal(again.aiLearn, false);
   assert.equal(again.mood, false);
   assert.equal(again.guide, false);
   assert.equal(again.motion, false);
+  assert.equal(again.practice, true, '练习模式应持久化');
+  assert.equal(again.togglePractice(), false);
 });
 
-test('settings v5：v2 旧档迁移，新开关默认开启 + 时间档默认标准', () => {
+test('settings v6：v2 旧档迁移，新开关默认开启 + 时间档默认标准 + 练习模式默认关闭', () => {
   const game = fakeSaveGame({ 'settings.v2': { sound: false, aiLearn: false, mood: false } });
   const settings = createSettings(game);
   assert.equal(settings.sound, false);
@@ -456,7 +460,8 @@ test('settings v5：v2 旧档迁移，新开关默认开启 + 时间档默认标
   assert.equal(settings.guide, true);
   assert.equal(settings.motion, true, 'v1.5-B 对局动效默认开启');
   assert.equal(settings.timeControl, 'standard', 'v1.7-B 时间档默认标准');
-  assert.ok(game.save.get('settings.v5') != null, '迁移后应写入 v5');
+  assert.equal(settings.practice, false, 'v1.10 练习模式默认关闭');
+  assert.ok(game.save.get('settings.v6') != null, '迁移后应写入 v6');
   assert.equal(settings.setTimeControl('fast'), 'fast');
   assert.equal(createSettings(game).timeControl, 'fast', '时间档应持久化');
   assert.equal(settings.setTimeControl('bogus'), 'standard', '非法档回退标准');
@@ -1573,7 +1578,7 @@ test('v1.7-A 复盘：战败后打开复盘、步进、跳胜负手、军师指�
   assert.equal(scene.debug.resultInfo().kind, 'lose');
 });
 
-test('settings v5：v4 旧档迁移保留音效/成长/手风/指引/动效/时间档，新增背景音乐默认开启', () => {
+test('settings v6：v4 旧档迁移保留音效/成长/手风/指引/动效/时间档，新增背景音乐默认开启、练习模式默认关闭', () => {
   const game = fakeSaveGame({
     'settings.v4': { sound: false, aiLearn: false, mood: false, honor: true, guide: false, motion: false, timeControl: 'fast' },
   });
@@ -1585,6 +1590,106 @@ test('settings v5：v4 旧档迁移保留音效/成长/手风/指引/动效/时�
   assert.equal(settings.guide, false);
   assert.equal(settings.motion, false, 'v4 的对局动效设置必须迁移保留');
   assert.equal(settings.timeControl, 'fast', 'v4 时间档迁移保留');
-  assert.ok(game.save.get('settings.v5') != null);
+  assert.equal(settings.practice, false, 'v1.10 练习模式默认关闭');
+  assert.ok(game.save.get('settings.v6') != null);
   assert.equal(game.save.get('settings.v4'), null, '旧键迁移后清理');
+});
+
+// ===========================================================================
+// v1.10 练习模式（契约 §26）：无限悔棋/提示，练习局不计任何积分与奖励
+// ===========================================================================
+
+test('v1.10 练习模式：默认关闭；开启后第 4 阶可悔棋、提示不限次数', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  assert.equal(app.settings.practice, false, '练习模式默认关闭');
+  app.settings.setPractice(true);
+  assert.equal(app.settings.practice, true);
+  app.match = { levelId: 4 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.setGuideSeen(true);
+  scene.debug.loadFen(INITIAL_FEN);
+  // 第 4 阶平时「落子无悔」，练习模式下恢复悔棋
+  assert.equal(scene.debug.rulesInfo().practice, true);
+  assert.equal(scene.debug.rulesInfo().noUndo, false);
+  assert.equal(scene.debug.rulesInfo().hintUnlimited, true);
+  assert.equal(scene.debug.undoInfo().label, '悔棋');
+  scene.debug.playUserMove(54, 45);
+  scene.debug.playUserMove(0, 9);
+  const fenAfterRound1 = scene.debug.status().fen;
+  scene.debug.playUserMove(45, 36);
+  scene.debug.playUserMove(1, 18);
+  assert.equal(scene.debug.status().moveCount, 4);
+  tapAt(game, 57, 566); // 悔棋
+  const st = scene.debug.status();
+  assert.equal(st.moveCount, 2, '练习模式悔棋只回退一个回合');
+  assert.equal(st.fen, fenAfterRound1);
+  // 提示不限次数：连用 4 次仍可继续，且不扣次数
+  let coachCalls = 0;
+  app.ai.coach = () => {
+    coachCalls += 1;
+    return Promise.resolve({
+      move: { from: 88, to: 69 },
+      lesson: {
+        from: 88, to: 69, notation: '马二进三', verdict: '出子争先', tags: [],
+        reasons: [{ icon: '理', text: '开局先出大子' }], line: [], tip: '马要活',
+        phase: 'opening', mate: null, score: 20,
+      },
+      cancelled: false,
+    });
+  };
+  for (let i = 0; i < 4; i += 1) {
+    scene.requestHint();
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.equal(coachCalls, 4, '练习模式每次都能请求提示');
+  assert.equal(scene.debug.rulesInfo().hintUses, 3, '练习模式不消耗提示次数');
+});
+
+test('v1.10 练习局结算：不计积分、不解锁等级、不发奖励、不写棋力档案', async () => {
+  const { game, app } = await boot();
+  app.progress.reset('all');
+  app.settings.setPractice(true);
+  app.match = { levelId: 1 };
+  game.setScene('play');
+  const scene = game.scene;
+  scene.debug.setAutoAi(false);
+  scene.debug.loadFen(INITIAL_FEN);
+  const before = {
+    plays: app.progress.plays,
+    unlocked: JSON.stringify(app.progress.unlocked),
+    player: JSON.stringify(app.progress.player),
+    stats: JSON.stringify(app.progress.stats),
+    owned: JSON.stringify(app.progress.cosmetics.owned),
+    achievements: JSON.stringify(app.progress.achievements),
+  };
+  scene.debug.finish('win');
+  const info = scene.debug.resultInfo();
+  assert.equal(info.practice, true, '结算应标记练习局');
+  assert.equal(info.kind, 'win');
+  assert.equal(info.points, null, '练习局不计段位积分');
+  assert.equal(info.unlockedLevel, null, '练习局不解锁下一阶');
+  assert.equal(info.achievements.length, 0, '练习局不发成就');
+  assert.equal(info.rewards.length, 0, '练习局不发奖励');
+  assert.equal(app.progress.plays, before.plays, '练习局不记入对局档案');
+  assert.equal(JSON.stringify(app.progress.unlocked), before.unlocked);
+  assert.equal(JSON.stringify(app.progress.player), before.player);
+  assert.equal(JSON.stringify(app.progress.stats), before.stats);
+  assert.equal(JSON.stringify(app.progress.cosmetics.owned), before.owned);
+  assert.equal(JSON.stringify(app.progress.achievements), before.achievements);
+  // 关闭练习模式后同一结算路径恢复正常计分
+  const { game: game2, app: app2 } = await boot();
+  app2.progress.reset('all');
+  app2.settings.setPractice(false);
+  app2.match = { levelId: 1 };
+  game2.setScene('play');
+  const scene2 = game2.scene;
+  scene2.debug.setAutoAi(false);
+  scene2.debug.loadFen(INITIAL_FEN);
+  scene2.debug.finish('win');
+  const normal = scene2.debug.resultInfo();
+  assert.equal(normal.practice, false);
+  assert.ok(normal.unlockedLevel === 2 || normal.points, '关闭练习模式后照常结算');
 });

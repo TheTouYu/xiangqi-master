@@ -676,7 +676,7 @@ test('收藏页：四分类切换 / 特效与头像框装备 / 下一件外观�
   assert.equal(scene.debug.nextInfo().all, false);
 });
 
-test('棋缘设置面板：5 开关（复盘成长/今日手风/背景音乐/对局指引/对局动效）布局不溢出、点按同步 settings', async () => {
+test('棋缘设置面板：6 开关（复盘成长/今日手风/背景音乐/对局指引/对局动效/练习模式）布局不溢出、点按同步 settings', async () => {
   const { game, app } = await boot();
   app.go('collection');
   game.step(1 / 60);
@@ -685,21 +685,22 @@ test('棋缘设置面板：5 开关（复盘成长/今日手风/背景音乐/对
   assert.equal(scene.debug.getTab(), 'profile');
 
   const info = scene.debug.settingsInfo();
-  assert.deepEqual(Object.keys(info.toggles).sort(), ['guide', 'learn', 'mood', 'motion', 'music']);
+  assert.deepEqual(Object.keys(info.toggles).sort(), ['guide', 'learn', 'mood', 'motion', 'music', 'practice']);
   assert.equal(info.learn, app.settings.aiLearn !== false);
   assert.equal(info.mood, app.settings.mood !== false);
   assert.equal(info.music, app.settings.music !== false, '背景音乐默认开启');
   assert.equal(info.guide, app.settings.guide !== false);
   assert.equal(info.motion, app.settings.motion !== false, '对局动效默认开启');
+  assert.equal(info.practice, false, '练习模式默认关闭');
 
-  // 布局：五行开关在 360×640 内、不压到 y=580 的导出/上传按钮、互不重叠
-  const order = ['learn', 'mood', 'music', 'guide', 'motion'];
+  // 布局：六行开关在 360×640 内、不压到 y=580 的导出/上传按钮、互不重叠
+  const order = ['learn', 'mood', 'music', 'guide', 'motion', 'practice'];
   let prev = null;
   for (const key of order) {
     const r = info.toggles[key];
     assert.ok(r.w >= 40 && r.h >= 20, key + ' 开关热区过小');
     assert.ok(r.x >= 14 && r.x + r.w <= 346, key + ' 开关横向溢出');
-    assert.ok(r.y >= 430 && r.y + r.h <= 580, key + ' 开关纵向越界或压到导出按钮');
+    assert.ok(r.y >= 406 && r.y + r.h <= 580, key + ' 开关纵向越界或压到导出按钮');
     if (prev) assert.ok(r.y >= prev.y + prev.h + 4, key + ' 与上一个开关重叠');
     prev = r;
   }
@@ -740,7 +741,15 @@ test('棋缘设置面板：5 开关（复盘成长/今日手风/背景音乐/对
     assert.equal(scene.debug.settingsInfo().motion, m0);
     assert.equal(app.settings.motion, m0);
   }
-  // 五行开关完整重绘（含 toast）不抛
+  // v1.10 练习模式：默认关闭 → 点按开启 → 再点恢复
+  assert.equal(scene.debug.settingsInfo().practice, false, '练习模式默认关闭');
+  tapToggle('practice');
+  assert.equal(scene.debug.settingsInfo().practice, true, '点按练习模式应开启');
+  assert.equal(app.settings.practice, true, '应同步 app.settings.practice');
+  tapToggle('practice');
+  assert.equal(scene.debug.settingsInfo().practice, false);
+  assert.equal(app.settings.practice, false);
+  // 六行开关完整重绘（含 toast）不抛
   assert.doesNotThrow(() => { for (let i = 0; i < 4; i += 1) { game.step(1 / 60); game.render(); } });
 });
 

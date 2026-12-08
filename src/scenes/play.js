@@ -221,8 +221,11 @@ export function createPlayScene(game) {
 
   function say(msg, ttl = 1.8) { toast = msg; toastTtl = ttl; }
 
-  /** v1.4 落子无悔：第 NO_UNDO_FROM_LEVEL 阶起不再提供悔棋；点击打开完整说明面板而非回退。 */
-  function noUndoActive() { return levelId >= NO_UNDO_FROM_LEVEL; }
+  /** v1.10（契约 §26）：练习模式——设置里开启后，悔棋/提示不限次数，练习局不计积分与奖励。 */
+  function practiceOn() { return !!(app.settings && app.settings.practice === true); }
+
+  /** v1.4 落子无悔：第 NO_UNDO_FROM_LEVEL 阶起不再提供悔棋（练习模式下不生效）；点击打开完整说明面板而非回退。 */
+  function noUndoActive() { return !practiceOn() && levelId >= NO_UNDO_FROM_LEVEL; }
 
   /** v1.5-A：已装备头像框 id（对局 HUD 用；旧档/异常时回退默认素心环）。 */
   function equippedFrameId() {
@@ -439,6 +442,8 @@ export function createPlayScene(game) {
     // v1.7-B：记录双方实际思考用时（主时间消耗，不含加秒）。
     const seconds = Math.max(0, Math.round(((clock.red && clock.red.used) || 0) + ((clock.black && clock.black.used) || 0)));
     const hintUsed = Math.max(0, 3 - hintUses);
+    // v1.10（契约 §26）：练习局只用于练习，不写档案、不计积分/等级/奖励。
+    const practice = practiceOn();
     result = {
       kind,
       reason,
@@ -446,11 +451,12 @@ export function createPlayScene(game) {
       seconds,
       unlockedLevel: null,
       isRecord: false,
+      practice,
     };
 
     // 棋士复盘：玩家赢下会「学一手」的棋阶时，把本局赢法写进棋士记忆（纯本地、同步、有上限）。
     let review = null;
-    if (kind === 'win' && level && level.learn && app.settings.aiLearn && typeof app.reviewLoss === 'function') {
+    if (!practice && kind === 'win' && level && level.learn && app.settings.aiLearn && typeof app.reviewLoss === 'function') {
       try {
         const rev = app.reviewLoss({ levelId, level, moves: moveLog, finalPos: pos, playerWon: true, memory });
         if (rev && rev.memory) {
@@ -463,7 +469,8 @@ export function createPlayScene(game) {
       }
     }
 
-    const rec = app.progress.recordMatch({
+    let rec = null;
+    if (!practice) rec = app.progress.recordMatch({
       levelId,
       kind,
       reason,
@@ -481,8 +488,23 @@ export function createPlayScene(game) {
       mateDelivered: kind === 'win' && (reason === 'checkmate' || reason === 'stalemate'),
       checked: checkedCount,
     });
-    result.unlockedLevel = rec.unlockedLevel || null;
-    resultExt = {
+    result.unlockedLevel = rec ? rec.unlockedLevel || null : null;
+    resultExt = practice ? {
+      // 练习局：结算卡只显示「练习局」说明，不带任何积分/成就/外观/成长数据。
+      practice: true,
+      achievements: [],
+      cosmetics: [],
+      titleUp: null,
+      title: app.progress.title,
+      ratingDelta: 0,
+      player: null,
+      dailyFirstWin: false,
+      review: null,
+      insight: null,
+      stats: app.progress.stats,
+      points: null,
+      timeControl: timeControl.id,
+    } : {
       achievements: rec.achievements || [],
       cosmetics: rec.cosmetics || [],
       titleUp: rec.titleUp || null,
@@ -499,12 +521,17 @@ export function createPlayScene(game) {
     };
 
     // 本局收获（新外观/成就/棋士画像/称号）→ 结算后自动弹出，可一键装备
-    const rewards = buildRewards(rec);
+    const rewards = practice ? [] : buildRewards(rec);
     resultExt.rewards = rewards;
     resultExt.rewardsSeen = false;
     // v1.5-B：单局最多解锁 1 件外观；其余达标件留待后续对局。结算展示「下一件外观」进度。
-    try { resultExt.nextCosmetic = app.progress.nextCosmetic(); } catch (err) { resultExt.nextCosmetic = null; }
-    try { resultExt.cosmeticsQueued = app.progress.cosmeticBacklog ? app.progress.cosmeticBacklog() : 0; } catch (err) { resultExt.cosmeticsQueued = 0; }
+    if (!practice) {
+      try { resultExt.nextCosmetic = app.progress.nextCosmetic(); } catch (err) { resultExt.nextCosmetic = null; }
+      try { resultExt.cosmeticsQueued = app.progress.cosmeticBacklog ? app.progress.cosmeticBacklog() : 0; } catch (err) { resultExt.cosmeticsQueued = 0; }
+    } else {
+      resultExt.nextCosmetic = null;
+      resultExt.cosmeticsQueued = 0;
+    }
     rewardsOpen = false;
     rewardT = 0;
     rewardPreview = null;
@@ -768,8 +795,11 @@ export function createPlayScene(game) {
   function requestHint() {
     if (hinting) { say('军师正在推演…', 1.2); return; }
     if (mode !== 'idle' || pos.turn !== 'red') return;
-    if (hintUses <= 0) { say('本局提示次数已用完'); return; }
-    hintUses -= 1;
+    // v1.10（契约 §26）：练习模式不消耗次数，提示不限次。
+    if (!practiceOn()) {
+      if (hintUses <= 0) { say('本局提示次数已用完'); return; }
+      hintUses -= 1;
+    }
     hinting = true;
     coach = null;
     coachT = 0;
@@ -1735,7 +1765,7 @@ export function createPlayScene(game) {
       }
       // v1.4 军师点拨：面板展开时占据底部信息区（不遮棋盘），点任意处收起。
       const coachOpen = !!coach && mode !== 'over' && !rewardsOpen;
-      if (coachOpen) drawCoachPanel(ctx, { lesson: coach, remaining: hintUses, t: game.time, enterT: coachT });
+      if (coachOpen) drawCoachPanel(ctx, { lesson: coach, remaining: practiceOn() ? null : hintUses, t: game.time, enterT: coachT });
       else {
         drawInfo(ctx);
         drawActions(ctx);
@@ -2007,7 +2037,8 @@ export function createPlayScene(game) {
       ctx.fillStyle = '#e0a93c';
       ctx.font = '10px "CJK", serif';
       const hintText = hint.notation ? '提示：' + hint.notation : '提示：已标记走法';
-      ctx.fillText(hintText + '（剩 ' + hintUses + ' 次）', 180, hintY);
+      const leftText = practiceOn() ? '不限次数' : '剩 ' + hintUses + ' 次';
+      ctx.fillText(hintText + '（' + leftText + '）', 180, hintY);
     } else {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(160,140,110,0.5)';
@@ -2063,6 +2094,9 @@ export function createPlayScene(game) {
 
   /** 开局提示卡文案单一来源（含悔棋之约状态分支；测试/审计用）。 */
   function openingHintLines() {
+    if (practiceOn()) {
+      return ['· 点击棋子选中，再点落点落子', '· 练习模式：悔棋与提示不限次数', '· 练习局不计积分、等级与奖励'];
+    }
     const undoLine = noUndoActive()
       ? '· 第 4 阶起落子无悔，落子前先看对方最凶的一手'
       : '· 1-3 阶可悔棋，走错一步还能重来';
@@ -2093,7 +2127,7 @@ export function createPlayScene(game) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       let label = actionLabel(id);
-      if (id === 'hint') label = hinting ? '推演中' : '提示 ' + hintUses;
+      if (id === 'hint') label = hinting ? '推演中' : (practiceOn() ? '提示 ∞' : '提示 ' + hintUses);
       if (id === 'undo') label = noUndoActive() ? '落子无悔' : '悔棋';
       const undoTone = id === 'undo' && noUndoActive();
       if (undoTone) ctx.fillStyle = 'rgba(201,164,94,0.95)';
@@ -2148,6 +2182,7 @@ export function createPlayScene(game) {
         ? { text: '你正被将军，请解将', color: 'rgba(238,126,92,0.95)' }
         : { text: '对方被将军，正在解将', color: 'rgba(217,164,65,0.9)' };
     }
+    if (practiceOn()) return { text: '练习模式 · 悔棋/提示不限次数 · 不计积分奖励', color: 'rgba(159,196,124,0.9)' };
     if (noUndoActive()) return { text: '本局落子无悔 · 想清楚再落子', color: 'rgba(217,164,65,0.72)' };
     if (mode === 'thinking') return { text: '电脑正在思考…', color: 'rgba(150,132,102,0.6)' };
     return { text: '点击棋子选中，再点落点落子', color: 'rgba(150,132,102,0.6)' };
@@ -2774,7 +2809,12 @@ export function createPlayScene(game) {
       // 否则会与「这局难度如何？」(y=438) 重叠（长将判负负局暴露）。没有成就行时尾行放在 410，
       // 有成就行时放在成就块下方 424；非 prominent 保持原 424。
       const tailY = prominent ? (ach.length ? 424 : 410) : 424;
-      if (ext.review) {
+      if (ext.practice) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(159,196,124,0.92)';
+        ctx.font = '600 9.5px "CJK", "Noto Serif CJK SC", serif';
+        ctx.fillText('练习局 · 不计积分、等级与奖励', 180, tailY);
+      } else if (ext.review) {
         const r = ext.review;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#d9b26a';
@@ -2818,7 +2858,8 @@ export function createPlayScene(game) {
       let banner;
       const rewardCount = (ext.rewards || []).length;
       const ptsInfo = ext.points || null;
-      if (ptsInfo && ptsInfo.clearedNow && result.unlockedLevel) {
+      if (ext.practice) banner = '练习局 · 仅供练习，不计积分与奖励';
+      else if (ptsInfo && ptsInfo.clearedNow && result.unlockedLevel) {
         // v1.7-C：通关并解锁下一阶优先展示（段位目标达成是本局最大收获）
         const lv = getLevel(result.unlockedLevel);
         banner = '通关 · 解锁第 ' + result.unlockedLevel + ' 阶 · ' + (lv ? lv.name : '');
@@ -2921,6 +2962,7 @@ export function createPlayScene(game) {
       const reasonInfo = result && RESULT_REASONS[result.reason] ? RESULT_REASONS[result.reason] : null;
       return {
         kind: result ? result.kind : null,
+        practice: !!(resultExt && resultExt.practice),
         reason: result ? result.reason : null,
         reasonTitle: reasonInfo ? reasonInfo.title : null,
         reasonText: reasonInfo ? reasonInfo.text : null,
@@ -3027,6 +3069,9 @@ export function createPlayScene(game) {
         hintUses,
         hinting,
         coachOpen: !!coach,
+        // v1.10（契约 §26）：练习模式（悔棋/提示不限次数；练习局不计积分与奖励）。
+        practice: practiceOn(),
+        hintUnlimited: practiceOn(),
       };
     },
     /** v1.9：悔棋状态（替代已下线的「悔棋之约」；测试与快照用）。 */

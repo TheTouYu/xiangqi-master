@@ -1,12 +1,15 @@
-// src/game/settings.js — 本地设置：音效 / 背景音乐 / AI 复盘成长 / 今日手风 / 对局指引 / 对局动效 / 时间档。
-// 默认全开：音效、背景音乐、AI 成长（L4 起生效）、今日手风、对局指引、对局动效；时间档默认标准。
+// src/game/settings.js — 本地设置：音效 / 背景音乐 / AI 复盘成长 / 今日手风 / 对局指引 / 对局动效 / 时间档 / 练习模式。
+// 默认全开：音效、背景音乐、AI 成长（L4 起生效）、今日手风、对局指引、对局动效；时间档默认标准；练习模式默认关闭。
+// v6 增量（v1.10，契约 §26）：practice（练习模式：无限悔棋/提示，练习局不计积分与奖励，默认关闭）。
 // v5 增量（v1.9）：music（程序化古风 BGM 开关）；下线 honor（悔棋之约已移除，旧档字段忽略）。
-// 迁移链 v4→v3→v2→v1 全部保留，老玩家设置不丢。
-const KEY = 'settings.v5';
+// 迁移链 v5→v4→v3→v2→v1 全部保留，老玩家设置不丢。
+const KEY = 'settings.v6';
+const LEGACY_V5 = 'settings.v5';
 const LEGACY_V4 = 'settings.v4';
 const LEGACY_V3 = 'settings.v3';
 const LEGACY_V2 = 'settings.v2';
 const LEGACY_V1 = 'settings.v1';
+const LEGACY_KEYS = [LEGACY_V5, LEGACY_V4, LEGACY_V3, LEGACY_V2, LEGACY_V1];
 
 function sanitize(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -19,27 +22,28 @@ function sanitize(raw) {
     motion: src.motion !== false,
     // v1.7-B（契约 §18.2）：默认时间档（fast/standard/long），非法值回退标准档
     timeControl: src.timeControl === 'fast' || src.timeControl === 'long' ? src.timeControl : 'standard',
+    // v1.10（契约 §26）：练习模式默认关闭；开启后悔棋/提示不限次数，练习局不计积分与奖励。
+    practice: src.practice === true,
   };
 }
 
 export function createSettings(game) {
   const stored = game.save.get(KEY, null);
-  const legacy4 = stored == null ? game.save.get(LEGACY_V4, null) : null;
-  const legacy3 = stored == null && legacy4 == null ? game.save.get(LEGACY_V3, null) : null;
-  const legacy2 = stored == null && legacy4 == null && legacy3 == null ? game.save.get(LEGACY_V2, null) : null;
-  const legacy1 = stored == null && legacy4 == null && legacy3 == null && legacy2 == null ? game.save.get(LEGACY_V1, null) : null;
-  const source = stored != null ? stored
-    : legacy4 != null ? legacy4
-      : legacy3 != null ? legacy3
-        : legacy2 != null ? legacy2 : legacy1;
+  let source = stored;
+  // 旧键只在当前键缺失时读取（首次升级迁移），取第一个非空旧档。
+  if (source == null) {
+    for (const key of LEGACY_KEYS) {
+      const value = game.save.get(key, null);
+      if (value != null) { source = value; break; }
+    }
+  }
   const state = sanitize(source);
   if (stored == null) {
     game.save.set(KEY, state);
     try {
-      if (legacy4 != null) game.save.delete(LEGACY_V4);
-      if (legacy3 != null) game.save.delete(LEGACY_V3);
-      if (legacy2 != null) game.save.delete(LEGACY_V2);
-      if (legacy1 != null) game.save.delete(LEGACY_V1);
+      for (const key of LEGACY_KEYS) {
+        if (game.save.get(key, null) != null) game.save.delete(key);
+      }
     } catch (err) { /* 旧键清理失败不影响使用 */ }
   }
 
@@ -72,6 +76,10 @@ export function createSettings(game) {
     /** v1.5-B 对局动效：关闭 = 减弱动态效果（战报无抖动、粒子减量、推演直接静态全显）。 */
     setMotion(on) { state.motion = !!on; flush(); return state.motion; },
     toggleMotion() { api.setMotion(!state.motion); return state.motion; },
+    /** v1.10（契约 §26）：练习模式——无限悔棋/提示，练习局不计任何积分与奖励；默认关闭。 */
+    get practice() { return state.practice; },
+    setPractice(on) { state.practice = !!on; flush(); return state.practice; },
+    togglePractice() { api.setPractice(!state.practice); return state.practice; },
     /** v1.7-B 时间档：快棋/标准/长考（非法值回退标准档）。 */
     get timeControl() { return state.timeControl; },
     setTimeControl(id) {

@@ -1063,6 +1063,35 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'settings-practice', title: '棋缘 · 设置面板「练习模式」开启（无限悔棋/提示 · 不计积分奖励）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setPractice(true);
+      app.settings.setTimeControl('standard');
+      app.progress.recordWin(1);
+      app.progress.recordWin(2);
+      app.collectionTab = 'profile';
+      app.go('collection');
+      frames(game, 14);
+    },
+  },
+  {
+    name: 'play-practice', title: '对局 · 练习模式（第 4 阶可悔棋 · 提示 ∞ · 页脚不计积分奖励）',
+    setup(app, game) {
+      app.progress.reset('all');
+      app.settings.setTimeControl('standard');
+      app.settings.setPractice(true);
+      const scene = freshPlay(app, game);
+      scene.debug.setGuideSeen(true);
+      scene.debug.setLevel(4);
+      scene.debug.loadFen(INITIAL_FEN);
+      scene.debug.playUserMove(54, 45);
+      scene.debug.playUserMove(0, 9);
+      scene.debug.setHint(88, 69);
+      frames(game, 10);
+    },
+  },
+  {
     // v1.8（契约 §23）：APK 原生模式 —— 棋缘页第二个按钮由「上传对局数据」换成「导入存档」，
     // 导出走原生桥保存/分享。无头环境用 stub 注入 window.XiangqiNative 复现（浏览器行为不变）。
     // 注意：本场景必须保持在 SCENARIOS 末尾（setup 注入的全局 window 不清理，避免影响后续场景）。
@@ -1077,6 +1106,8 @@ const SCENARIOS = [
         },
       };
       app.progress.reset('all');
+      // v1.10：前序 play-practice 会开启练习模式，这里恢复默认关闭保证单场景=all。
+      app.settings.setPractice(false);
       app.progress.recordWin(1);
       app.progress.recordWin(2);
       app.collectionTab = 'profile';

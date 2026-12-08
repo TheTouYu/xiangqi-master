@@ -1158,3 +1158,50 @@ export const TIME_CONTROLS = Object.freeze([
   （总时间用尽 + 保底 30s）；`result-timeout` 下线（总时间超时已不存在）。
 - 浏览器 E2E：快棋参数、无加秒、总时间用尽进入保底（不结算）→ 保底耗尽触发 `moveTimeout`。
 
+---
+
+## 26. v1.10 增量契约：练习模式（向后兼容）
+
+> 起因（用户 2026-12-08）：「设置里面增加练习模式：打开后允许无限次的悔棋和提示」；设置**默认关闭**，
+> 用该开关通关的关卡**不参与任何积分和奖励**，仅仅作为练习使用。
+
+### 26.1 settings v6（Lead，src/game/settings.js）
+
+- 存储键 `settings.v6`，迁移链 v6←v5←v4←v3←v2←v1（旧键迁移后清理，老玩家设置不丢）。
+- 新增 `practice`（布尔，**默认 false**；缺失/非法 = 关闭）；`setPractice/togglePractice`；
+  `exportState` 含该字段，`importState` 走 sanitize。
+
+### 26.2 对局行为（Lead，src/scenes/play.js）
+
+- `practiceOn()` 读取 `app.settings.practice === true`。
+- **悔棋**：练习模式覆盖 §14.2「落子无悔」——`noUndoActive()` 恒 false，任意阶（含 4-10 阶）可悔棋；
+  语义不变：一次只回退一个回合，不限制次数，不记录重开。
+- **提示**：练习模式不消耗每局 3 次配额，可无限次请求军师点拨；HUD 按钮「提示 ∞」，
+  提示行「（不限次数）」，军师面板不显示剩余次数。
+- **结算（练习局）**：不调用 `progress.recordMatch`、不写 AI 成长/复盘记忆、不发成就/外观/称号、
+  不计棋力与段位积分、不解锁下一阶；`result.practice=true`，结算横幅
+  「练习局 · 仅供练习，不计积分与奖励」+ 尾行「练习局 · 不计积分、等级与奖励」。
+- HUD 页脚「练习模式 · 悔棋/提示不限次数 · 不计积分奖励」；开局空态卡 3 行练习文案；
+  第 4 阶落子无悔引导卡在练习模式下不弹。关闭练习模式后同一代码路径恢复原规则。
+
+### 26.3 设置 UI（Lead，src/scenes/collection.js）
+
+- 棋缘 · 棋力档案设置面板第 6 行「练习模式」（默认关闭；desc 明示不计积分/等级/奖励）。
+- 布局：成长时间线由最近 5 条压到 4 条（y=300 h=104），设置面板 y=406 h=170，
+  六行开关 y=412..542（步进 26）、label y=423..553；导出/上传按钮保持 y=580 不压。
+
+### 26.4 调试面（快照/E2E）
+
+- `rulesInfo()` 新增 `practice / hintUnlimited`（练习模式不扣 `hintUses`）；
+- `settingsInfo()` 新增 `practice` 与 `toggles.practice`；`resultInfo()` 新增 `practice`；
+- `undoInfo()` 在练习模式下 `noUndo=false / label='悔棋'`。
+
+### 26.5 验收
+
+- 单测：settings v6 默认关闭/持久化/旧档迁移；第 4 阶练习模式悔棋 + 4 次提示不扣次数；
+  练习局胜利后 plays/棋力/段位/解锁/成就/外观/统计全部不变；关闭后照常结算。
+- 永久快照：新增 `settings-practice`（设置面板 6 行 + 练习开关开）与 `play-practice`
+  （第 4 阶悔棋按钮 + 提示 ∞ + 页脚练习文案）；`collection-profile`/`collection-profile-frame` 重绘（6 行）。
+- 浏览器 E2E / 真机：设置开启练习模式 → 第 4 阶可悔棋、提示不限 → 胜利结算显示练习局不计分，
+  关闭后恢复计分。
+

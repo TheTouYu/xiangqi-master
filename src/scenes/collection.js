@@ -216,7 +216,7 @@ export function createCollectionScene(game) {
     };
   }
 
-  /** v1.5-A/B 设置状态（防御式读取：旧档 / 单测没有新字段时按默认开启处理）。 */
+  /** v1.5-A/B 设置状态（防御式读取：旧档 / 单测没有新字段时按默认开启处理；练习模式默认关闭）。 */
   function settingsState() {
     const settings = app.settings;
     return {
@@ -225,6 +225,8 @@ export function createCollectionScene(game) {
       music: safe(() => settings.music !== false, true),
       guide: safe(() => settings.guide !== false, true),
       motion: safe(() => settings.motion !== false, true),
+      // v1.10（契约 §26）：练习模式默认关闭（旧档无该字段 = 关闭）。
+      practice: safe(() => settings.practice === true, false),
     };
   }
 
@@ -607,31 +609,33 @@ export function createCollectionScene(game) {
   // Tab 1：棋力档案
   // ------------------------------------------------------------------------
 
-  // v1.5-A/B 设置面板（五行开关）：成长时间线压到 5 条（y=300 h=128）后，
-  // 设置面板 y=430 h=146 容纳 AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效；
-  // 行 label y=448/472/496/520/544（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
-  // v1.9：原「悔棋之约」行改为「背景音乐」（悔棋之约已下线）。
-  const SETTINGS_PANEL = { x: 14, y: 430, w: 332, h: 146 };
+  // v1.10 设置面板（六行开关）：成长时间线压到最近 4 条（y=300 h=104）腾出空间，
+  // 设置面板 y=406 h=170 容纳 AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效 / 练习模式；
+  // 行 label y=423/449/475/501/527/553（开关中心与 label 对齐），导出/上传按钮保持 y=580 不动。
+  // v1.9：原「悔棋之约」行改为「背景音乐」；v1.10：新增「练习模式」（默认关闭）。
+  const SETTINGS_PANEL = { x: 14, y: 406, w: 332, h: 170 };
   const TOGGLE_W = 44;
   const TOGGLE_H = 22;
-  const TOGGLE_LEARN = { x: 286, y: 436, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_MOOD = { x: 286, y: 462, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_MUSIC = { x: 286, y: 488, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_GUIDE = { x: 286, y: 514, w: TOGGLE_W, h: TOGGLE_H };
-  const TOGGLE_MOTION = { x: 286, y: 540, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_LEARN = { x: 286, y: 412, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MOOD = { x: 286, y: 438, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MUSIC = { x: 286, y: 464, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_GUIDE = { x: 286, y: 490, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_MOTION = { x: 286, y: 516, w: TOGGLE_W, h: TOGGLE_H };
+  const TOGGLE_PRACTICE = { x: 286, y: 542, w: TOGGLE_W, h: TOGGLE_H };
   const SETTING_ROWS = [
     { key: 'learn', title: 'AI 复盘成长', desc: '第 4 阶起棋士会复盘你的赢法，但绝不超过本阶水平', toggle: TOGGLE_LEARN },
     { key: 'mood', title: '今日手风显示', desc: '在棋士录 / 选关页显示棋士当日状态与台词', toggle: TOGGLE_MOOD },
     { key: 'music', title: '背景音乐', desc: '古风琴曲循环 · 音效开关仍是总静音', toggle: TOGGLE_MUSIC },
     { key: 'guide', title: '对局指引', desc: '首次进入新规则时弹说明卡（如第 4 阶落子无悔），可关闭', toggle: TOGGLE_GUIDE },
     { key: 'motion', title: '对局动效', desc: '关闭 = 减弱动态：战报不抖动、粒子减量、推演静态全显', toggle: TOGGLE_MOTION },
+    { key: 'practice', title: '练习模式', desc: '悔棋/提示不限次数；练习局不计积分、等级与奖励（默认关闭）', toggle: TOGGLE_PRACTICE },
   ];
-  const SETTINGS_LABEL_Y = [447, 473, 499, 525, 551];
+  const SETTINGS_LABEL_Y = [423, 449, 475, 501, 527, 553];
   const EXPORT_BTN = { x: 105, y: 580, w: 150, h: 30, r: 10 };
   const EXPORT_BTN_PAIR = { x: 26, y: 580, w: 148, h: 30, r: 10 };
   const UPLOAD_BTN = { x: 186, y: 580, w: 148, h: 30, r: 10 };
 
-  /** v1.5-A/B 设置面板快照（qa 快照 / E2E 用）：5 个开关状态 + 每个开关的可点按矩形。 */
+  /** v1.5-A/B 设置面板快照（qa 快照 / E2E 用）：6 个开关状态 + 每个开关的可点按矩形（v1.10 增练习模式）。 */
   function settingsInfo() {
     const st = settingsState();
     const rect = (r) => ({ x: r.x, y: r.y, w: r.w, h: r.h });
@@ -641,12 +645,14 @@ export function createCollectionScene(game) {
       music: st.music,
       guide: st.guide,
       motion: st.motion,
+      practice: st.practice,
       toggles: {
         learn: rect(TOGGLE_LEARN),
         mood: rect(TOGGLE_MOOD),
         music: rect(TOGGLE_MUSIC),
         guide: rect(TOGGLE_GUIDE),
         motion: rect(TOGGLE_MOTION),
+        practice: rect(TOGGLE_PRACTICE),
       },
     };
   }
@@ -665,7 +671,7 @@ export function createCollectionScene(game) {
     const recommend = Number(player.recommendLevel) || 1;
     const fb = feedbackInfo();
     // 过滤 at=0 的默认收藏（默认拥有不算「解锁记录」），新玩家能看到空态引导
-    const timeline = timelineRows(8).filter((it) => Number(it.at) > 0 || it.kind === 'match').slice(0, 5);
+    const timeline = timelineRows(8).filter((it) => Number(it.at) > 0 || it.kind === 'match').slice(0, 4);
     const colW = 332 / 3;
 
     ctx.save();
@@ -744,8 +750,8 @@ export function createCollectionScene(game) {
       });
     }
 
-    // 成长时间线（v1.5-A 压到最近 5 条：解锁 + 对局；为设置面板四行开关腾出空间）
-    panel(ctx, 14, 300, 332, 128, 13);
+    // 成长时间线（v1.10 压到最近 4 条：解锁 + 对局；为设置面板六行开关腾出空间）
+    panel(ctx, 14, 300, 332, 104, 13);
     text(ctx, '成长时间线', 30, 317, { size: 10.5, weight: 700, color: C.gold, align: 'left', spacing: 1.5 });
     text(ctx, '最近 ' + timeline.length + ' 条', 330, 317, {
       size: 8, weight: 500, color: C.dim, align: 'right', spacing: 0.5,
@@ -763,7 +769,7 @@ export function createCollectionScene(game) {
         master: 'rgba(159,196,124,0.95)',
         match: 'rgba(170,150,118,0.9)',
       };
-      for (let i = 0; i < timeline.length && i < 5; i += 1) {
+      for (let i = 0; i < timeline.length && i < 4; i += 1) {
         const item = timeline[i] || {};
         const y = 338 + i * 18;
         const color = KIND_COLOR[item.kind] || KIND_COLOR.match;
@@ -782,7 +788,7 @@ export function createCollectionScene(game) {
       }
     }
 
-    // 设置（五行开关：AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效；360×640 不压导出按钮）
+    // 设置（六行开关：AI 复盘成长 / 今日手风 / 背景音乐 / 对局指引 / 对局动效 / 练习模式；360×640 不压导出按钮）
     panel(ctx, SETTINGS_PANEL.x, SETTINGS_PANEL.y, SETTINGS_PANEL.w, SETTINGS_PANEL.h, 13);
     const settingState = settingsState();
     for (let i = 0; i < SETTING_ROWS.length; i += 1) {
@@ -1593,6 +1599,16 @@ export function createCollectionScene(game) {
       : '对局动效：已关闭（减弱动态 · 战报不抖动）');
   }
 
+  /** v1.10 练习模式（契约 §26）：开启后无限悔棋/提示；练习局不计积分、等级与奖励。 */
+  function togglePractice() {
+    const settings = app.settings;
+    if (typeof settings.togglePractice === 'function') settings.togglePractice();
+    app.audio.play('click');
+    say(safe(() => settings.practice === true, false)
+      ? '练习模式：已开启（悔棋/提示不限次数 · 不计积分与奖励）'
+      : '练习模式：已关闭（对局恢复计分）');
+  }
+
   function goBack() {
     app.audio.play('click');
     if (typeof app.backToMenu === 'function') app.backToMenu();
@@ -1643,6 +1659,7 @@ export function createCollectionScene(game) {
       if (hit(TOGGLE_MUSIC, x, y)) { press('toggle-music'); toggleMusic(); return; }
       if (hit(TOGGLE_GUIDE, x, y)) { press('toggle-guide'); toggleGuide(); return; }
       if (hit(TOGGLE_MOTION, x, y)) { press('toggle-motion'); toggleMotion(); return; }
+      if (hit(TOGGLE_PRACTICE, x, y)) { press('toggle-practice'); togglePractice(); return; }
       if (hit(exportBtnRect(), x, y)) { press('export'); app.audio.play('click'); doExport(); return; }
       if (nativeBridge() && hit(UPLOAD_BTN, x, y)) { press('import'); app.audio.play('click'); doImport(); return; }
       if (uploadAvailable() && hit(UPLOAD_BTN, x, y)) { press('upload'); app.audio.play('click'); doUpload(); return; }
